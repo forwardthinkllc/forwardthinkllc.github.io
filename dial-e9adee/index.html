@@ -691,12 +691,18 @@ async function paneProgress(pane, practice, userId){
 }
 
 // ----------------------------------------------------------------------- history
+const audioDropped = a => a.status === "failed" && /^Audio dropped/.test(a.note || "");
+function attemptLabel(a){
+  if (audioDropped(a)) return "Not scored: " + a.note.replace(/, so it wasn't scored$/, "");
+  if (a.status === "abandoned" && a.note) return (STATUS.abandoned) + " · " + a.note;
+  return STATUS[a.status] || a.status;
+}
 function attemptRows(attempts, admin){
   if (!attempts.length) return `<p class="muted">No calls yet.</p>`;
   return attempts.map(a => `<button class="list-item" type="button" data-attempt="${a.id}" ${a.status==="graded"||a.status==="failed"||a.status==="grading"?"":"disabled"}>
       <div>${admin && a.rep ? `<div class="eyebrow" style="margin-bottom:2px">${esc(a.rep)}${a.team_code ? ` · ${esc(a.team_code)}` : ""}</div>` : ""}<div style="font-weight:700">${a.who ? esc(a.who) + " · " : ""}${esc(a.company)}</div>
       <div class="muted" style="font-size:13px;margin-top:2px">${esc(fmtDate(a.date))} · ${a.setting ? esc(a.setting) : a.path==="gatekeeper"?"Main line":"Direct"}${a.focus?` · ${esc(a.focus)} focus`:""}</div>
-      <div style="font-size:13px;margin-top:2px;color:var(--text2)">${esc(a.outcome ? OUTCOMES[a.outcome] || a.outcome : STATUS[a.status] || a.status)}${a.reviewed ? ` <span class="chip rev">✓ Reviewed</span>` : ""}</div></div>
+      <div style="font-size:13px;margin-top:2px;color:var(--text2)">${esc(a.outcome ? OUTCOMES[a.outcome] || a.outcome : attemptLabel(a))}${a.reviewed ? ` <span class="chip rev">✓ Reviewed</span>` : ""}</div></div>
       <div class="mono" style="font-size:20px;color:${scoreColor(a.overall)}">${a.overall == null ? "–" : a.overall.toFixed(1)}</div>
     </button>`).join("");
 }
@@ -1174,11 +1180,24 @@ async function repDrill(userId, name, practice){
 
 async function paneTeamHistory(pane, practice, T){
   const p = await api(`/api/admin/team-progress?practice=${encodeURIComponent(practice)}${T.q ? "&" + T.q : ""}`);
-  const failed = p.attempts.filter(a => a.status === "failed");
+  const failed = p.attempts.filter(a => a.status === "failed" && !audioDropped(a));
+  const dropped = p.attempts.filter(audioDropped);
+  const today = new Date().toDateString();
+  const trouble = {};
+  p.attempts.filter(a => (a.status === "abandoned" || audioDropped(a)) && a.date && new Date(a.date).toDateString() === today)
+    .forEach(a => { (trouble[a.rep] = trouble[a.rep] || []).push(a); });
+  const troubled = Object.entries(trouble).filter(([, xs]) => xs.length >= 2);
   pane.replaceChildren(h(`
+    ${troubled.length ? `<div class="card stack" style="gap:8px;border-color:#6B4A17"><div class="eyebrow" style="color:var(--amber-t)">Connection trouble today</div>
+      ${troubled.map(([rep, xs]) => `<div style="font-size:14px"><b>${esc(rep)}</b>: ${xs.length} calls failed. Latest: ${esc(xs[0].note || "no reason recorded")}</div>`).join("")}
+      <div class="faint" style="font-size:13px">Usually their network: office Wi-Fi, VPN, or a headset that isn't sending sound.</div></div>` : ""}
     ${T.SUPER && failed.length ? `<div class="card stack" style="gap:8px;border-color:#6B4A17"><div class="eyebrow" style="color:var(--amber-t)">Scoring failed</div>
       ${failed.map(a => `<div class="between"><div style="font-size:14px">${esc(a.rep)} · ${esc(a.company)} · <span class="faint">${esc(fmtDate(a.date))}</span></div>
         <button class="btn ghost small" type="button" data-regrade="${a.id}">Retry scoring</button></div>`).join("")}</div>` : ""}
+    ${T.SUPER && dropped.length ? `<div class="card stack" style="gap:8px"><div class="eyebrow">Not scored: audio dropped</div>
+      ${dropped.map(a => `<div class="between"><div style="font-size:14px">${esc(a.rep)} · ${esc(a.company)} · <span class="faint">${esc(fmtDate(a.date))} · ${esc(a.note.replace(/, so it wasn't scored$/, ""))}</span></div>
+        <button class="btn ghost small" type="button" data-regrade="${a.id}">Score anyway</button></div>`).join("")}
+      <div class="faint" style="font-size:13px">Scoring anyway tells the scorer when the audio was out, so the gap isn't held against the rep.</div></div>` : ""}
     <div class="card"><div>${attemptRows(p.attempts, true)}</div></div>`));
   wireAttempts(pane);
   pane.querySelectorAll("[data-regrade]").forEach(b => b.onclick = async () => { b.disabled = true; await api(`/api/admin/calls/${b.dataset.regrade}/regrade`, {method:"POST"}); renderHome(); });
@@ -1438,7 +1457,16 @@ async function panePeople(pane){
 const CALL = {};
 
 function callFrame(inner){ $call.classList.remove("hidden"); $call.replaceChildren(h(inner)); }
-function closeCall(){ $call.classList.add("hidden"); $call.replaceChildren(); }
+function closeCall(){ connWarn(false); $call.classList.add("hidden"); $call.replaceChildren(); }
+function connWarn(on){
+  let el = document.getElementById("connwarn");
+  if (!on){ if (el) el.remove(); return; }
+  if (el) return;
+  el = document.createElement("div"); el.id = "connwarn"; el.setAttribute("role", "status");
+  el.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9999;max-width:min(92vw,440px);padding:10px 14px;border-radius:10px;background:#6B4A17;color:#fff;font-size:14px;font-weight:600;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.4)";
+  el.textContent = "Connection weak: they can't hear you right now. Check your Wi-Fi or VPN. This stretch won't count against you.";
+  document.body.appendChild(el);
+}
 function initials(name){ return (name || "").split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0,2).map(w => w[0]).join("").toUpperCase(); }
 
 // ---- phone sounds (generated in the browser, no files) ----
@@ -1638,6 +1666,7 @@ function pickedUp(){
 
 function serverMessage(m){
   const d = (m && (m.data || m)) || {};
+  if (d.type === "connection"){ connWarn(d.state === "weak"); return; }
   if (d.type === "hangup"){ prospectHungUp(); return; }
   if (d.type === "mood"){ if (MOODS.includes(d.mood)){ setMood(d.mood); if (CALL.net) drawFace(); } return; }
   if (d.type === "transfer") renderLive("transfer");
@@ -1980,7 +2009,7 @@ async function renderDebrief(id, a){
   if (a.status === "grading") return renderScoring(id, a.transcript && a.transcript.length ? a.transcript[a.transcript.length-1].end : 0, net);
   if (a.status !== "graded"){
     $app.replaceChildren(h(`<div class="stack"><button class="btn ghost small" type="button" id="back" style="align-self:flex-start">Back</button>
-      <div class="err">This ${net ? "conversation" : "call"} couldn't be scored${a.error ? ": " + esc(a.error) : ""}. Your manager can retry it.</div></div>`));
+      <div class="err">This ${net ? "conversation" : "call"} couldn't be scored${/^Audio dropped/.test(a.error || "") ? ": your connection dropped, so it won't count against you. Your manager can still score it." : (a.error ? ": " + esc(a.error) : "") + ". Your manager can retry it."}</div></div>`));
     document.getElementById("back").onclick = renderHome; return;
   }
   const r = a.result;
