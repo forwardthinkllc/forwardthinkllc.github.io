@@ -1447,9 +1447,11 @@ function tones(){
   if (TONES) return TONES;
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const out = ctx.createGain(); out.gain.value = 0.18; out.connect(ctx.destination);
-  function burst(freqs, start, dur){
+  let ringNodes = [];            // ring bursts still playing, so pickup can cut them off mid-ring
+  function burst(freqs, start, dur, track){
     freqs.forEach(f => {
       const o = ctx.createOscillator(), g = ctx.createGain();
+      if (track){ ringNodes.push([o, g]); o.onended = () => { ringNodes = ringNodes.filter(n => n[0] !== o); }; }
       o.frequency.value = f; o.connect(g); g.connect(out);
       g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(1, start + 0.02);
       g.gain.setValueAtTime(1, start + dur - 0.03); g.gain.linearRampToValueAtTime(0, start + dur);
@@ -1461,10 +1463,17 @@ function tones(){
     ctx,
     ring(){                       // US ringback: 440 + 480 Hz, 2 s on, 4 s off
       this.stopRing();
-      const once = () => burst([440, 480], ctx.currentTime + 0.05, 2.0);
+      const once = () => burst([440, 480], ctx.currentTime + 0.05, 2.0, true);
       once(); ringTimer = setInterval(once, 6000);
     },
-    stopRing(){ clearInterval(ringTimer); ringTimer = null; },
+    stopRing(){
+      clearInterval(ringTimer); ringTimer = null;
+      const t = ctx.currentTime;     // fade out any ring already playing so it never runs under the voice
+      ringNodes.forEach(([o, g]) => { try {
+        g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.04); o.stop(t + 0.06);
+      } catch(e){} });
+      ringNodes = [];
+    },
     hangup(){                     // call-ended beeps
       this.stopRing();
       const t = ctx.currentTime + 0.05;
