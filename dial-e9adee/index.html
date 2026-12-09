@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0E1217">
+<meta name="theme-color" content="#F2FAFB">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Sales Tools">
 <title>Sales Tools</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&family=Righteous&display=swap" rel="stylesheet">
 <script>
   // ---- The only setting to change when you deploy ----
   // Your Mac's Tailscale Funnel address (see deploy/DEPLOY.md). Leave empty to use the same server (local testing).
@@ -20,75 +20,83 @@
 </script>
 <style>
 :root{
-  --bg:#0E1217; --surface:#171D25; --surface2:#1E2833; --line:#252D38; --line2:#3A4450;
-  --text:#EEF1F4; --text2:#C9D0D8; --muted:#A3ADB9; --faint:#8B96A3;
-  --green:#2FBF71; --green-t:#7FD6A6; --green-bg:#15291F;
-  --amber:#F2A93D; --amber-t:#F2C66D; --amber-bg:#33280F;
-  --red:#D93D42; --red-t:#F29B9B; --red-bg:#3A1E1E;
-  --blue-t:#9CC7EE; --blue-bg:#172230;
-  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  /* Miami: pool-tile white, Biscayne ink, and the four stage colors (flamingo, aqua, sun, twilight) */
+  --bg:#F2FAFB; --surface:#FFFFFF; --surface2:#E6F5F7; --line:#D2E7EB; --line2:#A6CBD2;
+  --text:#0B2A3B; --text2:#1B3A4B; --muted:#33505F; --faint:#4A6474;
+  --green:#0B9464; --green-t:#0A7A54; --green-bg:#DCF6EA; --green-line:#8FD9BC;
+  --amber:#C77700; --amber-t:#8A5600; --amber-bg:#FFF1C7; --amber-line:#E9C46A;
+  --red:#E5383B; --red-t:#B3211F; --red-bg:#FFE1DD; --red-line:#F2A59E;
+  --blue-t:#00727D; --blue-bg:#D8F5F7; --blue-line:#7FD3DA;
+  --violet-t:#5B34B0; --violet-bg:#EDE5FB; --violet-line:#C3AEEE;
+  --pink:#E6217A; --pink-t:#C2185F; --pink-bg:#FFE0EE; --aqua:#00A7B5; --sun:#FFB81C; --twilight:#6B3FBF;
+  --mid:#5B7C8D;
+  --mono:'IBM Plex Mono',ui-monospace,monospace; --display:'Righteous','Manrope',system-ui,sans-serif;
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font-family:Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 body{min-height:100dvh}
-a{color:var(--green-t)} a:hover{color:#A8E6C4}
+a{color:var(--blue-t)} a:hover{color:var(--pink-t)}
 button{font-family:inherit;font-size:inherit;color:inherit;cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 input,select{font-family:inherit;font-size:16px;color:var(--text);background:var(--surface);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;width:100%}
-input:focus,select:focus,button:focus-visible{outline:2px solid var(--green-t);outline-offset:2px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
 label{font-size:13px;font-weight:600;color:var(--text2);display:block;margin-bottom:6px}
-.wrap{max-width:480px;margin:0 auto;padding:20px 16px 48px}
-.wrap.wide{max-width:1000px}
+.wrap{max-width:1120px;margin:0 auto;padding:26px 28px 56px}
+.wrap.wide{max-width:1320px}
+.wrap.narrow{max-width:460px}
+.wrap.read{max-width:780px}
 .row{display:flex;gap:12px;align-items:center}
 .between{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .stack{display:flex;flex-direction:column;gap:16px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
 .eyebrow{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
 .muted{color:var(--muted)} .faint{color:var(--faint)} .mono{font-family:var(--mono)}
-.btn{height:52px;border-radius:14px;border:none;background:var(--green);color:#0E1217;font-size:16px;font-weight:700;padding:0 20px;width:100%}
+.btn{height:48px;border-radius:12px;border:none;background:var(--pink);color:#fff;font-size:16px;font-weight:700;padding:0 20px;width:100%}
+.btn:hover:not(:disabled){background:var(--pink-t)}
+.btn.ghost:hover:not(:disabled),.btn.danger:hover:not(:disabled){background:var(--surface2)}
 .btn.ghost{background:transparent;border:1px solid var(--line2);color:var(--text);font-weight:600}
 .btn.small{height:40px;width:auto;font-size:14px;padding:0 14px;border-radius:10px;white-space:nowrap}
-.btn.danger{background:transparent;border:1px solid #6B2B2E;color:var(--red-t)}
-.err{background:var(--red-bg);color:#F5D0D0;border-radius:12px;padding:12px 14px;font-size:14px}
-.note{background:var(--blue-bg);color:#D6E6F5;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.45}
+.btn.danger{background:transparent;border:1px solid var(--red-line);color:var(--red-t)}
+.err{background:var(--red-bg);color:var(--red-t);border-radius:12px;padding:12px 14px;font-size:14px}
+.note{background:var(--blue-bg);color:var(--text2);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.45}
 .tabs{display:flex;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px}
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:1 0 auto;padding:0 12px;white-space:nowrap;height:40px;border:none;border-radius:10px;background:transparent;color:var(--muted);font-weight:700;font-size:14px}
-.tabs button[aria-selected="true"]{background:var(--surface2);color:var(--text)}
+.tabs button[aria-selected="true"]{background:var(--text);color:#fff}
 .kv{display:flex;justify-content:space-between;gap:12px;font-size:14px}
 .kv > :first-child{color:var(--muted)} .kv > :last-child{font-weight:600;text-align:right}
-.pill.new{font-size:15px;font-weight:900;letter-spacing:.08em;padding:7px 16px;background:#D92D20;color:#fff;box-shadow:0 0 0 0 rgba(217,45,32,.7);animation:newflash 1.1s ease-in-out infinite}
-@keyframes newflash{0%,100%{background:#D92D20;box-shadow:0 0 0 0 rgba(217,45,32,.7)}50%{background:#7A1610;box-shadow:0 0 0 8px rgba(217,45,32,0)}}
-.pill{font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;background:#22303A;color:#CFE3EE;white-space:nowrap}
+.pill.new{font-size:15px;font-weight:900;letter-spacing:.08em;padding:8px 20px;background:#E6217A;color:#fff;box-shadow:0 0 0 0 rgba(230,33,122,.7);animation:newflash 1.1s ease-in-out infinite}
+@keyframes newflash{0%,100%{background:#E6217A;box-shadow:0 0 0 0 rgba(230,33,122,.7)}50%{background:#8F0F4A;box-shadow:0 0 0 9px rgba(230,33,122,0)}}
+.pill{font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;background:var(--surface2);color:var(--text2);white-space:nowrap}
 .chip{align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px}
 .chip.fwd{background:var(--green-bg);color:var(--green-t)} .chip.back{background:var(--red-bg);color:var(--red-t)} .chip.miss{background:var(--amber-bg);color:var(--amber-t)} .chip.rev{background:var(--green-bg);color:var(--green-t);margin-left:4px} .chip.over{background:var(--blue-bg);color:var(--blue-t)} .chip.on{background:var(--surface2);color:var(--text2)}
 .bar{flex:1;height:8px;border-radius:4px;background:var(--line);overflow:hidden} .bar > i{display:block;height:100%;border-radius:4px}
 .list-item{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line);background:none;border-left:none;border-right:none;border-top:none;width:100%;text-align:left}
 .seg{display:flex;border:1px solid var(--line2);border-radius:12px;overflow:hidden}
 .seg button{flex:1;height:40px;border:none;background:transparent;color:var(--muted);font-weight:700;font-size:14px}
-.seg button[aria-pressed="true"]{background:var(--surface2);color:var(--text)}
+.seg button[aria-pressed="true"]{background:var(--text);color:#fff}
 table{width:100%;border-collapse:collapse;font-size:14px} th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:8px 6px;border-bottom:1px solid var(--line)} td{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 .scroll-x{overflow-x:auto}
 details>summary::-webkit-details-marker{display:none}
 /* ---- call screen ---- */
 .call{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding:max(56px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom));gap:12px;z-index:10}
 .avatar{position:relative;width:112px;height:112px}
-.avatar .face{position:absolute;inset:0;border-radius:50%;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:700;color:#CFE3EE}
+.avatar .face{position:absolute;inset:0;border-radius:50%;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:700;color:var(--text2)}
 .ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--green-t);animation:pulse 1.6s ease-out infinite}
 @keyframes pulse{0%{transform:scale(1);opacity:.55}100%{transform:scale(1.7);opacity:0}}
 .wave{height:56px;display:flex;align-items:center;gap:6px}
-.wave i{width:4px;height:36px;border-radius:2px;background:#3A4450;transform:scaleY(.2);transition:background .2s}
+.wave i{width:4px;height:36px;border-radius:2px;background:var(--line2);transform:scaleY(.2);transition:background .2s}
 .wave.on i{background:var(--green-t);animation:w 1s ease-in-out infinite}
 .wave.me i{background:var(--blue-t);animation:w .8s ease-in-out infinite}
 @keyframes w{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
 .round{width:68px;height:68px;border-radius:50%;border:none;background:var(--surface2);color:var(--text);display:flex;align-items:center;justify-content:center}
-.round[aria-pressed="true"]{background:var(--text);color:#0E1217}
+.round[aria-pressed="true"]{background:var(--text);color:#fff}
 .hang{width:76px;height:76px;border-radius:50%;border:none;background:var(--red);color:#fff;display:flex;align-items:center;justify-content:center}
-.dialbtn{width:76px;height:76px;border-radius:50%;border:none;background:var(--green);color:#0E1217;display:flex;align-items:center;justify-content:center}
+.dialbtn{width:76px;height:76px;border-radius:50%;border:none;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center}
 .captions{width:100%;max-width:440px;flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px}
 .bubble{max-width:85%;padding:10px 14px;border-radius:16px;font-size:15px;line-height:1.4}
 .bubble.them{background:var(--surface2);align-self:flex-start;border-bottom-left-radius:4px}
-.bubble.me{background:#1D3A2B;align-self:flex-end;border-bottom-right-radius:4px}
+.bubble.me{background:var(--green-bg);align-self:flex-end;border-bottom-right-radius:4px}
 .bubble.sys{align-self:center;background:none;color:var(--muted);font-size:13px}
 .composer{display:flex;gap:8px;width:100%;max-width:440px}
 .composer input{flex:1}
@@ -99,12 +107,12 @@ details>summary::-webkit-details-marker{display:none}
 .md p,.md li{font-size:15px;line-height:1.55;margin:0 0 8px}
 .md ul{padding-left:18px;margin:0 0 8px}
 .md strong{color:var(--text)}
-.md em{color:#D8F0E3;font-style:normal;background:var(--green-bg);padding:1px 4px;border-radius:4px}
+.md em{color:var(--green-t);font-style:normal;background:var(--green-bg);padding:1px 4px;border-radius:4px}
 /* ---- networking: the face */
 .face-wrap{position:relative;width:min(72vw,320px,40vh);aspect-ratio:1;border-radius:24px;overflow:hidden;background:var(--surface2);flex-shrink:0}
 .face-wrap img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.face-ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 38%,#2A3644,#161C24 70%)}
-.face-ph .ini{width:120px;height:120px;border-radius:50%;background:#2E3B49;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:800;color:#CFE3EE;transition:transform .08s}
+.face-ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 38%,#FFFFFF,#BFE9EE 75%)}
+.face-ph .ini{width:120px;height:120px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:800;color:var(--text);transition:transform .08s}
 .face-ph.talk .ini{transform:scale(1.04)}
 .selfview{position:absolute;right:10px;top:10px;width:28%;aspect-ratio:3/4;border-radius:12px;overflow:hidden;border:2px solid rgba(238,241,244,.55);background:#000;z-index:2}
 .selfview video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
@@ -113,14 +121,14 @@ details>summary::-webkit-details-marker{display:none}
 .face-wrap.q{width:120px;border-radius:50%}.face-wrap.q .mood-chip,.face-wrap.q .selfview{display:none}
 .mood-chip{position:absolute;left:12px;bottom:12px;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;background:rgba(14,18,23,.72);color:#E5EDF4;text-transform:capitalize}
 .guide{width:100%;max-width:360px;display:flex;flex-direction:column;gap:6px}
-.guide .meter{position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,#D93D42 0%,#F2A93D 38%,#8FA3B5 55%,#2FBF71 100%)}
-.guide .meter i{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#EEF1F4;border:3px solid #0E1217;box-shadow:0 0 0 1px #3A4450;transition:left .6s ease}
+.guide .meter{position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,#E5383B 0%,#FFB81C 38%,#9DB7C2 55%,#0B9464 100%)}
+.guide .meter i{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#fff;border:3px solid var(--text);box-shadow:0 0 0 1px var(--line2);transition:left .6s ease}
 .guide .ends{display:flex;justify-content:space-between;font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em}
 .guide .read{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700}
 .guide .tip{font-size:14px;line-height:1.4;color:var(--text2);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
-.guide .tip.warn{border-color:#6B4A17;background:#33280F;color:#F5E3BC}
-.guide .tip.go{border-color:#2E5E45;background:var(--green-bg);color:#D8F0E3}
-.guide .tip.hot{border-color:#6B2B2E;background:var(--red-bg);color:#F5D0D0}
+.guide .tip.warn{border-color:var(--amber-line);background:var(--amber-bg);color:var(--amber-t)}
+.guide .tip.go{border-color:var(--green-line);background:var(--green-bg);color:var(--green-t)}
+.guide .tip.hot{border-color:var(--red-line);background:var(--red-bg);color:var(--red-t)}
 /* ---- waiting line: coaching cards */
 .prep{width:100%;max-width:400px;display:flex;flex-direction:column;gap:10px}
 .prep-h{display:flex;justify-content:space-between;align-items:baseline}.prep-h b{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--green-t)}.prep-h span{font-size:12px;color:var(--faint)}
@@ -131,16 +139,16 @@ details>summary::-webkit-details-marker{display:none}
 .pcard .ptag{align-self:flex-start;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border-radius:999px}
 .pcard .ptitle{font-size:19px;font-weight:800;line-height:1.25}
 .pcard .pbody{font-size:14px;line-height:1.5;color:var(--text2)}
-.pcard .psay{font-size:14px;line-height:1.5;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.06);border-left:3px solid currentColor}
+.pcard .psay{font-size:14px;line-height:1.5;padding:9px 12px;border-radius:10px;background:rgba(11,42,59,.05);border-left:3px solid currentColor}
 .pcard .pspark{display:flex;align-items:flex-end;gap:6px;height:48px}.pcard .pspark i{width:20px;border-radius:5px 5px 2px 2px;background:var(--amber-t);opacity:.85}.pcard .pspark i.t{background:var(--green-t)}
-.pcard.k-focus{background:linear-gradient(160deg,#172230,#141A22)}.pcard.k-focus .ptag{background:var(--blue-bg);color:var(--blue-t);border:1px solid #27405A}.pcard.k-focus .psay{color:var(--blue-t)}
-.pcard.k-keep{background:linear-gradient(160deg,#15291F,#141A22)}.pcard.k-keep .ptag{background:var(--green-bg);color:var(--green-t);border:1px solid #2E5E45}.pcard.k-keep .psay{color:var(--green-t)}
-.pcard.k-number{background:linear-gradient(160deg,#33280F,#141A22)}.pcard.k-number .ptag{background:var(--amber-bg);color:var(--amber-t);border:1px solid #6B4A17}
-.pcard.k-line,.pcard.k-tip{background:linear-gradient(160deg,#221C33,#141A22)}.pcard.k-line .ptag,.pcard.k-tip .ptag{background:#221C33;color:#C7B5F2;border:1px solid #4A3D73}.pcard.k-line .psay,.pcard.k-tip .psay{color:#C7B5F2}
+.pcard.k-focus{background:linear-gradient(160deg,var(--blue-bg),var(--surface))}.pcard.k-focus .ptag{background:var(--blue-bg);color:var(--blue-t);border:1px solid var(--blue-line)}.pcard.k-focus .psay{color:var(--blue-t)}
+.pcard.k-keep{background:linear-gradient(160deg,var(--green-bg),var(--surface))}.pcard.k-keep .ptag{background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)}.pcard.k-keep .psay{color:var(--green-t)}
+.pcard.k-number{background:linear-gradient(160deg,var(--amber-bg),var(--surface))}.pcard.k-number .ptag{background:var(--amber-bg);color:var(--amber-t);border:1px solid var(--amber-line)}
+.pcard.k-line,.pcard.k-tip{background:linear-gradient(160deg,var(--violet-bg),var(--surface))}.pcard.k-line .ptag,.pcard.k-tip .ptag{background:var(--violet-bg);color:var(--violet-t);border:1px solid var(--violet-line)}.pcard.k-line .psay,.pcard.k-tip .psay{color:var(--violet-t)}
 .pdots{display:flex;gap:7px;justify-content:center}.pdots button{width:7px;height:7px;padding:0;border:none;border-radius:50%;background:var(--line2);transition:width .2s}.pdots button.on{width:20px;border-radius:4px;background:var(--green-t)}
 @media (prefers-reduced-motion:reduce){.pcard{transition:none}}
-.badge{display:inline-flex;flex-direction:column;align-items:center;padding:8px 16px;border-radius:10px;background:#F4F1EA;color:#1B232C;min-width:180px}
-.badge b{font-size:18px} .badge span{font-size:13px;color:#4A5561}
+.badge{display:inline-flex;flex-direction:column;align-items:center;padding:8px 16px;border-radius:10px;background:#fff;border:1px solid var(--line2);color:var(--text);min-width:180px}
+.badge b{font-size:18px} .badge span{font-size:13px;color:var(--muted)}
 /* ---- prospector */
 textarea{font-family:inherit;font-size:16px;line-height:1.5;color:var(--text);background:var(--surface2);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;width:100%;min-height:210px;resize:vertical;display:block}
 textarea:focus{outline:2px solid var(--green-t);outline-offset:2px}
@@ -149,16 +157,58 @@ textarea:focus{outline:2px solid var(--green-t);outline-offset:2px}
 .steps{display:flex;flex-wrap:wrap;gap:8px}
 .steps label{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:600;color:var(--text);background:var(--surface2);border:1px solid var(--line2);border-radius:10px;padding:9px 12px;cursor:pointer}
 .steps input{width:18px;height:18px;margin:0;padding:0;accent-color:var(--green)}
-.steps label.done{border-color:#2E5E45;background:var(--green-bg)}
+.steps label.done{border-color:var(--green-line);background:var(--green-bg)}
 .links{display:flex;flex-wrap:wrap;gap:8px}
 .links a,.links span{font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;border:1px solid var(--line2);text-decoration:none;color:var(--muted)}
-.links a{color:var(--green-t);border-color:#2E5E45}
+.links a{color:var(--blue-t);border-color:var(--blue-line)}
 .li{border:1px solid var(--line2);border-radius:12px;padding:12px}
 .li textarea{min-height:84px}
-.qa{display:flex;gap:8px;font-size:14px;line-height:1.45;color:#F5E3BC;background:var(--amber-bg);border:1px solid #6B4A17;border-radius:12px;padding:10px 12px}
+.qa{display:flex;gap:8px;font-size:14px;line-height:1.45;color:var(--amber-t);background:var(--amber-bg);border:1px solid var(--amber-line);border-radius:12px;padding:10px 12px}
 .ptoast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--surface2);border:1px solid var(--line2);color:var(--text);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;z-index:20;max-width:90vw}
 .hidden{display:none !important}
-@media (min-width:720px){.wrap{padding-top:40px}}
+/* ---- Miami frame: lifeguard-tower stripe across the top, stages, wide thin tool rows */
+body::before{content:"";display:block;height:6px;background:linear-gradient(90deg,var(--pink) 0 25%,var(--aqua) 25% 50%,var(--sun) 50% 75%,var(--twilight) 75% 100%)}
+.stage{--stage:#D81B72;--stage-t:#A8124F;--stage-on:#fff;display:grid;grid-template-columns:300px minmax(0,1fr);gap:10px 20px;padding:18px 0 20px;border-top:3px solid var(--stage)}
+.stage.s-discover{--stage:#00808B;--stage-t:#005F68}
+.stage.s-value{--stage:#FFB81C;--stage-t:#7A4700;--stage-on:#0B2A3B}
+.stage.s-close{--stage:#6B3FBF;--stage-t:#47268F}
+.stage-panel{background:var(--stage);color:var(--stage-on);border-radius:14px;padding:20px 20px 18px;cursor:pointer;display:flex;flex-direction:column;gap:10px}
+.stage h2{margin:0;font-family:var(--display);font-weight:400;font-size:36px;line-height:1.04;letter-spacing:.01em;text-wrap:balance}
+.stage h2 button{all:unset;cursor:pointer;display:block;width:100%}
+.stage h2 button:focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:4px}
+.stage-sub{font-size:14.5px;font-weight:600;line-height:1.5}
+.stage-tog{margin-top:auto;padding-top:6px;font-size:13px;font-weight:800}
+.stage-tag{display:none;font-size:12.5px;font-weight:800;padding:3px 11px;border-radius:999px;background:color-mix(in srgb,var(--stage-on) 20%,transparent);white-space:nowrap}
+.stage.shut{grid-template-columns:1fr;border-top:none;padding:6px 0}
+.stage.shut .stage-tag{display:inline-block}
+.stage.shut .rows,.stage.shut .stage-sub{display:none}
+.stage.shut .stage-panel{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 20px}
+.stage.shut h2 button{width:auto}
+.stage.shut h2{font-size:24px}
+.stage.shut .stage-tog{margin:0 0 0 auto;padding:0;white-space:nowrap}
+.rows{display:flex;flex-direction:column;gap:10px;min-width:0}
+.tool{display:grid;grid-template-columns:44px minmax(0,1.7fr) minmax(0,1.1fr) auto;align-items:center;gap:6px 18px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--stage);border-radius:12px;padding:12px 18px 12px 14px}
+.tool:hover:not(:disabled){border-color:var(--stage)}
+.tool:disabled{opacity:1;background:transparent;border-style:dashed;border-left-style:solid}
+.tool-ic{width:44px;height:44px;border-radius:10px;background:var(--stage);color:var(--stage-on);display:grid;place-items:center;font-weight:800;font-size:16px}
+.tool-name{display:block;font-size:18px;font-weight:800}
+.tool-blurb{display:block;font-size:14px;line-height:1.4;color:var(--text2);margin-top:2px}
+.tool-focus{display:block;font-size:13px;color:var(--text2);margin-top:3px}
+.tool-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;font-size:14px}
+.tool-stats b{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:2px}
+.tool-note{font-size:14px;color:var(--text2)}
+.tool-go{font-weight:800;color:var(--stage-t);white-space:nowrap}
+.tool-empty{border:1px dashed var(--line2);border-radius:12px;padding:14px 18px;font-size:14px;color:var(--text2)}
+@media (max-width:980px){.stage{grid-template-columns:1fr}.stage h2{font-size:30px}.stage-panel{padding:16px 18px 14px;gap:6px}}
+@media (max-width:700px){
+  .wrap{padding:18px 16px 48px}
+  .tool{grid-template-columns:44px minmax(0,1fr)}
+  .tool-stats,.tool-note{grid-column:1 / -1}
+  .tool-note:empty,.tool-go{display:none}
+  .tool > .pill{grid-column:1 / -1;justify-self:start}
+  .stage h2{font-size:26px}
+  .stage.shut h2{font-size:21px}
+}
 @media (prefers-reduced-motion:reduce){.ring,.wave.on i,.wave.me i,.spin{animation:none}}
 </style>
 </head>
@@ -184,7 +234,7 @@ function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","
 function h(html){ const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content; }
 function fmtTime(s){ s = Math.max(0, Math.floor(s)); return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); }
 function fmtDate(iso){ if(!iso) return ""; const d = new Date(iso); return d.toLocaleDateString(undefined,{month:"short",day:"numeric"})+" · "+d.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}); }
-function scoreColor(v){ return v == null ? "var(--line2)" : v >= 3.6 ? "var(--green)" : v >= 2.8 ? "#8FA3B5" : "var(--amber)"; }
+function scoreColor(v){ return v == null ? "var(--line2)" : v >= 3.6 ? "var(--green)" : v >= 2.8 ? "var(--mid)" : "var(--amber)"; }
 const OUTCOMES = {meeting_booked:"Meeting booked", callback_agreed:"Callback agreed", referred_to_right_contact:"Referred to the right contact",
   email_route_obtained:"Email route", respectful_disqualification:"Clean disqualification", transferred_to_voicemail:"Sent to voicemail",
   voicemail_left:"Voicemail left", blocked:"Blocked", hung_up:"Hung up",
@@ -239,12 +289,12 @@ const ICON = {
   send:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
   chat:'<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4z"/></svg>',
   walk:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>',
-  warn:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F2C66D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:2px"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  warn:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8A5600" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:2px"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
 };
 
 // ======================================================================= auth screens
 function renderLogin(msg){
-  $app.className = "wrap";
+  $app.className = "wrap narrow";
   $app.replaceChildren(h(`
     <div class="stack" style="margin-top:8vh">
       <div><div class="eyebrow" style="color:var(--green-t)">Sales Tools</div>
@@ -269,7 +319,7 @@ function renderLogin(msg){
 }
 
 function renderInvite(token){
-  $app.className = "wrap";
+  $app.className = "wrap narrow";
   $app.replaceChildren(h(`
     <div class="stack" style="margin-top:8vh">
       <div><div class="eyebrow" style="color:var(--green-t)">Sales Tools</div>
@@ -349,7 +399,7 @@ function pageShell({wide, title, sub, back, extra, brand}){
     <div class="stack">
       <div class="between">
         <button id="brand" type="button" style="background:none;border:none;padding:0;text-align:left;min-width:0">
-          <div class="eyebrow" style="color:var(--green-t)">${esc(brand)}</div>
+          <div style="font-family:var(--display);font-size:20px;color:var(--pink-t);line-height:1">${esc(brand)}</div>
           <div style="font-size:15px;font-weight:700;margin-top:2px">${esc(ME.name)}${ME.team_code || ME.super_admin ? `<span class="faint" style="font-size:12px;font-weight:600;white-space:nowrap"> · ${ME.super_admin ? "Super admin" : esc(ME.team_code)}</span>` : ""}</div>
         </button>
         <div class="row" style="gap:8px;flex-shrink:0">
@@ -379,34 +429,67 @@ async function fill(pane, fn){
   catch(err){ if (err.message !== "signed out") pane.replaceChildren(h(`<div class="err">${esc(err.message)}</div>`)); }
 }
 
-// ======================================================================= home: choose a practice
+// ======================================================================= home: the four stages of a sale
+// Each stage lists its tools. Practices come from the server; Prospector and Plan Mapper are added to their stage when the rep has them.
+const STAGES = [
+  {id: "prospect", tag: "Prospecting", title: "Cold Call. Hot City.", sub: "Prospecting · Find the right buyers, write outreach that gets replies, and book first meetings.", practices: ["cold_call", "networking"]},
+  {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery"]},
+  {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
+  {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: []},
+];
+const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC"};
+function toolRow(p){
+  const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
+  const right = !p.available ? `<span class="tool-note"></span><span class="pill">Coming soon</span>`
+    : p.graded_calls ? `<span class="tool-stats">
+        <span><b>Level</b><span style="font-weight:800">${esc(p.level)}</span></span>
+        <span><b>Last 7 days</b><span class="mono" style="color:${scoreColor(p.avg_7d)}">${p.avg_7d ?? "–"}</span><span class="muted" style="font-size:12px">${trend}</span></span>
+        <span><b>This week</b><span class="mono">${p.scored_7d}</span></span></span><span class="tool-go">Open</span>`
+    : `<span class="tool-note">No scored sessions yet.</span><span class="tool-go">Open</span>`;
+  const badge = TOOL_BADGE[p.id] || p.name.split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+  return `<button type="button" class="tool" data-p="${p.id}" ${p.available ? "" : "disabled"}>
+    <span class="tool-ic">${esc(badge)}</span>
+    <span><span class="tool-name">${esc(p.name)}</span><span class="tool-blurb">${esc(p.blurb)}</span>${p.available && p.focus ? `<span class="tool-focus">Focus: <strong>${esc(p.focus)}</strong></span>` : ""}</span>
+    ${right}</button>`;
+}
+// Which stages this person has compacted, remembered on this device.
+function stagesShut(){ try { const v = JSON.parse(store.get("dial_stages_shut") || "[]"); return Array.isArray(v) ? v : []; } catch(e){ return []; } }
+// Stages with nothing in them say so; the line goes away as soon as a tool is added. Also keeps each stage's show/hide label current.
+function stageTidy(){
+  document.querySelectorAll(".stage").forEach(sec => {
+    const n = sec.querySelectorAll(".rows .tool").length, tog = sec.querySelector(".stage-tog");
+    const label = sec.classList.contains("shut") ? (n ? `Show ${n === 1 ? "1 tool" : n + " tools"} ▸` : "Show ▸") : "Hide ▾";
+    if (tog && tog.textContent !== label) tog.textContent = label;
+  });
+  document.querySelectorAll(".stage .rows").forEach(r => {
+    const has = r.querySelector(".tool"), empty = r.querySelector(".tool-empty");
+    if (has && empty) empty.remove();
+    if (!has && !empty) r.appendChild(h(`<div class="tool-empty">Nothing here yet. Tools for this stage are being built.</div>`).firstElementChild);
+  });
+}
 async function renderHub(){
-  const pane = pageShell({title: "Choose your practice"});
+  const pane = pageShell({});
   await fill(pane, async () => {
     const list = await practiceList();
-    const lastId = store.get("dial_last_practice");
-    const last = list.find(p => p.id === lastId && p.available);
-    const card = p => {
-      const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
-      const stats = !p.available ? `<span class="pill" style="align-self:flex-start">Coming soon</span>` :
-        p.graded_calls ? `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:4px">
-            <div><div class="eyebrow">Level</div><div style="font-weight:800;margin-top:3px">${esc(p.level)}</div></div>
-            <div><div class="eyebrow">Last 7 days</div><div class="mono" style="margin-top:3px;color:${scoreColor(p.avg_7d)}">${p.avg_7d ?? "–"}<span class="muted" style="font-size:12px">${trend}</span></div></div>
-            <div><div class="eyebrow">This week</div><div class="mono" style="margin-top:3px">${p.scored_7d}</div></div></div>
-          ${p.focus ? `<div style="font-size:14px;color:var(--text2)">Focus: <strong>${esc(p.focus)}</strong></div>` : ""}
-          ${p.last ? `<div class="faint" style="font-size:13px">Last session ${esc(fmtDate(p.last.date))}</div>` : ""}`
-        : `<div class="muted" style="font-size:14px">No scored sessions yet. Your level and focus skill build from here.</div>`;
-      return `<button type="button" class="card stack" data-p="${p.id}" ${p.available ? "" : "disabled"} style="gap:10px;text-align:left;width:100%;${p.id === (last && last.id) ? "border-color:#2E5E45;" : ""}">
-        <div class="between"><div style="font-size:20px;font-weight:800">${esc(p.name)}</div>${p.available ? `<span style="color:var(--green-t);font-weight:700">Open →</span>` : ""}</div>
-        <div class="muted" style="font-size:14px;line-height:1.45">${esc(p.blurb)}</div>
-        ${stats}</button>`;
-    };
-    pane.replaceChildren(h(`
-      
-      ${list.map(card).join("")}`));
-    const resume = document.getElementById("resume");
-    if (resume) resume.onclick = () => go(`#/p/${last.id}/practice`);
+    const placed = new Set(STAGES.flatMap(s => s.practices));
+    const shut = stagesShut();
+    const inStage = s => list.filter(p => s.practices.includes(p.id) || (s.id === "prospect" && !placed.has(p.id)));
+    pane.replaceChildren(h(STAGES.map(s => `
+      <section class="stage s-${s.id}${shut.includes(s.id) ? " shut" : ""}" id="stage-${s.id}">
+        <div class="stage-panel"><h2><button type="button" aria-expanded="${!shut.includes(s.id)}" aria-controls="rows-${s.id}">${esc(s.title)}</button></h2><div class="stage-tag">${esc(s.tag)}</div>
+          <div class="stage-sub">${esc(s.sub)}</div><div class="stage-tog" aria-hidden="true"></div></div>
+        <div class="rows" id="rows-${s.id}">${inStage(s).map(toolRow).join("")}</div>
+      </section>`).join("")));
+    pane.style.gap = "0";
+    pane.querySelectorAll(".stage-panel").forEach(p => p.onclick = () => {
+      const sec = p.parentElement, id = sec.id.slice(6), now = sec.classList.toggle("shut");
+      p.querySelector("button").setAttribute("aria-expanded", String(!now));
+      const set = new Set(stagesShut()); now ? set.add(id) : set.delete(id);
+      store.set("dial_stages_shut", JSON.stringify([...set]));
+      stageTidy();
+    });
     if (PROS_API) prosHubCard(pane);
+    stageTidy();
     pane.querySelectorAll("[data-p]").forEach(b => b.onclick = () => go(`#/p/${b.dataset.p}/practice`));
   });
 }
@@ -417,7 +500,7 @@ async function renderPracticePage(practice, tab){
   const p = PRACTICES.find(x => x.id === practice);
   if (!p || !p.available) return go("#/");
   store.set("dial_last_practice", practice);
-  const pane = pageShell({brand: p.name, back: {label: "All practices", hash: "#/"}});
+  const pane = pageShell({brand: p.name, back: {label: "All tools", hash: "#/"}});
   pane.before(tabBar([["practice","Practice"],["progress","Progress"],["history","History"]], tab, t => `#/p/${practice}/${t}`));
   await fill(pane, () => ({practice:paneTabPractice, progress:paneProgress, history:paneHistory})[tab](pane, practice));
 }
@@ -654,10 +737,10 @@ function sparkline(series, emptyText, label){
   const pts = series.map((s,i) => `${x(i).toFixed(1)},${y(s.overall).toFixed(1)}`).join(" ");
   const target = y(3.6).toFixed(1);
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label || "Overall score for each scored call, oldest to newest")}">
-    <line x1="${P}" x2="${W-P}" y1="${target}" y2="${target}" stroke="#2B5C41" stroke-dasharray="4 4"/>
-    <text x="${W-P}" y="${+target-6}" text-anchor="end" fill="#7FD6A6" font-size="11" font-family="IBM Plex Mono">call-ready 3.6</text>
-    <polyline points="${pts}" fill="none" stroke="#9CC7EE" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-    ${series.map((s,i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(s.overall).toFixed(1)}" r="3.5" fill="#9CC7EE"><title>${esc(s.n ? new Date(s.date).toLocaleDateString(undefined,{month:"short",day:"numeric"}) + ` · ${s.n} call${s.n>1?"s":""}` : fmtDate(s.date))}: ${s.overall}</title></circle>`).join("")}
+    <line x1="${P}" x2="${W-P}" y1="${target}" y2="${target}" stroke="#8FD9BC" stroke-dasharray="4 4"/>
+    <text x="${W-P}" y="${+target-6}" text-anchor="end" fill="#0A7A54" font-size="11" font-family="IBM Plex Mono">call-ready 3.6</text>
+    <polyline points="${pts}" fill="none" stroke="#00A7B5" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${series.map((s,i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(s.overall).toFixed(1)}" r="3.5" fill="#00A7B5"><title>${esc(s.n ? new Date(s.date).toLocaleDateString(undefined,{month:"short",day:"numeric"}) + ` · ${s.n} call${s.n>1?"s":""}` : fmtDate(s.date))}: ${s.overall}</title></circle>`).join("")}
   </svg>`;
 }
 function phaseBars(obj){
@@ -679,7 +762,7 @@ async function paneProgress(pane, practice, userId){
       <div><div class="eyebrow">${isNet(practice) ? "Next steps per conversation" : "Meetings per conversation"}</div><div class="mono" style="font-size:22px;margin-top:4px">${p.booked_per_dm_conversation == null ? "–" : Math.round(p.booked_per_dm_conversation*100)+"%"}</div></div>
     </div>
     <div class="faint" style="font-size:12px;margin-top:-8px">All numbers cover the last 7 days. Arrows compare with the 7 days before. Level is earned over all sessions.</div>
-    ${p.focus ? `<div class="card stack" style="gap:8px;background:var(--blue-bg);border-color:#27405A">
+    ${p.focus ? `<div class="card stack" style="gap:8px;background:var(--blue-bg);border-color:var(--blue-line)">
       <div class="eyebrow" style="color:var(--blue-t)">Focus skill${p.focus_basis && p.focus_basis !== "7d" ? ` · from your ${esc(p.focus_basis)} sessions` : ""}</div>
       <div style="font-size:18px;font-weight:700">${esc(p.focus.skill)}</div>
       <div class="muted" style="font-size:14px">Weakest part: ${esc(p.focus.detail)}</div>
@@ -763,13 +846,14 @@ function prosCopy(text){
 }
 function prosMailto(i){ return "mailto:" + encodeURIComponent(i.to).replace(/%40/g, "@") + "?subject=" + encodeURIComponent(i.subject) + "&body=" + encodeURIComponent(i.body); }
 
-// Home: the Prospector card, with today's lock status.
+// Home: the Prospector row in the prospecting stage, with today's lock status.
 function prosHubCard(pane){
-  const card = h(`<button type="button" class="card stack" id="pros" style="gap:8px;text-align:left;width:100%;border-color:#27405A;background:linear-gradient(160deg,#172230,#141A22)">
-    <div class="between"><div style="font-size:20px;font-weight:800">Prospector</div><span id="prosst" class="pill">Checking</span></div>
-    <div class="muted" style="font-size:14px;line-height:1.45">Today's accounts with a reason to call now, written up and ready to send from Outlook.</div></button>`).firstElementChild;
-  const first = pane.querySelector("[data-p]");
-  first ? pane.insertBefore(card, first) : pane.appendChild(card);
+  const rows = pane.querySelector("#rows-prospect"); if (!rows) return;
+  const card = h(`<button type="button" class="tool" id="pros">
+    <span class="tool-ic">PR</span>
+    <span><span class="tool-name">Prospector</span><span class="tool-blurb">Today's accounts with a reason to call now, written up and ready to send from Outlook.</span></span>
+    <span class="tool-note" id="prosnote"></span><span id="prosst" class="pill">Checking</span></button>`).firstElementChild;
+  rows.appendChild(card);
   card.onclick = () => go("#/prospector");
   papi("gate").then(d => {
     const st = document.getElementById("prosst"); if (!st) return;
@@ -777,16 +861,17 @@ function prosHubCard(pane){
     st.textContent = "Locked: practice first";
     st.style.background = "var(--amber-bg)";
     st.style.color = "var(--amber-t)";
+    const n = document.getElementById("prosnote"); if (n) n.textContent = "Opens for the day after one finished practice run.";
   }).catch(e => {
-    // Not on the Prospector team (or Prospector unreachable): hide the card rather than show a dead end.
-    if (/not set up/i.test(e.message)) return card.remove();
+    // Not on the Prospector team (or Prospector unreachable): hide the row rather than show a dead end.
+    if (/not set up/i.test(e.message)){ card.remove(); return stageTidy(); }
     const st = document.getElementById("prosst"); if (st){ st.textContent = "NEW"; st.classList.add("new"); }
   });
 }
 
 async function renderProspector(tab){
   if (!PRACTICES) await practiceList();
-  const pane = pageShell({wide: true, brand: "Prospector", back: {label: "All practices", hash: "#/"}});
+  const pane = pageShell({wide: true, brand: "Prospector", back: {label: "All tools", hash: "#/"}});
   await fill(pane, async () => {
     const d = await papi("queue");
     if (d.locked) return prosLocked(pane);
@@ -1146,7 +1231,7 @@ async function paneTeamProgress(pane, practice, T){
       <div><div class="eyebrow">Scored this week</div><div class="mono" style="font-size:22px;margin-top:4px">${p.scored_7d}<span style="font-size:13px;color:var(--muted)"> of ${p.attempts_7d} tries</span></div></div>
       <div><div class="eyebrow">${isNet(practice) ? "Next steps per conversation" : "Meetings per conversation"}</div><div class="mono" style="font-size:22px;margin-top:4px">${p.booked_per_dm_conversation == null ? "–" : Math.round(p.booked_per_dm_conversation*100)+"%"}</div></div>
     </div>
-    ${p.team_focus ? `<div class="card stack" style="gap:8px;background:var(--blue-bg);border-color:#27405A">
+    ${p.team_focus ? `<div class="card stack" style="gap:8px;background:var(--blue-bg);border-color:var(--blue-line)">
       <div class="eyebrow" style="color:var(--blue-t)">Most common focus skill</div>
       <div style="font-size:18px;font-weight:700">${esc(p.team_focus.skill)}</div>
       <div class="muted" style="font-size:14px">The focus skill for ${p.team_focus.reps} of ${p.reps_practicing} reps practicing</div></div>` : ""}
@@ -1188,10 +1273,10 @@ async function paneTeamHistory(pane, practice, T){
     .forEach(a => { (trouble[a.rep] = trouble[a.rep] || []).push(a); });
   const troubled = Object.entries(trouble).filter(([, xs]) => xs.length >= 2);
   pane.replaceChildren(h(`
-    ${troubled.length ? `<div class="card stack" style="gap:8px;border-color:#6B4A17"><div class="eyebrow" style="color:var(--amber-t)">Connection trouble today</div>
+    ${troubled.length ? `<div class="card stack" style="gap:8px;border-color:var(--amber-line)"><div class="eyebrow" style="color:var(--amber-t)">Connection trouble today</div>
       ${troubled.map(([rep, xs]) => `<div style="font-size:14px"><b>${esc(rep)}</b>: ${xs.length} calls failed. Latest: ${esc(xs[0].note || "no reason recorded")}</div>`).join("")}
       <div class="faint" style="font-size:13px">Usually their network: office Wi-Fi, VPN, or a headset that isn't sending sound.</div></div>` : ""}
-    ${T.SUPER && failed.length ? `<div class="card stack" style="gap:8px;border-color:#6B4A17"><div class="eyebrow" style="color:var(--amber-t)">Scoring failed</div>
+    ${T.SUPER && failed.length ? `<div class="card stack" style="gap:8px;border-color:var(--amber-line)"><div class="eyebrow" style="color:var(--amber-t)">Scoring failed</div>
       ${failed.map(a => `<div class="between"><div style="font-size:14px">${esc(a.rep)} · ${esc(a.company)} · <span class="faint">${esc(fmtDate(a.date))}</span></div>
         <button class="btn ghost small" type="button" data-regrade="${a.id}">Retry scoring</button></div>`).join("")}</div>` : ""}
     ${T.SUPER && dropped.length ? `<div class="card stack" style="gap:8px"><div class="eyebrow">Not scored: audio dropped</div>
@@ -1213,8 +1298,8 @@ async function paneUsage(pane){
   const B = u.benchmarks, ALL = T.SUPER && T.sel === "all";
   const day = iso => new Date(iso + "T12:00:00").toLocaleDateString(undefined, {weekday: "short"});
   const under = u.reps.filter(r => r.flag === "under"), over = u.reps.filter(r => r.flag === "over"), blocks = u.reps.filter(r => r.block);
-  const cell = (n, counted) => { const c = !counted ? "var(--line)" : n < B.cold_call.low ? "var(--amber)" : n > B.cold_call.high ? "#4A8FD0" : "var(--green)";
-    return `<div title="${n}" style="width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:${counted ? c : "transparent"};border:1px solid ${c};color:${counted ? "#0B1117" : "var(--faint)"}">${counted ? n : "·"}</div>`; };
+  const cell = (n, counted) => { const c = !counted ? "var(--line)" : n < B.cold_call.low ? "var(--amber)" : n > B.cold_call.high ? "#00A7B5" : "var(--green)";
+    return `<div title="${n}" style="width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:${counted ? c : "transparent"};border:1px solid ${c};color:${counted ? "#fff" : "var(--faint)"}">${counted ? n : "·"}</div>`; };
   const plus14 = () => { const d = new Date(); d.setDate(d.getDate() + 13); return isoDay(d); };
   pane.replaceChildren(h(`
     <div>${teamPicker(T)}</div>
@@ -1323,7 +1408,7 @@ function reportSummary(out, r){
   const fmtD = iso => new Date(iso + "T12:00:00").toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"});
   const range = `${fmtD(r.start)} – ${fmtD(r.end)} · ${esc(r.team)}`;
   if (!r.practices.length){ out.replaceChildren(h(`<div class="card muted">No practice sessions from reps between ${range}.</div>`)); return; }
-  const pctBar = v => `<div class="bar" style="min-width:60px"><i style="width:${v}%;background:${v >= 50 ? "var(--amber)" : "#8FA3B5"}"></i></div>`;
+  const pctBar = v => `<div class="bar" style="min-width:60px"><i style="width:${v}%;background:${v >= 50 ? "var(--amber)" : "var(--mid)"}"></i></div>`;
   out.replaceChildren(...r.practices.map(p => h(`
     <div class="stack" style="gap:14px">
       <div class="between" style="flex-wrap:wrap;gap:6px"><h2 style="margin:0;font-size:22px">${esc(p.name)}</h2><div class="faint" style="font-size:13px">${range}</div></div>
@@ -1333,7 +1418,7 @@ function reportSummary(out, r){
         <div><div class="eyebrow">Group average</div><div class="mono" style="font-size:22px;margin-top:4px;color:${scoreColor(p.avg)}">${p.avg ?? "–"}</div></div>
         <div><div class="eyebrow">Integrity flags</div><div class="mono" style="font-size:22px;margin-top:4px">${p.integrity_flags}</div></div>
       </div>
-      ${p.skills.length ? `<div class="card stack" style="gap:10px;background:var(--blue-bg);border-color:#27405A">
+      ${p.skills.length ? `<div class="card stack" style="gap:10px;background:var(--blue-bg);border-color:var(--blue-line)">
         <div class="eyebrow" style="color:var(--blue-t)">Where to aim group training</div>
         <div class="muted" style="font-size:13px;margin-top:-4px">The five weakest skills across the group, lowest first.</div>
         <div class="scroll-x"><table><thead><tr><th>Skill</th><th>Phase</th><th>Avg</th><th>Scored under 3</th></tr></thead><tbody>
@@ -1463,7 +1548,7 @@ function connWarn(on){
   if (!on){ if (el) el.remove(); return; }
   if (el) return;
   el = document.createElement("div"); el.id = "connwarn"; el.setAttribute("role", "status");
-  el.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9999;max-width:min(92vw,440px);padding:10px 14px;border-radius:10px;background:#6B4A17;color:#fff;font-size:14px;font-weight:600;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.4)";
+  el.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9999;max-width:min(92vw,440px);padding:10px 14px;border-radius:10px;background:var(--amber-t);color:#fff;font-size:14px;font-weight:600;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.4)";
   el.textContent = "Connection weak: they can't hear you right now. Check your Wi-Fi or VPN. This stretch won't count against you.";
   document.body.appendChild(el);
 }
@@ -1971,10 +2056,10 @@ function md(src){
 function callBlock(cb, net){
   if (!cb || !cb.focus || !cb.focus.what) return "";
   const f = cb.focus, k = cb.keep || {};
-  return `<div class="card stack" style="gap:14px;border:1px solid #2E5E45">
-    <div class="eyebrow" style="color:#5BD08A">${net ? "Take this to your next event" : "Your next call block"}</div>
+  return `<div class="card stack" style="gap:14px;border:1px solid var(--green-line)">
+    <div class="eyebrow" style="color:var(--green-t)">${net ? "Take this to your next event" : "Your next call block"}</div>
     <div class="stack" style="gap:4px"><div style="font-weight:800">1 · Focus on: ${esc(f.what)}</div>
-      ${f.say ? `<div style="font-size:15px;line-height:1.5;padding:8px 12px;border-left:3px solid #F2A65A;background:rgba(242,166,90,.08)">Say: “${esc(f.say)}”</div>` : ""}
+      ${f.say ? `<div style="font-size:15px;line-height:1.5;padding:8px 12px;border-left:3px solid var(--amber);background:var(--amber-bg)">Say: “${esc(f.say)}”</div>` : ""}
       ${f.target ? `<div style="font-size:14px;color:var(--text2)">Target: ${esc(f.target)}</div>` : ""}</div>
     ${k.what ? `<div class="stack" style="gap:4px"><div style="font-weight:800">2 · Keep doing: ${esc(k.what)}</div>
       ${k.quote ? `<div style="font-size:14px;color:var(--text2)">${k.t ? esc(k.t) + " · " : ""}“${esc(k.quote)}”</div>` : ""}</div>` : ""}
@@ -1986,11 +2071,11 @@ function callBlock(cb, net){
 function revDate(iso){ return new Date(iso).toLocaleDateString(undefined, {month:"short", day:"numeric"}); }
 function reviewBar(a){
   const done = a.reviewed;
-  if (a.can_review) return `<div class="card row" style="gap:12px;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;${done ? "border-color:#24533A" : ""}">
+  if (a.can_review) return `<div class="card row" style="gap:12px;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;${done ? "border-color:var(--green-line)" : ""}">
       <div style="font-size:14px;color:${done ? "var(--green-t)" : "var(--text2)"}">${done ? `✓ Reviewed${done.by ? " by " + esc(done.by) : ""} · ${esc(revDate(done.at))}` : "Not reviewed yet. The rep will see it once you mark it."}</div>
       <button class="btn ${done ? "ghost " : ""}small" type="button" id="revbtn" data-on="${done ? 0 : 1}">${done ? "Undo" : "Mark reviewed"}</button></div>`;
   if (!done && !a.mine && ME.role === "admin") return `<div class="faint" style="font-size:13px">Not reviewed yet by their team leader.</div>`;
-  return done ? `<div class="row" style="gap:8px;padding:10px 14px;border-radius:12px;background:#12301F;border:1px solid #24533A;font-size:14px;color:var(--green-t)">✓ Reviewed${done.by ? " by " + esc(done.by) : ""} · ${esc(revDate(done.at))}</div>` : "";
+  return done ? `<div class="row" style="gap:8px;padding:10px 14px;border-radius:12px;background:var(--green-bg);border:1px solid var(--green-line);font-size:14px;color:var(--green-t)">✓ Reviewed${done.by ? " by " + esc(done.by) : ""} · ${esc(revDate(done.at))}</div>` : "";
 }
 function wireReview(a){
   const b = document.getElementById("revbtn"); if (!b) return;
@@ -2004,7 +2089,7 @@ function wireReview(a){
 
 async function renderDebrief(id, a){
   a = a || await api(`/api/attempts/${id}`);
-  $app.className = "wrap";
+  $app.className = "wrap read";
   const net = isNet(a);
   if (a.status === "grading") return renderScoring(id, a.transcript && a.transcript.length ? a.transcript[a.transcript.length-1].end : 0, net);
   if (a.status !== "graded"){
@@ -2024,12 +2109,12 @@ async function renderDebrief(id, a){
         <div style="font-size:14px;color:var(--text2)">Best possible outcome reached: ${esc(r.reached_best || "–")}</div></div>
     </div>
     ${r.gap || r.strength ? `<div class="card stack" style="gap:12px">
-      ${r.gap ? `<div class="stack" style="gap:3px"><div class="eyebrow" style="color:#F2A65A">Biggest gap · ${esc(r.gap.phase)}</div><div style="font-size:16px;line-height:1.45">${esc(r.gap.text || "")}</div></div>` : ""}
-      ${r.strength ? `<div class="stack" style="gap:3px"><div class="eyebrow" style="color:#5BD08A">Strongest · ${esc(r.strength.phase)}</div><div style="font-size:16px;line-height:1.45">${esc(r.strength.text || "")}</div></div>` : ""}
+      ${r.gap ? `<div class="stack" style="gap:3px"><div class="eyebrow" style="color:var(--amber-t)">Biggest gap · ${esc(r.gap.phase)}</div><div style="font-size:16px;line-height:1.45">${esc(r.gap.text || "")}</div></div>` : ""}
+      ${r.strength ? `<div class="stack" style="gap:3px"><div class="eyebrow" style="color:var(--green-t)">Strongest · ${esc(r.strength.phase)}</div><div style="font-size:16px;line-height:1.45">${esc(r.strength.text || "")}</div></div>` : ""}
     </div>` : ""}
     ${callBlock(r.call_block, net)}
-    ${(r.integrity_flags || []).length ? `<div class="row" style="align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;background:#3A2A12;border:1px solid #6B4A17">${ICON.warn}
-      <div style="font-size:14px;line-height:1.45;color:#F5E3BC"><strong>Integrity flag.</strong> ${esc((r.integrity_flags||[]).map(f => (f.t ? f.t + " " : "") + (f.quote || f.id || "")).join(" · "))}. Your score is capped at 2.5.</div></div>` : ""}
+    ${(r.integrity_flags || []).length ? `<div class="row" style="align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;background:var(--amber-bg);border:1px solid var(--amber-line)">${ICON.warn}
+      <div style="font-size:14px;line-height:1.45;color:var(--amber-t)"><strong>Integrity flag.</strong> ${esc((r.integrity_flags||[]).map(f => (f.t ? f.t + " " : "") + (f.quote || f.id || "")).join(" · "))}. Your score is capped at 2.5.</div></div>` : ""}
     <div class="card stack" style="gap:11px"><div class="eyebrow">Scores by phase</div>${phaseBars(r.phase_scores)}</div>
     ${net && r.metrics && r.metrics.eye_contact_pct != null ? `<div class="card stack" style="gap:12px">
       <div class="eyebrow">On camera</div>
@@ -2062,6 +2147,6 @@ async function renderDebrief(id, a){
   catch(e){ if (e.message !== "signed out") renderLogin(e.message); }
 })();
 </script>
-<script src="https://automateds-mac-mini.tail5dcb67.ts.net/planmapper/button.js" defer></script>
+<script src="https://automateds-mac-mini.tail5dcb67.ts.net/planmapper/button.next.js" defer></script>
 </body>
 </html>
