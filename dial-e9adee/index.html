@@ -357,7 +357,7 @@ function parseRoute(){
   const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   if (p[0] === "p" && p[1]) return {page:"p", practice:p[1], tab:["practice","progress","history"].includes(p[2]) ? p[2] : "practice"};
   if (p[0] === "admin") return {page:"admin", section:p[1] || "", tab:p[2] === "history" ? "history" : "progress"};
-  if (p[0] === "prospector") return {page:"prospector", tab:["mine","pool","archived","all"].includes(p[1]) ? p[1] : "mine"};
+  if (p[0] === "prospector") return {page:"prospector", tab:["mine","pool","expired","archived","all"].includes(p[1]) ? p[1] : "mine"};
   return {page:"home"};
 }
 function go(hash){ if (location.hash === hash) renderHome(); else location.hash = hash; }
@@ -893,10 +893,14 @@ function prosLocked(pane){
 
 function prosTabs(){
   const me = PROS.me.name, mgr = PROS.me.role === "Manager";
-  const active = i => i.status !== "Archived";
+  // Expired: more than 15 days old and never archived. The reason to call has gone stale, so these leave the
+  // working lists. The rep can still open, work or archive them from the Expired tab.
+  const exp = i => i.expired === "Y";
+  const active = i => i.status !== "Archived" && !exp(i);
   const t = [["mine", "My queue", i => i.owner === me && active(i)],
              ["pool", "Open pool", i => !i.owner && active(i)],
-             ["archived", "Archived", i => !active(i) && (mgr || i.owner === me)]];
+             ["expired", "Expired", i => exp(i) && (mgr || i.owner === me || !i.owner)],
+             ["archived", "Archived", i => i.status === "Archived" && (mgr || i.owner === me)]];
   if (mgr) t.push(["all", "All active", active]);
   return t;
 }
@@ -914,6 +918,7 @@ function prosRender(pane, tab){
     pane.appendChild(h(`<div class="card muted" style="font-size:15px">${cur[0] === "mine" ? "Nothing waiting. Check the open pool." : "Nothing here right now."}</div>`));
     return;
   }
+  if (cur[0] === "expired") pane.appendChild(h(`<div class="note">These leads are more than 15 days old, so the reason to call has gone stale. They no longer count as active. You can still work one or archive it.</div>`));
   items.forEach(i => pane.appendChild(prosCard(i, pane, cur[0])));
 }
 
@@ -929,6 +934,7 @@ function prosCard(i, pane, tab){
       <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">
         <span class="chip fwd">${esc(PROS_TRIGGER[i.trigger] || "Leadership hire")}</span>
         ${i.tier ? `<span class="chip on">Tier ${esc(i.tier)}</span>` : ""}
+        ${i.expired === "Y" ? `<span class="chip miss">Expired</span>` : ""}
       </div>
     </div>
     ${i.industry || i.job_title ? `<div class="faint" style="font-size:13px">${[i.industry, i.job_title ? "Posted: " + i.job_title : ""].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
@@ -1046,7 +1052,8 @@ function prosPanel(slot, kind, save, rerender){
 
 // Coaching: Prospector by rep.
 async function paneProspectorAdmin(pane){
-  const [d, qd] = await Promise.all([papi("summary"), papi("queue").catch(() => null)]);
+  // One request for the summary and the lead list (without the long email text), so the page opens in one step.
+  const d = await papi("coaching"), qd = d;
   const reps = d.summary.reps.sort((a, b) => a.rep === "(open pool)" ? 1 : b.rep === "(open pool)" ? -1 : a.rep.localeCompare(b.rep));
   const tot = k => reps.reduce((n, r) => n + (r[k] || 0), 0);
   const st = d.summary.stages || {};
@@ -1062,18 +1069,18 @@ async function paneProspectorAdmin(pane){
       ${hl.map(([k, v]) => `<div style="font-size:14px;line-height:1.45"><b>${esc(k)}</b>: ${esc(v.why)} since ${esc(fmtDate(v.since))}. <span class="muted">${esc(HFIX[k] || "")}</span></div>`).join("")}
     </div>` : ""}
     <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:16px">
-      ${tile("Active leads", tot("active"))}${tile("Being researched", researching)}${tile("Archived", tot("worked"))}${tile("Sitting idle", tot("idle_leads"))}
+      ${tile("Active leads", tot("active"))}${tile("Being researched", researching)}${tile("Archived", tot("worked"))}${tile("Sitting idle", tot("idle_leads"))}${tile("Expired", tot("expired"))}
     </div>
     <div class="card"><div class="between" style="margin-bottom:8px"><div class="eyebrow">By rep</div><button class="btn ghost small" type="button" id="openpros">Open Prospector</button></div>
       <div class="scroll-x"><table>
-      <thead><tr><th>Rep</th><th>Practiced today</th><th>Active</th><th>Archived</th><th>Not a fit</th><th>Owned elsewhere</th><th>Last activity</th><th>Days idle</th></tr></thead>
+      <thead><tr><th>Rep</th><th>Practiced today</th><th>Active</th><th>Archived</th><th>Not a fit</th><th>Owned elsewhere</th><th>Expired</th><th>Last activity</th><th>Days idle</th></tr></thead>
       <tbody>${reps.map(r => `<tr><td style="font-weight:700">${esc(r.rep)}</td>
         <td>${r.practiced_today == null ? "" : r.practiced_today ? `<span class="chip fwd">Yes</span>` : `<span class="chip miss">Not yet</span>`}</td>
-        ${["active", "worked", "not_fit", "owned"].map(k => `<td class="mono">${r[k]}</td>`).join("")}
+        ${["active", "worked", "not_fit", "owned", "expired"].map(k => `<td class="mono">${r[k] || 0}</td>`).join("")}
         <td class="faint" style="font-size:13px;white-space:nowrap">${r.last ? esc(fmtDate(r.last)) : ""}</td>
         <td style="white-space:nowrap">${idle(r)}</td></tr>`).join("")}</tbody></table></div></div>
     <div id="sellers"></div>
-    <div class="faint" style="font-size:12px">Live from the Signal Engine sheet. Practiced today counts any finished ${esc(GATE_PRACTICES.map(practiceName).join(" or "))} run since midnight Eastern. Days idle is how long the oldest untouched active lead has been sitting since it was assigned or last changed.</div>`));
+    <div class="faint" style="font-size:12px">Live from the Signal Engine sheet. Practiced today counts any finished ${esc(GATE_PRACTICES.map(practiceName).join(" or "))} run since midnight Eastern. Days idle is how long the oldest untouched active lead has been sitting since it was assigned or last changed. Expired leads are more than 15 days old and never archived; they are out of the active and idle counts.</div>`));
   document.getElementById("openpros").onclick = () => go("#/prospector/all");
   if (qd && qd.items) sellerList(document.getElementById("sellers"), qd);
   pane.querySelectorAll("tbody tr").forEach((tr, n) => {
@@ -1100,7 +1107,7 @@ function sellerList(box, qd){
     <div class="between"><div class="eyebrow">Seller by seller</div><button class="btn ghost small" type="button" data-sx="toggle">Expand all</button></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
       <select data-sf="rep">${opt("", "All sellers", f.rep)}${reps.map(n => opt(n, n, f.rep)).join("")}${opt("(open pool)", "Open pool", f.rep)}</select>
-      <select data-sf="status">${[["idle1","Idle 1+ day"],["idle3","Idle 3+ days"],["idle7","Idle 7+ days"],["active","All active"],["worked","Archived: worked"],["closed","Archived: not a fit or owned"],["all","Everything"]].map(([v,l]) => opt(v, l, f.status)).join("")}</select>
+      <select data-sf="status">${[["idle1","Idle 1+ day"],["idle3","Idle 3+ days"],["idle7","Idle 7+ days"],["active","All active"],["expired","Expired (over 15 days old)"],["worked","Archived: worked"],["closed","Archived: not a fit or owned"],["all","Everything"]].map(([v,l]) => opt(v, l, f.status)).join("")}</select>
       <select data-sf="trigger">${opt("", "Any trigger", f.trigger)}${triggers.map(t => opt(t, PROS_TRIGGER[t] || t, f.trigger)).join("")}</select>
       <select data-sf="sort">${[["idle","Most idle first"],["new","Newest first"],["company","Company A to Z"]].map(([v,l]) => opt(v, l, f.sort)).join("")}</select>
       <input type="text" data-sf="q" placeholder="Search company or contact" value="${esc(f.q)}">
@@ -1108,15 +1115,16 @@ function sellerList(box, qd){
     <div data-sl></div></div>`));
   const list = box.querySelector("[data-sl]");
   const pass = i => {
-    const arch = i.status === "Archived", d = slIdle(i);
+    const arch = i.status === "Archived", exp = i.expired === "Y", d = slIdle(i);
     if (f.rep && (i.owner || "(open pool)") !== f.rep) return false;
     if (f.trigger && i.trigger !== f.trigger) return false;
     if (f.q && !(i.company + " " + i.contact_name).toLowerCase().includes(f.q.toLowerCase())) return false;
     switch (f.status){
-      case "idle1": return !arch && d >= 1;
-      case "idle3": return !arch && d >= 3;
-      case "idle7": return !arch && d >= 7;
-      case "active": return !arch;
+      case "idle1": return !arch && !exp && d >= 1;
+      case "idle3": return !arch && !exp && d >= 3;
+      case "idle7": return !arch && !exp && d >= 7;
+      case "active": return !arch && !exp;
+      case "expired": return exp;
       case "worked": return arch && i.disposition === "Worked";
       case "closed": return arch && i.disposition !== "Worked";
     }
@@ -1132,7 +1140,7 @@ function sellerList(box, qd){
       <summary style="cursor:pointer;list-style:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span style="font-weight:700;flex:1;min-width:160px">${esc(i.company)}</span>
         <span class="chip on">${esc(PROS_TRIGGER[i.trigger] || "Leadership hire")}</span>
-        ${arch ? `<span class="chip on">${esc(i.disposition || "Archived")}</span>` : idleChip(d)}
+        ${arch ? `<span class="chip on">${esc(i.disposition || "Archived")}</span>` : i.expired === "Y" ? `<span class="chip miss">Expired</span>` : idleChip(d)}
       </summary>
       <div class="stack" style="gap:8px;margin-top:10px;font-size:14px">
         <div class="muted">${esc(i.contact_name || "Contact not confirmed")}${i.contact_title ? ", " + esc(i.contact_title) : ""}${i.tier ? " · Tier " + esc(i.tier) : ""}</div>
@@ -1141,7 +1149,13 @@ function sellerList(box, qd){
         ${i.subject && !arch ? `<div><span class="eyebrow">Email subject</span> ${esc(i.subject)}</div>` : ""}
         ${arch && i.disposition_reason ? `<div class="faint">${esc(i.disposition_reason)}${i.disposition_note ? " (" + esc(i.disposition_note) + ")" : ""}</div>` : ""}
         <div class="links">${i.contact_linkedin ? `<a href="${esc(i.contact_linkedin)}" target="_blank" rel="noopener">LinkedIn</a>` : ""}${i.zoominfo_url ? `<a href="${esc(i.zoominfo_url)}" target="_blank" rel="noopener">ZoomInfo</a>` : ""}</div>
-        ${arch ? "" : `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="min-width:200px;max-width:260px"><select data-assign>${opt("", "Open pool", i.owner || "")}${qd.team.map(n => opt(n, n, i.owner || "")).join("")}</select></div><span class="faint" style="font-size:12px">Reassign</span></div>`}
+        ${arch ? "" : `<div data-acts class="stack" style="gap:8px;border-top:1px dashed var(--line2);padding-top:10px">
+          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="min-width:200px;max-width:260px"><select data-assign aria-label="Move this lead to">${opt("", "Open pool", i.owner || "")}${qd.team.map(n => opt(n, n, i.owner || "")).join("")}</select></div>
+            <button class="btn ghost small" type="button" data-do="assign">Reassign</button></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="min-width:200px;max-width:260px"><select data-reason aria-label="Why it is not a fit">${(qd.reasons || ["Other"]).map(x => opt(x, x, "")).join("")}</select></div>
+            <div style="flex:1;min-width:160px;max-width:320px"><input type="text" data-note placeholder="Note (optional)" maxlength="500"></div>
+            <button class="btn danger small" type="button" data-do="notfit">Not a fit</button></div>
+          <div class="faint" style="font-size:12px">Not a fit archives the lead and blocks the company from coming back.</div></div>`}
       </div></details>`;
   };
   const draw = () => {
@@ -1152,7 +1166,7 @@ function sellerList(box, qd){
     const names = (f.rep ? [f.rep] : reps.concat("(open pool)")).filter(n => groups[n] || f.rep);
     if (!shown.length){ list.innerHTML = `<div class="muted" style="font-size:14px;padding:8px 0">Nothing matches these filters.</div>`; return; }
     list.innerHTML = names.filter(n => groups[n]).map(n => {
-      const g = groups[n], act = items.filter(i => (i.owner || "(open pool)") === n && i.status !== "Archived");
+      const g = groups[n], act = items.filter(i => (i.owner || "(open pool)") === n && i.status !== "Archived" && i.expired !== "Y");
       const idleN = act.filter(i => slIdle(i) >= 1).length, oldest = act.reduce((m, i) => Math.max(m, slIdle(i)), 0);
       return `<details class="card" data-rep="${esc(n)}" style="background:var(--surface2);margin-top:8px"${f.rep || names.length === 1 ? " open" : ""}>
         <summary style="cursor:pointer;list-style:none" class="between">
@@ -1163,11 +1177,25 @@ function sellerList(box, qd){
           </span></summary>
         <div style="margin-top:6px">${g.map(row).join("")}</div></details>`;
     }).join("");
-    list.querySelectorAll("[data-assign]").forEach(sel => sel.onchange = () => {
-      const id = sel.closest("[data-id]").dataset.id, it = items.find(x => x.id === id);
-      papi("update", {id, patch: {assign: sel.value}})
-        .then(d => { Object.assign(it, d.item); prosToast(sel.value ? "Assigned to " + sel.value : "Moved to the open pool"); draw(); })
-        .catch(e => { if (e.message !== "signed out") prosToast(e.message); });
+    // Reassign and Not a fit. The row is updated where it sits (no redraw), so the list doesn't fold up or drop the
+    // lead out of view the moment it changes.
+    list.querySelectorAll("[data-do]").forEach(btn => btn.onclick = () => {
+      const lead = btn.closest("[data-id]"), acts = btn.closest("[data-acts]"), id = lead.dataset.id, it = items.find(x => x.id === id);
+      const notfit = btn.dataset.do === "notfit", to = acts.querySelector("[data-assign]").value;
+      if (!notfit && to === (it.owner || "")){ prosToast("Pick a different rep first."); return; }
+      const patch = notfit ? {notFit: {reason: acts.querySelector("[data-reason]").value, note: acts.querySelector("[data-note]").value}} : {assign: to};
+      const was = btn.textContent;
+      acts.querySelectorAll("button").forEach(b => b.disabled = true); btn.textContent = "Saving…";
+      papi("update", {id, patch}).then(d => {
+        Object.assign(it, d.item);
+        const msg = notfit ? `Marked not a fit: ${it.disposition_reason || "Other"}. ${it.company} won't come back.` : to ? `Moved to ${to}.` : "Moved to the open pool.";
+        acts.replaceChildren(h(`<div class="chip fwd" style="align-self:flex-start">${esc(msg)}</div>`));
+        if (notfit) lead.style.opacity = ".55";
+        prosToast(msg);
+      }).catch(e => {
+        acts.querySelectorAll("button").forEach(b => b.disabled = false); btn.textContent = was;
+        if (e.message !== "signed out") prosToast("Not saved: " + e.message);
+      });
     });
   };
   box.querySelectorAll("[data-sf]").forEach(el => el.addEventListener(el.tagName === "INPUT" ? "input" : "change", () => { f[el.dataset.sf] = el.value; draw(); }));
