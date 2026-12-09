@@ -165,6 +165,23 @@ textarea:focus{outline:2px solid var(--green-t);outline-offset:2px}
 .li textarea{min-height:84px}
 .qa{display:flex;gap:8px;font-size:14px;line-height:1.45;color:var(--amber-t);background:var(--amber-bg);border:1px solid var(--amber-line);border-radius:12px;padding:10px 12px}
 .ptoast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--surface2);border:1px solid var(--line2);color:var(--text);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;z-index:20;max-width:90vw}
+/* ---- discovery */
+.brief{display:flex;flex-direction:column;gap:12px}
+.brief ul{margin:0;padding-left:18px}.brief li{font-size:14px;line-height:1.5;color:var(--text2);margin-bottom:4px}
+.tone{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.reason{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.reason:first-of-type{border-top:none}
+.dsteps{display:flex;gap:3px}.dsteps i{width:22px;height:8px;border-radius:3px;background:var(--line)}
+.dsteps i.on{background:var(--green)}.dsteps i.on.lo{background:var(--mid)}
+.upl{display:flex;align-items:center;justify-content:center;gap:10px;padding:18px;border:1.5px dashed var(--line2);border-radius:14px;cursor:pointer;font-weight:700;color:var(--text2)}
+.upl:hover{border-color:var(--green-t);color:var(--text)}
+.qopt{text-align:left;width:100%;background:var(--surface);border:1.5px solid var(--line2);border-radius:12px;padding:13px 16px;font-size:16px;font-weight:600;line-height:1.35;color:var(--text)}
+.qopt:hover{border-color:var(--aqua)}
+.qopt[aria-pressed="true"]{border-color:var(--aqua);background:var(--blue-bg);box-shadow:inset 5px 0 0 var(--aqua)}
+.pain{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 10px;padding:12px 0;border-top:1px solid var(--line)}
+.pain:first-of-type{border-top:none}
+.mark{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff}
+.mark.y{background:var(--green)}.mark.n{background:var(--red)}.mark.o{background:var(--line2);color:var(--text2)}
 .hidden{display:none !important}
 /* ---- Miami frame: lifeguard-tower stripe across the top, stages, wide thin tool rows */
 body::before{content:"";display:block;height:6px;background:linear-gradient(90deg,var(--pink) 0 25%,var(--aqua) 25% 50%,var(--sun) 50% 75%,var(--twilight) 75% 100%)}
@@ -239,9 +256,15 @@ const OUTCOMES = {meeting_booked:"Meeting booked", callback_agreed:"Callback agr
   email_route_obtained:"Email route", respectful_disqualification:"Clean disqualification", transferred_to_voicemail:"Sent to voicemail",
   voicemail_left:"Voicemail left", blocked:"Blocked", hung_up:"Hung up",
   next_step_set:"Next step set", intro_arranged:"Introduction arranged", contact_exchanged:"Swapped contact info",
-  graceful_exit:"Clean exit", they_moved_on:"They moved on", rep_ended_abruptly:"Ended abruptly"};
-const MOODS = ["neutral","warm","interested","amused","skeptical","thinking","distracted","closed","annoyed"];
+  graceful_exit:"Clean exit", they_moved_on:"They moved on", rep_ended_abruptly:"Ended abruptly",
+  data_committed:"Data + review meeting set", data_soft:"Data, no firm date", owner_not_included:"Owner not committed",
+  mutual_no_fit_referral:"Not a fit · referral asked", no_fit_pushed:"Pushed on a non-fit", no_next_step:"No next step", ran_out_of_time:"Ran out of time"};
+const MOODS = ["neutral","warm","interested","amused","skeptical","thinking","distracted","closed","annoyed","engaged","guarded","concerned","reflective"];
+// Discovery faces use these photos until each person's own set includes them.
+const FACE_ALIAS = {engaged: "interested", guarded: "skeptical", concerned: "thinking", reflective: "neutral"};
 const isNet = x => (x && (x.practice || x)) === "networking";
+const isDisc = x => (x && (x.practice || x)) === "discovery";
+const nounFor = x => isNet(x) ? "conversation" : isDisc(x) ? "meeting" : "call";
 // Cold calls: what the prospect's tone means, and a nudge that never gives away what's behind it.
 const PHONE_TIPS = {
   warm:       [7,   "Warming up",          "They're comfortable. Keep it short and keep asking about them."],
@@ -267,6 +290,22 @@ const MOOD_GUIDE = {
   distracted: [2,   "Attention drifting",         "Keep it short. If they glance away or say \"well...\", they may need to go: wrap it up for them."],
   closed:     [1,   "Ready to move on",           "Let them go in one line: their name, and a specific follow-up only if you earned it."],
   annoyed:    [0,   "You hit a nerve",            "One chance: own it, back off, and change course."],
+};
+// Discovery meetings: what their face means, and what to do about it.
+const DISC_GUIDE = {
+  engaged:    [7,   "Leaning in",                 "This matters to them. Stay on it: one more follow-up."],
+  warm:       [6.8, "Comfortable with you",       "Good. Keep the focus on them."],
+  interested: [6.2, "Interested",                 "Ask what that would mean for them."],
+  amused:     [6,   "Enjoying it",                "Nice rapport. Bring it back to their business."],
+  reflective: [5.5, "Thinking about something personal", "Slow down. Let them finish. Use their words back."],
+  thinking:   [4.6, "Thinking it over",           "Give them a second before you add anything."],
+  neutral:    [4,   "Listening",                  "Ask an open question about what they just said."],
+  concerned:  [4,   "Worried about something",    "Acknowledge it and ask what's behind it."],
+  skeptical:  [3,   "Not convinced",              "Acknowledge, ask, answer, then check it landed."],
+  guarded:    [2.5, "Holding back",               "Fewer questions. Acknowledge what they've said before the next one."],
+  distracted: [2,   "Attention drifting",         "Check in: does this connect to what they told you?"],
+  closed:     [1,   "Ready to end",               "Respect it. Agree on the next step, or ask for a referral if it isn't a fit."],
+  annoyed:    [0,   "Something landed wrong",     "Own it in one sentence and change course."],
 };
 const STATUS = {graded:"Scored", grading:"Scoring…", failed:"Scoring failed", abandoned:"Didn't connect", active:"Live", queued:"Waiting"};
 
@@ -508,6 +547,7 @@ async function renderPracticePage(practice, tab){
 // ----------------------------------------------------------------------- practice tab
 async function paneTabPractice(pane, practice){
   if (practice === "networking") return paneTabNetworking(pane, practice);
+  if (practice === "discovery") return paneTabDiscovery(pane, practice);
   const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines"), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const free = Math.max(0, lines.total - lines.busy);
   const rc = card.rep_card;
@@ -567,6 +607,97 @@ async function paneTabNetworking(pane, practice){
     </div>`));
   document.getElementById("camon").onchange = e => store.set("dial_cam", e.target.checked ? "1" : "0");
   document.getElementById("dial").onclick = () => startCall(card);
+}
+
+// ----------------------------------------------------------------------- discovery: one-pager, then the pre-start screen
+const ROLE_NAME = {owner: "Owner / CEO", cfo: "Finance", hr: "HR"};
+function fileToB64(f){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",").pop()); r.onerror = () => rej(new Error("Couldn't read that file.")); r.readAsDataURL(f); }); }
+// Three simple steps: upload (or pick), a short build screen, then a prepare screen with only what matters right before
+// joining. The rep wrote the research, so it stays folded away unless they want to look.
+function discSteps(n){
+  return `<div class="row" style="gap:6px;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--faint)">${["Upload", "Prepare", "Meet"].map((t, i) =>
+    `<span style="color:${i + 1 === n ? "var(--green-t)" : i + 1 < n ? "var(--text2)" : "var(--faint)"}">${i + 1}. ${t}</span>`).join(`<span aria-hidden="true">·</span>`)}</div>`;
+}
+async function paneTabDiscovery(pane, practice){
+  const home = await api("/api/discovery");
+  if (home.ready) return preStart(pane, home.ready, home);
+  const recent = home.mine.slice(0, 3);
+  pane.replaceChildren(h(`
+    ${discSteps(1)}
+    <div>
+      <h2 style="margin:0 0 6px;font-size:26px;font-weight:800;line-height:1.15">Practice your next discovery meeting</h2>
+      <div style="font-size:15px;color:var(--text2);line-height:1.5">Upload the opportunity assessment for a real meeting. We'll build the person you're meeting from it.</div>
+    </div>
+    <label class="btn" for="bfile" style="display:flex;align-items:center;justify-content:center;cursor:pointer">
+      <input id="bfile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden">Upload assessment</label>
+    <div id="bmsg"></div>
+    ${recent.length ? `<div><div class="eyebrow" style="margin-bottom:2px">Or practice one you've uploaded</div>
+      ${recent.map(b => `<button class="list-item" type="button" data-brief="${b.id}"><div style="min-width:0"><div style="font-weight:700">${esc(b.who)}</div>
+        <div class="muted" style="font-size:13px;margin-top:2px">${esc(b.company || "")}</div></div><span style="color:var(--green-t);font-weight:700">Practice →</span></button>`).join("")}</div>` : ""}
+    ${home.pool ? `<button type="button" id="bpool" style="background:none;border:none;padding:4px 0;color:var(--green-t);font-weight:700;text-align:left">No meeting coming up? Practice one from the team pool →</button>` : ""}
+    <div class="faint" style="font-size:13px">Your level: ${esc(home.level.name)}</div>`));
+  const err = t => document.getElementById("bmsg").replaceChildren(h(`<div class="err">${esc(t)}</div>`));
+  const building = text => pane.replaceChildren(h(`${discSteps(1)}
+    <div class="stack" style="align-items:center;text-align:center;gap:14px;padding:12vh 0">
+      <div class="spin"></div><div style="font-size:19px;font-weight:800" id="bstat">${esc(text)}</div>
+      <div class="muted" style="font-size:14px">This takes a few seconds.</div></div>`));
+  const build = async (body, label) => {
+    building(label || (body.pool ? "Picking a meeting from the pool…" : "Setting up your meeting…"));
+    try { preStart(pane, await api("/api/calls", {body: Object.assign({mode: "voice", practice}, body)}), home); }
+    catch(e){ await paneTabDiscovery(pane, practice); err(e.message); }
+  };
+  document.getElementById("bfile").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    if (f.size > 5 * 1024 * 1024) return err("That file is over 5 MB. An assessment should be much smaller.");
+    building("Reading your assessment…");
+    let up;
+    try { up = await api("/api/discovery/briefs", {body: {filename: f.name, data: await fileToB64(f)}}); }
+    catch(x){ await paneTabDiscovery(pane, practice); return err(x.message); }
+    const who = (up.summary && up.summary.who || "").split(",")[0];
+    await build({brief_id: up.id}, who && who !== "Role not found" ? `Building ${who}…` : null);
+  };
+  pane.querySelectorAll("[data-brief]").forEach(b => b.onclick = () => build({brief_id: +b.dataset.brief}));
+  const bp = document.getElementById("bpool"); if (bp) bp.onclick = () => build({pool: true});
+}
+
+function preStart(pane, card, home){
+  const rc = card.rep_card, b = rc.brief || {};
+  const saved = (() => { try { return JSON.parse(store.get("dial_plan_" + card.id) || "[]"); } catch(e){ return []; } })();
+  const started = card.status !== "ready";
+  const meta = [b.headcount && `${String(b.headcount).replace(/\s*employees?$/i, "")} employees`, rc.source_label, "30 min video"].filter(Boolean).join(" · ");
+  const list = (title, items) => items && items.length ? `<div style="margin-top:12px"><div class="eyebrow" style="margin-bottom:6px">${title}</div><ul style="margin:0;padding-left:18px">${items.map(x => `<li style="font-size:14px;line-height:1.5;color:var(--text2);margin-bottom:4px">${esc(x)}</li>`).join("")}</ul></div>` : "";
+  pane.replaceChildren(h(`
+    ${discSteps(2)}
+    <div class="card stack" style="gap:4px">
+      <div style="font-size:24px;font-weight:800;line-height:1.2">${esc(rc.target)} · ${esc(rc.title)}</div>
+      <div style="font-size:15px;color:var(--text2)">${esc(rc.company)}</div>
+      <div class="faint" style="font-size:13px;margin-top:4px">${esc(meta)}</div>
+    </div>
+    <form id="planf" class="stack" style="gap:10px">
+      <div><div style="font-weight:800;font-size:17px">What will matter most to ${esc(rc.target)}?</div>
+        <div class="muted" style="font-size:14px;margin-top:2px">Two guesses, beyond benefits. Your debrief shows how close you were.</div></div>
+      ${[0,1].map(i => `<input name="g${i}" maxlength="200" placeholder="Guess ${i + 1}" value="${esc(saved[i] || "")}" aria-label="Guess ${i + 1}" ${started ? "disabled" : ""}>`).join("")}
+      <div id="pmsg"></div>
+    </form>
+    <details class="card"><summary style="cursor:pointer;font-weight:700">Your assessment</summary>
+      ${list("Suggested questions", b.planned_questions)}
+      ${b.overview ? `<div style="margin-top:12px"><div class="eyebrow" style="margin-bottom:6px">The company</div><div style="font-size:14px;line-height:1.5;color:var(--text2)">${esc(b.overview)}</div></div>` : ""}
+      ${list("What employees say", b.review_themes)}
+      ${list("Industry", b.insights)}
+      ${list("People challenges to expect", b.challenges)}
+    </details>
+    <label class="camtoggle" style="font-size:14px"><input type="checkbox" id="camon" ${camWanted() ? "checked" : ""}><span>Camera on <span class="muted">(reads eye contact and smiles; nothing is recorded)</span></span></label>
+    <button class="btn" type="button" id="dial">Join the meeting</button>
+    <button type="button" id="other" style="background:none;border:none;color:var(--muted);font-size:14px;padding:0" ${started ? "disabled" : ""}>Use a different assessment</button>`));
+  const plan = () => [0,1].map(i => document.querySelector(`#planf [name=g${i}]`).value.trim()).filter(Boolean);
+  document.getElementById("planf").oninput = () => store.set("dial_plan_" + card.id, JSON.stringify([0,1].map(i => document.querySelector(`#planf [name=g${i}]`).value)));
+  document.getElementById("camon").onchange = e => store.set("dial_cam", e.target.checked ? "1" : "0");
+  document.getElementById("other").onclick = () => { if (!started) paneTabDiscovery(pane, "discovery").catch(err => pane.replaceChildren(h(`<div class="err">${esc(err.message)}</div>`))); };
+  document.getElementById("dial").onclick = () => {
+    const p = plan();
+    if (!started && p.length < 2){ document.getElementById("pmsg").replaceChildren(h(`<div class="err">Add both guesses first.</div>`)); return; }
+    startCall(card, p);
+  };
 }
 
 // ---- the rep's camera: face tracking runs in this browser; only a numeric summary goes to the server
@@ -688,7 +819,8 @@ function preloadFace(face){
 function drawFace(){
   const el = document.getElementById("face"); if (!el) return;
   const m = CALL.mood || "neutral", F = CALL.faceImgs || {};
-  const src = (CALL.talking && (F[m + "_talk"] || (F[m] ? null : F["neutral_talk"]))) || F[m] || F["neutral"];
+  const a = FACE_ALIAS[m];
+  const src = (CALL.talking && (F[m + "_talk"] || (F[m] ? null : (a && F[a + "_talk"]) || F["neutral_talk"]))) || F[m] || (a && F[a]) || F["neutral"];
   if (src){
     let img = el.querySelector("img");
     if (!img){ el.replaceChildren(); img = document.createElement("img"); img.alt = ""; el.appendChild(img); }
@@ -759,7 +891,7 @@ async function paneProgress(pane, practice, userId){
       <div><div class="eyebrow">Level</div><div style="font-size:20px;font-weight:800;margin-top:4px">${esc(p.level)}</div></div>
       <div><div class="eyebrow">Last 7 days average</div><div class="mono" style="font-size:22px;margin-top:4px">${p.avg_7d ?? "–"} <span style="font-size:13px;color:var(--muted)" title="Change vs the 7 days before">${trend}</span></div></div>
       <div><div class="eyebrow">Scored this week</div><div class="mono" style="font-size:22px;margin-top:4px">${p.scored_7d}<span style="font-size:13px;color:var(--muted)"> of ${p.attempts_7d} tries</span></div></div>
-      <div><div class="eyebrow">${isNet(practice) ? "Next steps per conversation" : "Meetings per conversation"}</div><div class="mono" style="font-size:22px;margin-top:4px">${p.booked_per_dm_conversation == null ? "–" : Math.round(p.booked_per_dm_conversation*100)+"%"}</div></div>
+      <div><div class="eyebrow">${isNet(practice) ? "Next steps per conversation" : isDisc(practice) ? "Data + meeting set" : "Meetings per conversation"}</div><div class="mono" style="font-size:22px;margin-top:4px">${p.booked_per_dm_conversation == null ? "–" : Math.round(p.booked_per_dm_conversation*100)+"%"}</div></div>
     </div>
     <div class="faint" style="font-size:12px;margin-top:-8px">All numbers cover the last 7 days. Arrows compare with the 7 days before. Level is earned over all sessions.</div>
     ${p.focus ? `<div class="card stack" style="gap:8px;background:var(--blue-bg);border-color:var(--blue-line)">
@@ -767,8 +899,8 @@ async function paneProgress(pane, practice, userId){
       <div style="font-size:18px;font-weight:700">${esc(p.focus.skill)}</div>
       <div class="muted" style="font-size:14px">Weakest part: ${esc(p.focus.detail)}</div>
       <div style="font-size:14px;line-height:1.5"><strong>Drill:</strong> ${esc(p.focus.drill)}</div></div>`
-      : `<div class="note">${userId ? "A focus skill is" : "Your focus skill is"} picked after three scored ${isNet(practice) ? "conversations" : "calls"}.</div>`}
-    <div class="card stack" style="gap:10px"><div class="eyebrow">This week, by ${isNet(practice) ? "conversation" : "call"}</div>${sparkline(p.series, "The trend line appears after two scored sessions in the last 7 days.")}</div>
+      : `<div class="note">${userId ? "A focus skill is" : "Your focus skill is"} picked after three scored ${nounFor(practice)}s.</div>`}
+    <div class="card stack" style="gap:10px"><div class="eyebrow">This week, by ${nounFor(practice)}</div>${sparkline(p.series, "The trend line appears after two scored sessions in the last 7 days.")}</div>
     <div class="card stack" style="gap:11px"><div class="eyebrow">Last 7 days by phase</div>${Object.keys(p.phase_avg || {}).length ? phaseBars(p.phase_avg) : `<p class="muted" style="font-size:14px;margin:0">No scored sessions in the last 7 days.</p>`}</div>`));
   return p;
 }
@@ -1258,7 +1390,7 @@ async function paneTeamProgress(pane, practice, T){
       <div><div class="eyebrow">Reps practicing this week</div><div class="mono" style="font-size:22px;margin-top:4px">${p.reps_practicing}<span style="font-size:13px;color:var(--muted)"> of ${p.reps}</span></div></div>
       <div><div class="eyebrow">Team average, last 7 days</div><div class="mono" style="font-size:22px;margin-top:4px">${p.avg_7d ?? "–"} <span style="font-size:13px;color:var(--muted)">${trend}</span></div></div>
       <div><div class="eyebrow">Scored this week</div><div class="mono" style="font-size:22px;margin-top:4px">${p.scored_7d}<span style="font-size:13px;color:var(--muted)"> of ${p.attempts_7d} tries</span></div></div>
-      <div><div class="eyebrow">${isNet(practice) ? "Next steps per conversation" : "Meetings per conversation"}</div><div class="mono" style="font-size:22px;margin-top:4px">${p.booked_per_dm_conversation == null ? "–" : Math.round(p.booked_per_dm_conversation*100)+"%"}</div></div>
+      <div><div class="eyebrow">${isNet(practice) ? "Next steps per conversation" : isDisc(practice) ? "Data + meeting set" : "Meetings per conversation"}</div><div class="mono" style="font-size:22px;margin-top:4px">${p.booked_per_dm_conversation == null ? "–" : Math.round(p.booked_per_dm_conversation*100)+"%"}</div></div>
     </div>
     ${p.team_focus ? `<div class="card stack" style="gap:8px;background:var(--blue-bg);border-color:var(--blue-line)">
       <div class="eyebrow" style="color:var(--blue-t)">Most common focus skill</div>
@@ -1287,9 +1419,28 @@ async function repDrill(userId, name, practice){
   document.getElementById("closeu").onclick = () => up.replaceChildren();
   up.scrollIntoView({behavior:"smooth"});
   const p = await paneProgress(document.getElementById("uprog"), practice, userId);
+  if (isDisc(practice)) levelControl(document.getElementById("uprog"), userId, name);
   const uh = document.getElementById("uhist");
   uh.replaceChildren(h(`<div class="eyebrow">Every attempt</div>${attemptRows(p.attempts)}`));
   wireAttempts(uh);
+}
+
+// Discovery levels: a manager sets where a rep starts; the system moves them up after 3 of 5 meetings at 4.0+.
+async function levelControl(where, userId, name){
+  let d; try { d = await api("/api/admin/levels"); } catch(e){ return; }
+  const me = d.reps.find(r => String(r.id) === String(userId)); if (!me) return;
+  const box = h(`<div class="card stack" style="gap:10px" id="lvlbox">
+    <div class="eyebrow">Discovery level</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <div style="min-width:180px"><label for="lvlsel">Level for ${esc(name)}</label><select id="lvlsel">${d.levels.map(l => `<option value="${l.id}"${l.id === me.level ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select></div>
+      <button class="btn small" type="button" id="lvlsave" style="height:48px">Save level</button></div>
+    <div class="faint" style="font-size:13px" id="lvlnote">${me.how ? esc(me.how.replace(/^./, c => c.toUpperCase())) + (me.set_at ? " · " + esc(fmtDate(me.set_at)) : "") + ". " : ""}${me.progress ? `${me.progress.strong} of ${me.progress.need} strong meetings (4.0+) toward ${esc(me.progress.next)}. ` : ""}Higher levels meet tougher, more guarded people. Reps move up on their own; nobody moves down unless you change it.</div></div>`);
+  where.appendChild(box);
+  document.getElementById("lvlsave").onclick = async () => {
+    const b = document.getElementById("lvlsave"); b.disabled = true;
+    try { await api(`/api/admin/levels/${userId}`, {body: {level: document.getElementById("lvlsel").value}}); repDrill(userId, name, "discovery"); }
+    catch(e){ b.disabled = false; document.getElementById("lvlnote").textContent = e.message; }
+  };
 }
 
 async function paneTeamHistory(pane, practice, T){
@@ -1645,16 +1796,17 @@ function tones(){
   return TONES;
 }
 
-async function startCall(card){
+async function startCall(card, plan){
   try { tones().ctx.resume(); } catch(e){}   // unlock audio while the tap still counts as a gesture
   Object.assign(CALL, {id:card.id, card, lines:[], ended:false, t0:null, muted:false, captions:false, pingTimer:null, clockTimer:null, pc:null, dc:null, mic:null, keepalive:null, connecting:false, hungUp:false,
-    net: isNet(card), mood: "neutral", talking: false, faceImgs: {}, room: null, mouthRaf: null,
+    net: isNet(card), disc: isDisc(card), face: isNet(card) || isDisc(card), coach: null, ext: null, mood: "neutral", talking: false, faceImgs: {}, room: null, mouthRaf: null,
     temp: 4, lastScore: 4, trend: 0, repSince: null, botSpeaking: false,
-    phase: isNet(card) ? "net" : (card.rep_card.dialing === "main office line" ? "gk" : "dm"), phaseStart: null, questions: 0, ask30: null});
-  CALL.caller = CALL.net ? {name: card.rep_card.target, sub: card.rep_card.company}
+    phase: isNet(card) ? "net" : isDisc(card) ? "disc" : (card.rep_card.dialing === "main office line" ? "gk" : "dm"), phaseStart: null, questions: 0, ask30: null});
+  CALL.caller = CALL.disc ? {name: card.rep_card.target, sub: card.rep_card.title + (card.rep_card.brief && !card.rep_card.brief.from_pool ? ", " + card.rep_card.company : "")}
+              : CALL.net ? {name: card.rep_card.target, sub: card.rep_card.company}
                          : {name: card.rep_card.company, sub: card.rep_card.dialing === "direct line" ? "Direct line" : "Main office"};
-  if (CALL.net) preloadFace(card.rep_card.face || "w1");
-  CALL.camAsked = CALL.net && camWanted();
+  if (CALL.face) preloadFace(card.rep_card.face || "w1");
+  CALL.camAsked = CALL.face && camWanted();
   CALL.prep = null; CALL.prepIdx = 0; CALL.prepNext = null; clearTimeout(CALL.prepTimer);
   api(`/api/prep?practice=${encodeURIComponent(card.practice || "cold_call")}`).then(p => {
     CALL.prep = p; if (CALL.state === "queued" && !CALL.ended) renderLive("queued", CALL.queuePos);
@@ -1668,7 +1820,7 @@ async function startCall(card){
   }
   renderLive("dialing");
   let r;
-  try { r = await api(`/api/calls/${card.id}/dial`, {body:{mode:"voice"}}); }
+  try { r = await api(`/api/calls/${card.id}/dial`, {body: Object.assign({mode: "voice", practice: card.practice || "cold_call"}, plan ? {plan} : {})}); }
   catch(err){ return failCall(err.message); }
   CALL.pingTimer = setInterval(ping, 10000);
   handleState(r);
@@ -1682,7 +1834,7 @@ function handleState(r){
   if (r.status === "active" && r.voice && !CALL.connecting){
     CALL.connecting = true;
     renderLive("ringing");
-    if (!CALL.net) try { tones().ring(); } catch(e){}
+    if (!CALL.face) try { tones().ring(); } catch(e){}
     connectVoice(r.ice_servers || []);
     return;
   }
@@ -1693,7 +1845,7 @@ async function connectVoice(iceServers){
   const audio = document.getElementById("botaudio");
   // Let it ring a few times first (or, face to face, a moment to walk over).
   if (CALL.camAsked) camStart().then(ok => { if (ok) attachSelfView(); else CALL.camNote = "Camera tracking didn't start, so this one is voice only."; });
-  await sleep(CALL.net ? 700 : (1 + Math.floor(Math.random() * 3)) * 2000);
+  await sleep(CALL.face ? 700 : (1 + Math.floor(Math.random() * 3)) * 2000);
   if (CALL.ended) return;
   let mic;
   try {
@@ -1708,8 +1860,8 @@ async function connectVoice(iceServers){
     audio.srcObject = stream;
     // Shape the prospect's voice like a real phone line (narrow band + light compression).
     // Chrome only feeds a remote stream to Web Audio while an element is playing it, so the element stays attached but muted.
-    if (CALL.net) try {
-      // Face to face: full-range voice, a little room tone, and a level meter that drives the mouth.
+    if (CALL.face) try {
+      // Face to face or on video: full-range voice, a level meter that drives the mouth, and room tone at an event.
       const ctx = tones().ctx;
       const src = ctx.createMediaStreamSource(stream);
       const g = ctx.createGain(); g.gain.value = 1.15;
@@ -1717,7 +1869,7 @@ async function connectVoice(iceServers){
       src.connect(an); an.connect(g); g.connect(ctx.destination);
       CALL.voiceChain = [src, g, an];
       audio.muted = true;
-      if (!CALL.room) startRoom(ctx);
+      if (!CALL.room && CALL.net) startRoom(ctx);
       watchMouth(an);
     } catch(e){ audio.muted = false; }
     else try {
@@ -1802,7 +1954,9 @@ function serverMessage(m){
   const d = (m && (m.data || m)) || {};
   if (d.type === "connection"){ connWarn(d.state === "weak"); return; }
   if (d.type === "hangup"){ prospectHungUp(); return; }
-  if (d.type === "mood"){ if (MOODS.includes(d.mood)){ setMood(d.mood); if (CALL.net) drawFace(); } return; }
+  if (d.type === "mood"){ if (MOODS.includes(d.mood)){ setMood(d.mood); if (CALL.face) drawFace(); } return; }
+  if (d.type === "coach"){ CALL.coach = {reasons: +d.reasons || 0, at: Date.now()}; updateGuide(); return; }
+  if (d.type === "extension"){ CALL.ext = {minutes: +d.minutes || 0, at: Date.now()}; updateGuide(); return; }
   if (d.type === "transfer") renderLive("transfer");
   else if (d.type === "caller"){ CALL.caller = {name: d.name, sub: `${d.title}, ${d.company}`};
     Object.assign(CALL, {phase: "dm", phaseStart: Date.now(), questions: 0, ask30: null, askedWhy: null, menuDone: false, menuAt: null, mood: "neutral", temp: 4, lastScore: 4, trend: 0}); renderLive("connected"); }
@@ -1814,10 +1968,11 @@ function tick(){ const el = document.getElementById("clock"); if (el && CALL.t0)
 // ---- cold calls: what was said (for the guide only; scoring happens on the server)
 const ASKED_WHY_RE = /what('?s| is) (this|it) (about|regarding|in reference to)|what can i (do|help)|how can i help|what do you (want|need)|what are you (calling|selling)|why are you calling|what('?s| is) this for/i;
 function themSaid(text){
-  if (CALL.net || CALL.phase !== "dm" || CALL.menuDone) return;
+  if (CALL.face || CALL.phase !== "dm" || CALL.menuDone) return;
   if (ASKED_WHY_RE.test(text)) CALL.askedWhy = Date.now();
 }
 function repSaid(text){
+  if (CALL.disc){ CALL.questions += (text.match(/\?/g) || []).length; return; }
   if (CALL.net || CALL.phase !== "dm") return;
   if (CALL.askedWhy){   // their answer to "what's this about?": did it offer a few problems to pick from?
     const menu = /one of (three|3|a few)|three (things|problems|areas)|(a )?few things|usually it'?s/i.test(text) || ((text.match(/,/g) || []).length >= 2 && /\bor\b/i.test(text));
@@ -1876,16 +2031,47 @@ function updateCallGuide(g){
 }
 
 function setMood(m){
-  const sc = (MOOD_GUIDE[m] || MOOD_GUIDE.neutral)[0];
+  const G = CALL.disc ? DISC_GUIDE : MOOD_GUIDE;
+  const sc = (G[m] || G.neutral)[0];
   CALL.trend = sc > CALL.lastScore ? 1 : sc < CALL.lastScore ? -1 : 0;
   CALL.lastScore = sc;
   CALL.temp = m === "annoyed" ? sc : CALL.temp * 0.4 + sc * 0.6;   // a nerve hit shows at once
   CALL.mood = m;
   updateGuide();
 }
+// ---- discovery: the guide under their face (how they're feeling, and the clock)
+function discCue(){
+  const mins = CALL.t0 ? (Date.now() - CALL.t0) / 60000 : 0;
+  const held = CALL.repSince ? (Date.now() - CALL.repSince) / 1000 : 0;
+  const end = 30 + (CALL.ext ? CALL.ext.minutes : 0);
+  if (CALL.ext && Date.now() - CALL.ext.at < 20000) return [`They gave you about ${CALL.ext.minutes} more minutes. Use them on what matters most to them.`, "go"];
+  if (held >= 90) return [`You've had the floor ${Math.floor(held)} seconds. Check in: does this connect to what they told you?`, "warn"];
+  if (mins >= end) return [CALL.ext ? "That's the time you asked for. Confirm the next step and thank them." : "You're at 30 minutes. Ask if they can stay a few more, or close on the data and a date.", "hot"];
+  if (mins >= end - 2) return ["Two minutes. Ask for a few more minutes if you need them, or move to the data and the review meeting.", "warn"];
+  if (!CALL.ext && mins >= 25) return ["Five minutes left. If you haven't explained how we'd help, start now, in their words.", "warn"];
+  if (CALL.coach && CALL.coach.reasons < 2 && Date.now() - CALL.coach.at < 120000)
+    return ["About 18 minutes in, and fewer than two reasons are developed. Take the strongest thing they've said deeper: what is it costing them, and what does it mean to them?", "warn"];
+  if (held >= 45 && mins < 15) return [`${Math.floor(held)} seconds talking. Hand it back with a question.`, "warn"];
+  return null;
+}
 function updateGuide(){
   const g = document.getElementById("guide"); if (!g) return;
-  if (!CALL.net) return updateCallGuide(g);
+  if (!CALL.face) return updateCallGuide(g);
+  if (CALL.disc){
+    const [, read, tip] = DISC_GUIDE[CALL.mood] || DISC_GUIDE.neutral;
+    let tipText = tip, cls = ["annoyed"].includes(CALL.mood) ? "hot" : ["guarded","distracted","closed"].includes(CALL.mood) ? "warn" : CALL.mood === "reflective" || CALL.mood === "engaged" ? "go" : "";
+    const cue = discCue() || (camCue() ? [camCue(), "warn"] : null);
+    if (cue){ tipText = cue[0]; cls = cue[1]; }
+    const arrow = CALL.trend > 0 ? "▲" : CALL.trend < 0 ? "▼" : "▶";
+    const color = CALL.trend > 0 ? "var(--green-t)" : CALL.trend < 0 ? "var(--amber-t)" : "var(--muted)";
+    const pos = Math.max(2, Math.min(98, CALL.temp / 7 * 100));
+    const html = `<div class="read"><span style="color:${color}" aria-hidden="true">${arrow}</span><span>${esc(read)}</span></div>
+      <div class="meter" role="meter" aria-label="How the meeting is going" aria-valuemin="0" aria-valuemax="7" aria-valuenow="${CALL.temp.toFixed(1)}"><i style="left:${pos}%"></i></div>
+      <div class="ends"><span>Guarded</span><span>Open</span></div>
+      <div class="tip ${cls}">${esc(tipText)}</div>${CALL.camNote ? `<div class="faint" style="font-size:12px">${esc(CALL.camNote)}</div>` : ""}`;
+    if (g.dataset.html !== html){ g.dataset.html = html; g.innerHTML = html; }
+    return;
+  }
   const [, read, tip] = MOOD_GUIDE[CALL.mood] || MOOD_GUIDE.neutral;
   const held = CALL.repSince ? (Date.now() - CALL.repSince) / 1000 : 0;
   let tipText = tip, cls = CALL.mood === "annoyed" ? "hot" : (CALL.mood === "distracted" || CALL.mood === "closed") ? "warn" : "";
@@ -1909,7 +2095,7 @@ function updateGuide(){
 // ---- waiting line: coaching cards (only while waiting for a slot)
 function prepDeck(){
   const p = CALL.prep; if (!p || !p.cards || !p.cards.length) return "";
-  const noun = CALL.net ? "conversation" : "call";
+  const noun = nounFor(CALL.card);
   const sub = !p.personal ? "Tips to start with" : p.based_on ? `Based on your last 7 days` : `From your recent ${noun}s`;
   const card = c => {
     const vals = c.values || [], mx = Math.max(...vals, 1);
@@ -1917,7 +2103,7 @@ function prepDeck(){
     return `<div class="pcard k-${esc(c.kind)}" aria-hidden="true"><div class="ptag">${esc(c.tag)}</div><div class="ptitle">${esc(c.title)}</div>${spark}
       ${c.body ? `<div class="pbody">${esc(c.body)}</div>` : ""}${c.say ? `<div class="psay">${esc(/^["“]/.test(c.say) || c.kind !== "keep" && c.kind !== "line" && c.kind !== "tip" ? c.say : "“" + c.say + "”")}</div>` : ""}</div>`;
   };
-  return `<div class="prep"><div class="prep-h"><b>${CALL.net ? "Before you walk up" : "While you wait"}</b><span>${esc(sub)}</span></div>
+  return `<div class="prep"><div class="prep-h"><b>${CALL.net ? "Before you walk up" : CALL.disc ? "Before you join" : "While you wait"}</b><span>${esc(sub)}</span></div>
     <div class="prep-deck" id="prepdeck">${p.cards.map(card).join("")}</div>
     ${p.cards.length > 1 ? `<div class="pdots" id="prepdots">${p.cards.map((_, i) => `<button type="button" aria-label="Card ${i + 1} of ${p.cards.length}"></button>`).join("")}</div>` : ""}</div>`;
 }
@@ -1957,7 +2143,7 @@ function wirePrepDeck(){
 function renderLive(state, position){
   CALL.state = state;
   if (state === "queued") CALL.queuePos = position;
-  if (CALL.net) return renderFaceToFace(state, position);
+  if (CALL.face) return renderFaceToFace(state, position);
   const name = CALL.caller.name, sub = CALL.caller.sub;
   const status = state === "queued" ? `All lines busy. You're #${position} in line.` :
                  state === "dialing" ? "Dialing…" : state === "ringing" ? "Ringing…" :
@@ -1991,8 +2177,9 @@ function renderLive(state, position){
 }
 
 function renderFaceToFace(state, position){
-  const status = state === "queued" ? `All practice slots are busy. You're #${position} in line.` :
-                 state === "dialing" || state === "ringing" ? (CALL.card.rep_card.approach === "them" ? "They're walking up…" : "Walking over…") : "";
+  const status = state === "queued" ? (CALL.disc ? `Another video meeting is running. You're #${position} in line.` : `All practice slots are busy. You're #${position} in line.`) :
+                 state === "dialing" || state === "ringing" ? (CALL.disc ? "Joining the meeting…" : CALL.card.rep_card.approach === "them" ? "They're walking up…" : "Walking over…") : "";
+  const leave = state === "queued" ? "Leave the line" : CALL.disc ? "Leave meeting" : "Walk away";
   const live = state === "connected";
   callFrame(`
     <div id="face" class="face-wrap${state === "queued" ? " q" : ""}" aria-hidden="true"></div>
@@ -2005,7 +2192,7 @@ function renderFaceToFace(state, position){
     ${!CALL.captions ? '<div style="flex:1"></div>' : ""}
     <div class="row" style="gap:20px;margin-top:4px">
       ${live ? `<button id="mute" class="round" type="button" aria-label="Mute" aria-pressed="${CALL.muted}">${ICON.mic}</button>` : ""}
-      <button id="hang" class="hang" type="button" aria-label="${state === "queued" ? "Leave the line" : "Walk away"}" style="width:auto;padding:0 22px;border-radius:38px;font-weight:700;font-size:15px">${state === "queued" ? "Leave the line" : "Walk away"}</button>
+      <button id="hang" class="hang" type="button" aria-label="${leave}" style="width:auto;padding:0 22px;border-radius:38px;font-weight:700;font-size:15px">${leave}</button>
       ${live ? `<button id="ccb" class="round" type="button" aria-label="Show words" aria-pressed="${CALL.captions}">${ICON.cc}</button>` : ""}
     </div>`);
   drawFace();
@@ -2029,15 +2216,15 @@ function bubble(l){
   return d;
 }
 function addLine(l){ CALL.lines.push(l); const caps = document.getElementById("caps"); if (caps){ caps.appendChild(bubble(l)); caps.scrollTop = caps.scrollHeight; } }
-function wave(kind){ const w = document.getElementById("wave"); if (w) w.className = "wave" + (kind ? " " + kind : ""); if (CALL.net && kind !== "on" && CALL.talking){ CALL.talking = false; drawFace(); } }
+function wave(kind){ const w = document.getElementById("wave"); if (w) w.className = "wave" + (kind ? " " + kind : ""); if (CALL.face && kind !== "on" && CALL.talking){ CALL.talking = false; drawFace(); } }
 function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
 
 function prospectHungUp(){
   if (CALL.ended || CALL.hungUp) return;
   CALL.hungUp = true;
-  if (!CALL.net) try { tones().hangup(); } catch(e){}
+  if (!CALL.face) try { tones().hangup(); } catch(e){}
   wave("");
-  const ended = CALL.net ? "Conversation over" : "Call ended";
+  const ended = CALL.net ? "Conversation over" : CALL.disc ? "Meeting ended" : "Call ended";
   const st = document.querySelector("#call [role=status]");
   if (st) st.textContent = ended;
   else { const c = document.getElementById("clock"); if (c) c.insertAdjacentHTML("afterend", `<div class="pill" style="font-size:13px" role="status">${ended}</div>`); }
@@ -2049,14 +2236,14 @@ async function endCall(byRep){
   CALL.ended = true;
   clearInterval(CALL.pingTimer); clearInterval(CALL.clockTimer); clearTimeout(CALL.prepTimer);
   if (CAM.on){ const p = camPost(true); camStop(); await p; }
-  try { tones().stopRing(); if (byRep && !CALL.net) tones().hangup(); } catch(e){}
+  try { tones().stopRing(); if (byRep && !CALL.face) tones().hangup(); } catch(e){}
   hangUpMedia();
   let r = null;
   try { r = await api(`/api/calls/${CALL.id}/hangup`, {method:"POST"}); } catch(e){}
   const secs = CALL.t0 ? (Date.now() - CALL.t0)/1000 : 0;
   closeCall();
   if (!r || r.status === "abandoned") return renderHome();
-  renderScoring(CALL.id, secs, CALL.net);
+  renderScoring(CALL.id, secs, CALL.card.practice);
 }
 
 function failCall(msg){
@@ -2070,10 +2257,53 @@ function failCall(msg){
 }
 
 // ======================================================================= debrief
-function renderScoring(id, secs, net){
+// Discovery: right after the meeting, and before any score, the rep says which issues they heard. Ten options: the real
+// ones in the person's own words, and the same issues the way a rep tends to write them down. One answer, up to three.
+// Resolves true once an answer is in; false when there is no quiz to answer here.
+async function painQuiz(id){
+  let q;
+  try { q = await api(`/api/calls/${id}/pain-quiz`); } catch(e){ if (e.message === "signed out") throw e; return false; }
+  if (!q || q.picks || q.mine === false || !(q.options || []).length) return false;
+  return new Promise(resolve => {
+    $app.className = "wrap read";
+    const picked = new Set();
+    $app.replaceChildren(h(`<div class="stack" style="gap:16px;margin-top:3vh">
+      <div><h1 style="margin:0;font-family:var(--display);font-weight:400;font-size:34px;line-height:1.05;color:var(--blue-t)">What did you hear?</h1>
+        <div style="font-size:15px;color:var(--text2);line-height:1.5;margin-top:8px">Pick the issues this person told you about, up to ${q.max}. You get one answer, and it counts toward your score.</div></div>
+      <div class="stack" style="gap:8px">${q.options.map(o => `<button type="button" class="qopt" data-q="${esc(o.qid)}" aria-pressed="false">${esc(o.label)}</button>`).join("")}</div>
+      <div id="qmsg" class="faint" style="font-size:13px">0 of ${q.max} picked</div>
+      <button class="btn" type="button" id="qsend">Submit my answer</button>
+      <button type="button" id="qnone" style="background:none;border:none;color:var(--muted);font-size:14px;padding:0;align-self:flex-start;text-decoration:underline">None of these came up</button>
+    </div>`));
+    const msg = (t, bad) => { const m = document.getElementById("qmsg"); m.textContent = t; m.style.color = bad ? "var(--red-t)" : ""; };
+    $app.querySelectorAll(".qopt").forEach(b => b.onclick = () => {
+      const k = b.dataset.q;
+      if (picked.has(k)) picked.delete(k);
+      else if (picked.size >= q.max) return msg(`Up to ${q.max}. Take one off to pick another.`, true);
+      else picked.add(k);
+      b.setAttribute("aria-pressed", String(picked.has(k)));
+      msg(`${picked.size} of ${q.max} picked`);
+    });
+    const send = async picks => {
+      $app.querySelectorAll("button").forEach(b => b.disabled = true);
+      try { await api(`/api/calls/${id}/pain-quiz`, {body: {picks}}); resolve(true); }
+      catch(e){
+        if (e.message === "signed out") return;
+        if (/already answered/i.test(e.message)) return resolve(true);
+        $app.querySelectorAll("button").forEach(b => b.disabled = false); msg("Not saved: " + e.message, true);
+      }
+    };
+    document.getElementById("qsend").onclick = () => picked.size ? send([...picked]) : msg("Pick at least one, or choose \"None of these came up.\"", true);
+    document.getElementById("qnone").onclick = () => send([]);
+  });
+}
+
+async function renderScoring(id, secs, practice){
+  if (isDisc(practice)) await painQuiz(id);
   $app.className = "wrap";
+  const noun = nounFor(practice || "cold_call");
   $app.replaceChildren(h(`<div class="stack" style="align-items:center;margin-top:20vh;text-align:center"><div class="spin"></div>
-    <div style="font-size:20px;font-weight:700">Scoring your ${net ? "conversation" : "call"}</div><div class="muted" id="scoremsg">${net ? "Conversation" : "Call"} time ${fmtTime(secs)}. This takes about a minute.</div></div>`));
+    <div style="font-size:20px;font-weight:700">Scoring your ${noun}</div><div class="muted" id="scoremsg">${noun.replace(/^./, c => c.toUpperCase())} time ${fmtTime(secs)}. This takes ${isDisc(practice) ? "two or three minutes" : "about a minute"}.</div></div>`));
   let tries = 0;
   const poll = async () => {
     tries++;
@@ -2102,11 +2332,78 @@ function md(src){
   return out.join("");
 }
 
-function callBlock(cb, net){
+// Discovery debrief: pass or not yet, the reasons found (how deep each went), the plan vs what mattered, the commitment.
+const REASON_LEVELS = ["Mentioned", "Explored", "Impact", "Personal", "Confirmed"];
+// The pains this person really had, what the meeting did with each, and whether the rep named it afterward.
+// A check means usable: uncovered in the meeting and picked in the person's own words. Anything else is an X.
+function painPanel(r){
+  const p = r.pains;
+  if (!p) return "";
+  if (p.quiz_pending) return `<div class="note">The "What did you hear?" answer isn't in yet, so this score is provisional. Until it is, the score is cut as if no pains were identified.</div>`;
+  const rule = p.rule || {}, n = (rule.usable || 0);
+  const mark = (ok, label) => `<span class="mark ${ok ? "y" : "n"}" role="img" aria-label="${label}">${ok ? "✓" : "✗"}</span>`;
+  const bit = (ok, yes, no) => `<span class="chip ${ok ? "fwd" : "miss"}">${ok ? yes : no}</span>`;
+  const head = rule.exempt ? `You named it as not a fit and asked for a referral, so the three-pain rule doesn't apply to this meeting.`
+    : rule.applied ? `Fewer than ${rule.needed} usable pains. Overall cut ${rule.cut_percent}%: ${rule.overall_before} to ${rule.overall_after}. Without three pains you can use, the close rate drops about 40%.`
+    : `${rule.needed} usable pains. No cut to your score.`;
+  return `<div class="card stack" style="gap:6px;${rule.applied ? "border-color:var(--red-line)" : ""}">
+    <div class="between"><div class="eyebrow">Pains uncovered and identified</div><span class="mono" style="font-size:18px;color:${n >= (rule.needed || 3) ? "var(--green-t)" : "var(--red-t)"}">${n} of ${rule.needed || 3}</span></div>
+    <div style="font-size:14px;line-height:1.45;color:${rule.applied ? "var(--red-t)" : "var(--text2)"};font-weight:${rule.applied ? 700 : 400}">${esc(head)}</div>
+    ${(p.uncovered || []).map(x => `<div class="pain">${mark(x.identified, x.identified ? "Identified" : "Not identified")}
+      <div><div style="font-weight:800">“${esc(x.label)}”</div>
+        <div style="font-size:14px;color:var(--text2);margin-top:2px">Business impact: ${esc(x.impact)}</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${bit(true, "Uncovered")}${bit(x.impact_stated, "Impact came out", "Impact didn't come out")}${bit(x.rep_checked, "You checked your understanding", "You didn't check your understanding")}${bit(x.identified, "You identified it", "You didn't pick it afterward")}</div>
+        ${x.quote ? `<div class="faint" style="font-size:13px;margin-top:6px">${x.t ? esc(x.t) + " · " : ""}“${esc(x.quote)}”</div>` : ""}</div></div>`).join("")}
+    ${(p.wrong_picks || []).map(x => `<div class="pain">${mark(false, "Wrong pick")}
+      <div><div style="font-weight:800">You picked: ${esc(x.label)}</div>
+        <div style="font-size:14px;color:var(--text2);margin-top:2px">${x.said_instead ? `That's how a rep writes it down. What they said was “${esc(x.said_instead)}.”` : "That never came up. It's a rep's phrase, not something this person said."}</div></div></div>`).join("")}
+    ${(p.not_uncovered || []).map(x => `<div class="pain">${x.picked ? mark(false, "Picked but never uncovered") : `<span class="mark o" role="img" aria-label="Never came up">–</span>`}
+      <div><div style="font-weight:800">Never came up: “${esc(x.label)}”</div>
+        <div style="font-size:14px;color:var(--text2);margin-top:2px">Business impact you didn't get to: ${esc(x.impact)}</div>
+        ${x.picked ? `<div class="faint" style="font-size:13px;margin-top:4px">You picked it, but the person never said it in the meeting, so it doesn't count.</div>` : ""}</div></div>`).join("")}
+    <div class="faint" style="font-size:12px;margin-top:4px">A pain is usable when the person said it in the meeting and you picked it afterward in their words. The rep versions in the quiz are what we want to hear, not what they said.</div>
+  </div>`;
+}
+
+function discPanels(a, r){
+  const reasons = r.reasons || [], cm = r.commitment || {};
+  const steps = lv => `<div class="dsteps" aria-label="${esc(REASON_LEVELS[lv-1] || "")}">${[1,2,3,4,5].map(i => `<i class="${i <= lv ? "on" + (lv < 3 ? " lo" : "") : ""}"></i>`).join("")}</div>`;
+  const match = {yes: ["fwd", "Matched"], partly: ["miss", "Partly"], no: ["back", "Missed"]};
+  const yes = v => v === true ? "Yes" : v === false ? "No" : "–";
+  return `
+    <div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
+      <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed" : "Not passed yet"}</div>
+      <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall 3.5 or better, and ${r.reasons_developed} reasons beyond benefits developed to impact or deeper.` : (r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div>
+      <div class="faint" style="font-size:13px">Level: ${esc(r.level_name || "In training")}${r.moved_up_to ? ` · <strong style="color:var(--green-t)">You moved up to ${esc(r.moved_up_to)}.</strong>` : ""}${r.extension ? ` · They gave you ${r.extension.granted} extra minutes` : ""}</div>
+    </div>
+    ${painPanel(r)}
+    <div class="card stack" style="gap:4px">
+      <div class="between"><div class="eyebrow">Reasons to change you found</div>${r.reasons_skill && r.reasons_skill.score ? `<span class="mono" style="color:${scoreColor(r.reasons_skill.score)}">${r.reasons_skill.score}/5</span>` : ""}</div>
+      ${r.reasons_skill && r.reasons_skill.why ? `<div class="muted" style="font-size:14px;margin-bottom:6px">${esc(r.reasons_skill.why)}</div>` : ""}
+      ${reasons.length ? reasons.map(x => `<div class="reason">
+        <div style="min-width:0"><div style="font-weight:700">${esc(x.name)}${x.emotional ? ` <span class="chip rev" style="margin-left:6px">The emotional one</span>` : ""}${x.benefits ? ` <span class="chip on" style="margin-left:6px">Benefits</span>` : ""}</div>
+          ${x.quote ? `<div style="font-size:13px;color:var(--text2);margin-top:3px">${x.t ? esc(x.t) + " · " : ""}“${esc(x.quote)}”</div>` : ""}
+          ${x.rep_skill ? `<div class="faint" style="font-size:13px;margin-top:3px">${esc(x.rep_skill)}</div>` : ""}</div>
+        <div style="text-align:right">${steps(x.level)}<div class="faint" style="font-size:12px;margin-top:4px">${esc(REASON_LEVELS[x.level-1] || "")}</div></div></div>`).join("")
+        : `<div class="muted" style="font-size:14px">No reasons beyond small talk came out.</div>`}
+      <div class="faint" style="font-size:12px;margin-top:6px">A buyer usually needs three reasons beyond benefits, each taken to impact or deeper: mentioned → explored → impact → personal → confirmed.</div>
+    </div>
+    ${(r.plan_check || []).length ? `<div class="card stack" style="gap:8px"><div class="eyebrow">Your plan vs what mattered</div>
+      ${r.plan_check.map(x => { const m = match[x.matched] || match.no; return `<div class="between" style="align-items:flex-start;gap:10px"><div style="min-width:0"><div style="font-size:14px">You guessed: <strong>${esc(x.guess)}</strong></div>${x.what_mattered ? `<div class="faint" style="font-size:13px;margin-top:2px">What mattered: ${esc(x.what_mattered)}</div>` : ""}</div><span class="chip ${m[0]}">${m[1]}</span></div>`; }).join("")}</div>` : ""}
+    <div class="card stack" style="gap:8px"><div class="eyebrow">The next step</div>
+      ${cm.referral_asked ? `<div class="kv"><span>Asked for a referral</span><span>Yes</span></div>` : ""}
+      <div class="kv"><span>Data agreed</span><span>${(cm.data_items || []).length ? esc(cm.data_items.join(", ")) : "None"}</span></div>
+      <div class="kv"><span>Within</span><span>${cm.timeframe_days ? cm.timeframe_days + " days" : "No date"}</span></div>
+      <div class="kv"><span>Review meeting on the calendar</span><span>${yes(cm.review_meeting_set)}${cm.review_when ? " · " + esc(cm.review_when) : ""}</span></div>
+      ${cm.owner_attending != null ? `<div class="kv"><span>Owner attending</span><span>${yes(cm.owner_attending)}</span></div>` : ""}
+    </div>`;
+}
+
+function callBlock(cb, title){
   if (!cb || !cb.focus || !cb.focus.what) return "";
   const f = cb.focus, k = cb.keep || {};
   return `<div class="card stack" style="gap:14px;border:1px solid var(--green-line)">
-    <div class="eyebrow" style="color:var(--green-t)">${net ? "Take this to your next event" : "Your next call block"}</div>
+    <div class="eyebrow" style="color:var(--green-t)">${esc(title || "Your next call block")}</div>
     <div class="stack" style="gap:4px"><div style="font-weight:800">1 · Focus on: ${esc(f.what)}</div>
       ${f.say ? `<div style="font-size:15px;line-height:1.5;padding:8px 12px;border-left:3px solid var(--amber);background:var(--amber-bg)">Say: “${esc(f.say)}”</div>` : ""}
       ${f.target ? `<div style="font-size:14px;color:var(--text2)">Target: ${esc(f.target)}</div>` : ""}</div>
@@ -2139,11 +2436,13 @@ function wireReview(a){
 async function renderDebrief(id, a){
   a = a || await api(`/api/attempts/${id}`);
   $app.className = "wrap read";
-  const net = isNet(a);
-  if (a.status === "grading") return renderScoring(id, a.transcript && a.transcript.length ? a.transcript[a.transcript.length-1].end : 0, net);
+  const net = isNet(a), disc = isDisc(a), noun = nounFor(a);
+  if (a.status === "grading") return renderScoring(id, a.transcript && a.transcript.length ? a.transcript[a.transcript.length-1].end : 0, a.practice);
+  // Scored before the rep said what they heard: ask now, then show the settled score.
+  if (disc && a.status === "graded" && a.mine !== false && a.result && a.result.pains && a.result.pains.quiz_pending && await painQuiz(id)) return renderDebrief(id);
   if (a.status !== "graded"){
     $app.replaceChildren(h(`<div class="stack"><button class="btn ghost small" type="button" id="back" style="align-self:flex-start">Back</button>
-      <div class="err">This ${net ? "conversation" : "call"} couldn't be scored${/^Audio dropped/.test(a.error || "") ? ": your connection dropped, so it won't count against you. Your manager can still score it." : (a.error ? ": " + esc(a.error) : "") + ". Your manager can retry it."}</div></div>`));
+      <div class="err">This ${noun} couldn't be scored${/^Audio dropped/.test(a.error || "") ? ": your connection dropped, so it won't count against you. Your manager can still score it." : (a.error ? ": " + esc(a.error) : "") + ". Your manager can retry it."}</div></div>`));
     document.getElementById("back").onclick = renderHome; return;
   }
   const r = a.result;
@@ -2154,18 +2453,19 @@ async function renderDebrief(id, a){
     <div class="row" style="gap:16px">
       <div style="width:84px;height:84px;border-radius:50%;border:6px solid ${scoreColor(r.overall)};display:flex;align-items:center;justify-content:center;flex-shrink:0" class="mono"><span style="font-size:22px">${r.overall == null ? "–" : r.overall.toFixed(2)}</span></div>
       <div class="stack" style="gap:4px"><div style="font-size:20px;font-weight:800">${esc(r.band || "")}</div>
-        <div style="font-size:14px;color:var(--text2)">${net ? esc(a.rep_card.target) + " · " : ""}${esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
+        <div style="font-size:14px;color:var(--text2)">${net || disc ? esc(a.rep_card.target) + " · " : ""}${esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
         <div style="font-size:14px;color:var(--text2)">Best possible outcome reached: ${esc(r.reached_best || "–")}</div></div>
     </div>
     ${r.gap || r.strength ? `<div class="card stack" style="gap:12px">
       ${r.gap ? `<div class="stack" style="gap:3px"><div class="eyebrow" style="color:var(--amber-t)">Biggest gap · ${esc(r.gap.phase)}</div><div style="font-size:16px;line-height:1.45">${esc(r.gap.text || "")}</div></div>` : ""}
       ${r.strength ? `<div class="stack" style="gap:3px"><div class="eyebrow" style="color:var(--green-t)">Strongest · ${esc(r.strength.phase)}</div><div style="font-size:16px;line-height:1.45">${esc(r.strength.text || "")}</div></div>` : ""}
     </div>` : ""}
-    ${callBlock(r.call_block, net)}
+    ${disc ? discPanels(a, r) : ""}
+    ${callBlock(r.call_block, net ? "Take this to your next event" : disc ? "Take this to your next real meeting" : null)}
     ${(r.integrity_flags || []).length ? `<div class="row" style="align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;background:var(--amber-bg);border:1px solid var(--amber-line)">${ICON.warn}
       <div style="font-size:14px;line-height:1.45;color:var(--amber-t)"><strong>Integrity flag.</strong> ${esc((r.integrity_flags||[]).map(f => (f.t ? f.t + " " : "") + (f.quote || f.id || "")).join(" · "))}. Your score is capped at 2.5.</div></div>` : ""}
     <div class="card stack" style="gap:11px"><div class="eyebrow">Scores by phase</div>${phaseBars(r.phase_scores)}</div>
-    ${net && r.metrics && r.metrics.eye_contact_pct != null ? `<div class="card stack" style="gap:12px">
+    ${(net || disc) && r.metrics && r.metrics.eye_contact_pct != null ? `<div class="card stack" style="gap:12px">
       <div class="eyebrow">On camera</div>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
         <div><div class="muted" style="font-size:13px">Eye contact</div><div class="mono" style="font-size:20px">${r.metrics.eye_contact_pct}%</div>
@@ -2177,8 +2477,8 @@ async function renderDebrief(id, a){
       <div class="faint" style="font-size:12px">Measured in your browser. Nothing was recorded. Not counted in your score yet.</div></div>` : ""}
     <div class="md">${md(r.debrief)}</div>
     <details class="card"><summary style="cursor:pointer;font-weight:700">Transcript</summary>
-      <div class="stack" style="gap:8px;margin-top:12px">${(a.transcript||[]).map(t => `<div style="font-size:14px;line-height:1.45"><span class="mono faint">${fmtTime(t.start)}</span> <strong>${esc(t.speaker === "rep" ? "You" : t.speaker === "dm" ? (net ? (a.rep_card.target || "Them").split(" ")[0] : "Prospect") : t.speaker === "gatekeeper" ? "Front desk" : "Voicemail")}${t.interrupted ? " (you cut in)" : t.cut_in ? " (cut you off)" : ""}:</strong> ${esc(t.text)}</div>`).join("")}</div></details>
-    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : "Next dial"}</button>` : ""}
+      <div class="stack" style="gap:8px;margin-top:12px">${(a.transcript||[]).map(t => `<div style="font-size:14px;line-height:1.45"><span class="mono faint">${fmtTime(t.start)}</span> <strong>${esc(t.speaker === "rep" ? "You" : t.speaker === "dm" ? (net || disc ? (a.rep_card.target || "Them").split(" ")[0] : "Prospect") : t.speaker === "gatekeeper" ? "Front desk" : "Voicemail")}${t.interrupted ? " (you cut in)" : t.cut_in ? " (cut you off)" : ""}:</strong> ${esc(t.text)}</div>`).join("")}</div></details>
+    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : "Next dial"}</button>` : ""}
   </div>`));
   document.getElementById("back").onclick = renderHome;
   wireReview(a);
