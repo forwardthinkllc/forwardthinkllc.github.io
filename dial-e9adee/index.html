@@ -1528,7 +1528,27 @@ async function panePeople(pane){
   pane.querySelectorAll("[data-reinvite]").forEach(b => b.onclick = async () => {
     try { showInvite(await api("/api/admin/invites", {body:{name:b.dataset.name, email:b.dataset.email, role:b.dataset.role || "rep", team_id: b.dataset.team ? +b.dataset.team : null}})); }
     catch(err){ document.getElementById("invout").replaceChildren(h(`<div class="err">${esc(err.message)}</div>`)); } });
-  pane.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => { if (b.dataset.act==="disable" && !confirm("Disable this account and sign them out everywhere?")) return; await api(`/api/admin/users/${b.dataset.id}/${b.dataset.act}`, {method:"POST"}); renderHome(); });
+  // Disabling a rep also hands their untouched Prospector leads to the active reps on the same team and takes them out of the lead rotation.
+  pane.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+    const act = b.dataset.act, u = users.find(x => String(x.id) === b.dataset.id) || {};
+    const pros = PROS_API && u.role === "rep";
+    if (act === "disable" && !confirm("Disable this account and sign them out everywhere?" + (pros ? "\n\nTheir untouched Prospector leads will move to the rest of the team." : ""))) return;
+    b.disabled = true;
+    await api(`/api/admin/users/${b.dataset.id}/${act}`, {method:"POST"});
+    let note = "";
+    if (pros && act === "disable"){
+      const mates = users.filter(x => x.id !== u.id && x.team_id === u.team_id && x.role === "rep" && x.status === "active").map(x => x.email);
+      try {
+        const d = await papi("reallocate", {rep_name: u.name, rep_email: u.email, to_emails: mates});
+        if (d.found) note = (d.moved ? `Moved ${d.moved} untouched Prospector ${d.moved === 1 ? "lead" : "leads"} from ${d.rep}: ${Object.entries(d.to).map(([n, c]) => `${n} ${c}`).join(", ")}.` : `${d.rep} had no untouched Prospector leads.`)
+          + (d.still_with_rep ? ` ${d.still_with_rep} already-worked ${d.still_with_rep === 1 ? "lead stays" : "leads stay"} under their name.` : "") + " They're out of the lead rotation.";
+      } catch(e){ if (e.message === "signed out") return; note = `${u.name} is disabled, but their Prospector leads were not moved: ${e.message}`; }
+    }
+    if (pros && act === "enable") note = `${u.name} is enabled. To put them back in the Prospector lead rotation, set their role to BPA on the sheet's BPAs tab.`;
+    await renderHome();
+    const out = document.getElementById("linkout");
+    if (note && out) out.replaceChildren(h(`<div class="note">${esc(note)}</div>`));
+  });
   pane.querySelectorAll("[data-reset]").forEach(b => b.onclick = async () => {
     if (!confirm(`Create a password reset link for ${b.dataset.name}? Send it to them privately.`)) return;
     try { const r = await api(`/api/admin/users/${b.dataset.reset}/reset-password`, {method:"POST"});
