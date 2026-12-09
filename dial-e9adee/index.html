@@ -618,9 +618,10 @@ function discSteps(n){
   return `<div class="row" style="gap:6px;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--faint)">${["Upload", "Prepare", "Meet"].map((t, i) =>
     `<span style="color:${i + 1 === n ? "var(--green-t)" : i + 1 < n ? "var(--text2)" : "var(--faint)"}">${i + 1}. ${t}</span>`).join(`<span aria-hidden="true">·</span>`)}</div>`;
 }
-async function paneTabDiscovery(pane, practice){
+async function paneTabDiscovery(pane, practice, choose){
   const home = await api("/api/discovery");
-  if (home.ready) return preStart(pane, home.ready, home);
+  // A meeting that's already set up opens straight to Prepare, unless the rep asked to pick a different assessment.
+  if (home.ready && !choose) return preStart(pane, home.ready, home);
   const recent = home.mine.slice(0, 3);
   pane.replaceChildren(h(`
     ${discSteps(1)}
@@ -634,6 +635,7 @@ async function paneTabDiscovery(pane, practice){
     ${recent.length ? `<div><div class="eyebrow" style="margin-bottom:2px">Or practice one you've uploaded</div>
       ${recent.map(b => `<button class="list-item" type="button" data-brief="${b.id}"><div style="min-width:0"><div style="font-weight:700">${esc(b.who)}</div>
         <div class="muted" style="font-size:13px;margin-top:2px">${esc(b.company || "")}</div></div><span style="color:var(--green-t);font-weight:700">Practice →</span></button>`).join("")}</div>` : ""}
+    ${home.ready && choose ? `<button type="button" id="bkeep" style="background:none;border:none;padding:4px 0;color:var(--muted);font-size:14px;text-align:left;text-decoration:underline">Keep the meeting I already set up (${esc(home.ready.rep_card.target)})</button>` : ""}
     ${home.pool ? `<button type="button" id="bpool" style="background:none;border:none;padding:4px 0;color:var(--green-t);font-weight:700;text-align:left">No meeting coming up? Practice one from the team pool →</button>` : ""}
     <div class="faint" style="font-size:13px">Your level: ${esc(home.level.name)}</div>`));
   const err = t => document.getElementById("bmsg").replaceChildren(h(`<div class="err">${esc(t)}</div>`));
@@ -644,7 +646,7 @@ async function paneTabDiscovery(pane, practice){
   const build = async (body, label) => {
     building(label || (body.pool ? "Picking a meeting from the pool…" : "Setting up your meeting…"));
     try { preStart(pane, await api("/api/calls", {body: Object.assign({mode: "voice", practice}, body)}), home); }
-    catch(e){ await paneTabDiscovery(pane, practice); err(e.message); }
+    catch(e){ await paneTabDiscovery(pane, practice, true); err(e.message); }
   };
   document.getElementById("bfile").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -652,12 +654,13 @@ async function paneTabDiscovery(pane, practice){
     building("Reading your assessment…");
     let up;
     try { up = await api("/api/discovery/briefs", {body: {filename: f.name, data: await fileToB64(f)}}); }
-    catch(x){ await paneTabDiscovery(pane, practice); return err(x.message); }
+    catch(x){ await paneTabDiscovery(pane, practice, true); return err(x.message); }
     const who = (up.summary && up.summary.who || "").split(",")[0];
     await build({brief_id: up.id}, who && who !== "Role not found" ? `Building ${who}…` : null);
   };
   pane.querySelectorAll("[data-brief]").forEach(b => b.onclick = () => build({brief_id: +b.dataset.brief}));
   const bp = document.getElementById("bpool"); if (bp) bp.onclick = () => build({pool: true});
+  const bk = document.getElementById("bkeep"); if (bk) bk.onclick = () => preStart(pane, home.ready, home);
 }
 
 function preStart(pane, card, home){
@@ -692,7 +695,7 @@ function preStart(pane, card, home){
   const plan = () => [0,1].map(i => document.querySelector(`#planf [name=g${i}]`).value.trim()).filter(Boolean);
   document.getElementById("planf").oninput = () => store.set("dial_plan_" + card.id, JSON.stringify([0,1].map(i => document.querySelector(`#planf [name=g${i}]`).value)));
   document.getElementById("camon").onchange = e => store.set("dial_cam", e.target.checked ? "1" : "0");
-  document.getElementById("other").onclick = () => { if (!started) paneTabDiscovery(pane, "discovery").catch(err => pane.replaceChildren(h(`<div class="err">${esc(err.message)}</div>`))); };
+  document.getElementById("other").onclick = () => { if (!started) paneTabDiscovery(pane, "discovery", true).catch(err => pane.replaceChildren(h(`<div class="err">${esc(err.message)}</div>`))); };
   document.getElementById("dial").onclick = () => {
     const p = plan();
     if (!started && p.length < 2){ document.getElementById("pmsg").replaceChildren(h(`<div class="err">Add both guesses first.</div>`)); return; }
@@ -1864,11 +1867,13 @@ async function connectVoice(iceServers){
       // Face to face or on video: full-range voice, a level meter that drives the mouth, and room tone at an event.
       const ctx = tones().ctx;
       const src = ctx.createMediaStreamSource(stream);
-      const g = ctx.createGain(); g.gain.value = 1.15;
+      // The voice plays through the audio element itself, which keeps working when the camera or a headset changes
+      // the computer's audio devices mid-call. Web Audio only reads the level that moves the mouth.
       const an = ctx.createAnalyser(); an.fftSize = 512;
-      src.connect(an); an.connect(g); g.connect(ctx.destination);
-      CALL.voiceChain = [src, g, an];
-      audio.muted = true;
+      const z = ctx.createGain(); z.gain.value = 0;      // silent path to the output so the level meter keeps running
+      src.connect(an); an.connect(z); z.connect(ctx.destination);
+      CALL.voiceChain = [src, an, z];
+      audio.muted = false; audio.volume = 1;
       if (!CALL.room && CALL.net) startRoom(ctx);
       watchMouth(an);
     } catch(e){ audio.muted = false; }
@@ -2299,7 +2304,11 @@ async function painQuiz(id){
 }
 
 async function renderScoring(id, secs, practice){
-  if (isDisc(practice)) await painQuiz(id);
+  if (isDisc(practice)){   // nothing to answer for a meeting that couldn't be scored (a dropped connection, for example)
+    const a0 = await api(`/api/attempts/${id}`).catch(() => null);
+    if (a0 && a0.status === "failed") return renderDebrief(id, a0);
+    await painQuiz(id);
+  }
   $app.className = "wrap";
   const noun = nounFor(practice || "cold_call");
   $app.replaceChildren(h(`<div class="stack" style="align-items:center;margin-top:20vh;text-align:center"><div class="spin"></div>
