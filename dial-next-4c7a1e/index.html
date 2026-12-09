@@ -168,7 +168,7 @@ textarea:focus{outline:2px solid var(--green-t);outline-offset:2px}
 .hidden{display:none !important}
 /* ---- Miami frame: lifeguard-tower stripe across the top, stages, wide thin tool rows */
 body::before{content:"";display:block;height:6px;background:linear-gradient(90deg,var(--pink) 0 25%,var(--aqua) 25% 50%,var(--sun) 50% 75%,var(--twilight) 75% 100%)}
-.stage{--stage:#D81B72;--stage-t:#A8124F;--stage-on:#fff;display:grid;grid-template-columns:300px minmax(0,1fr);gap:10px 20px;padding:9px 0}
+.stage{--stage:#D81B72;--stage-t:#A8124F;--stage-on:#fff;display:grid;grid-template-columns:300px minmax(0,1fr);gap:10px 20px;padding:18px 0 20px;border-top:3px solid var(--stage)}
 .stage.s-discover{--stage:#00808B;--stage-t:#005F68}
 .stage.s-value{--stage:#FFB81C;--stage-t:#7A4700;--stage-on:#0B2A3B}
 .stage.s-close{--stage:#6B3FBF;--stage-t:#47268F}
@@ -178,11 +178,14 @@ body::before{content:"";display:block;height:6px;background:linear-gradient(90de
 .stage h2 button:focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:4px}
 .stage-sub{font-size:14.5px;font-weight:600;line-height:1.5}
 .stage-tog{margin-top:auto;padding-top:6px;font-size:13px;font-weight:800}
-.stage.shut{grid-template-columns:1fr}
+.stage-tag{display:none;font-size:12.5px;font-weight:800;padding:3px 11px;border-radius:999px;background:color-mix(in srgb,var(--stage-on) 20%,transparent);white-space:nowrap}
+.stage.shut{grid-template-columns:1fr;border-top:none;padding:6px 0}
+.stage.shut .stage-tag{display:inline-block}
 .stage.shut .rows,.stage.shut .stage-sub{display:none}
-.stage.shut .stage-panel{flex-direction:row;align-items:center;justify-content:space-between;padding:12px 20px}
+.stage.shut .stage-panel{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 20px}
+.stage.shut h2 button{width:auto}
 .stage.shut h2{font-size:24px}
-.stage.shut .stage-tog{margin:0;padding:0;white-space:nowrap}
+.stage.shut .stage-tog{margin:0 0 0 auto;padding:0;white-space:nowrap}
 .rows{display:flex;flex-direction:column;gap:10px;min-width:0}
 .tool{display:grid;grid-template-columns:44px minmax(0,1.7fr) minmax(0,1.1fr) auto;align-items:center;gap:6px 18px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--stage);border-radius:12px;padding:12px 18px 12px 14px}
 .tool:hover:not(:disabled){border-color:var(--stage)}
@@ -429,10 +432,10 @@ async function fill(pane, fn){
 // ======================================================================= home: the four stages of a sale
 // Each stage lists its tools. Practices come from the server; Prospector and Plan Mapper are added to their stage when the rep has them.
 const STAGES = [
-  {id: "prospect", title: "Cold Call. Hot City.", sub: "Prospecting · Find the right buyers, write outreach that gets replies, and book first meetings.", practices: ["cold_call", "networking"]},
-  {id: "discover", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery"]},
-  {id: "value", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
-  {id: "close", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: []},
+  {id: "prospect", tag: "Prospecting", title: "Cold Call. Hot City.", sub: "Prospecting · Find the right buyers, write outreach that gets replies, and book first meetings.", practices: ["cold_call", "networking"]},
+  {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery"]},
+  {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
+  {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: []},
 ];
 const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC"};
 function toolRow(p){
@@ -473,7 +476,7 @@ async function renderHub(){
     const inStage = s => list.filter(p => s.practices.includes(p.id) || (s.id === "prospect" && !placed.has(p.id)));
     pane.replaceChildren(h(STAGES.map(s => `
       <section class="stage s-${s.id}${shut.includes(s.id) ? " shut" : ""}" id="stage-${s.id}">
-        <div class="stage-panel"><h2><button type="button" aria-expanded="${!shut.includes(s.id)}" aria-controls="rows-${s.id}">${esc(s.title)}</button></h2>
+        <div class="stage-panel"><h2><button type="button" aria-expanded="${!shut.includes(s.id)}" aria-controls="rows-${s.id}">${esc(s.title)}</button></h2><div class="stage-tag">${esc(s.tag)}</div>
           <div class="stage-sub">${esc(s.sub)}</div><div class="stage-tog" aria-hidden="true"></div></div>
         <div class="rows" id="rows-${s.id}">${inStage(s).map(toolRow).join("")}</div>
       </section>`).join("")));
