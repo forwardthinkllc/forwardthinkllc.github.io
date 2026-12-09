@@ -799,10 +799,10 @@ async function paneHistory(pane, practice){
 
 // ======================================================================= prospector
 // Leads from the Signal Engine sheet. A rep's Prospector opens for the day once they
-// finish one Cold Call Practice run. The sheet checks this itself with this server,
+// finish one Cold Call or Networking practice run (gate_practice in the sheet's Settings). The sheet checks this itself with this server,
 // so the lock can't be skipped from the browser. Admins are never locked.
 const PROS_API = (window.PROSPECTOR_API || "").trim();
-const GATE_PRACTICE = "cold_call";
+const GATE_PRACTICES = ["cold_call", "networking"];   // keep in step with gate_practice in the sheet's Settings
 const PROS_TRIGGER = {FIRST_HR:"HR leadership hire", FINANCE_BUILD:"Finance hire", OPS_BUILD:"Operations hire", SALES_BUILD:"Sales leadership hire", EXEC_HIRE:"CEO hire", HIRING_PUSH:"Hiring push", FUNDING:"New funding", M_AND_A:"Acquisition", EXEC_MOVE:"New leader", EXPANSION:"Expansion", FORM_D:"Capital raise", GROWTH:"Fast growth", OTHER:"Leadership hire"};
 const PROS_OUTCOMES = ["", "No reply", "Replied", "Meeting", "Not interested"];
 let PROS = null;
@@ -881,13 +881,14 @@ async function renderProspector(tab){
 }
 
 function prosLocked(pane){
-  const name = practiceName(GATE_PRACTICE);
+  const open = GATE_PRACTICES.filter(id => (PRACTICES || []).some(p => p.id === id && p.available));
+  const names = open.map(practiceName);
   pane.replaceChildren(h(`<div class="card stack" style="gap:14px;align-items:flex-start">
     <span class="chip miss">Locked for today</span>
     <div style="font-size:22px;font-weight:800">Warm up first</div>
-    <div class="muted" style="font-size:15px;line-height:1.5">Finish one ${esc(name)} run today and Prospector opens until midnight. Any score counts.</div>
-    <button class="btn small" type="button" id="gopractice">Start ${esc(name)}</button></div>`));
-  document.getElementById("gopractice").onclick = () => go(`#/p/${GATE_PRACTICE}/practice`);
+    <div class="muted" style="font-size:15px;line-height:1.5">Finish one ${esc(names.join(" or "))} run today and Prospector opens until midnight. Any score counts.</div>
+    <div class="row" style="flex-wrap:wrap">${open.map(id => `<button class="btn small" type="button" data-gate="${id}">Start ${esc(practiceName(id))}</button>`).join("")}</div></div>`));
+  pane.querySelectorAll("[data-gate]").forEach(b => b.onclick = () => go(`#/p/${b.dataset.gate}/practice`));
 }
 
 function prosTabs(){
@@ -1072,7 +1073,7 @@ async function paneProspectorAdmin(pane){
         <td class="faint" style="font-size:13px;white-space:nowrap">${r.last ? esc(fmtDate(r.last)) : ""}</td>
         <td style="white-space:nowrap">${idle(r)}</td></tr>`).join("")}</tbody></table></div></div>
     <div id="sellers"></div>
-    <div class="faint" style="font-size:12px">Live from the Signal Engine sheet. Practiced today counts any finished ${esc(practiceName(GATE_PRACTICE))} run since midnight Eastern. Days idle is how long the oldest untouched active lead has been sitting since it was assigned or last changed.</div>`));
+    <div class="faint" style="font-size:12px">Live from the Signal Engine sheet. Practiced today counts any finished ${esc(GATE_PRACTICES.map(practiceName).join(" or "))} run since midnight Eastern. Days idle is how long the oldest untouched active lead has been sitting since it was assigned or last changed.</div>`));
   document.getElementById("openpros").onclick = () => go("#/prospector/all");
   if (qd && qd.items) sellerList(document.getElementById("sellers"), qd);
   pane.querySelectorAll("tbody tr").forEach((tr, n) => {
