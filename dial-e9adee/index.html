@@ -257,6 +257,7 @@ const OUTCOMES = {meeting_booked:"Meeting booked", callback_agreed:"Callback agr
   voicemail_left:"Voicemail left", blocked:"Blocked", hung_up:"Hung up",
   next_step_set:"Next step set", intro_arranged:"Introduction arranged", contact_exchanged:"Swapped contact info",
   graceful_exit:"Clean exit", they_moved_on:"They moved on", rep_ended_abruptly:"Ended abruptly",
+  all_four:"4 of 4 overcome", three_of_four:"3 of 4 overcome", two_of_four:"2 of 4 overcome", one_of_four:"1 of 4 overcome", none:"None overcome",
   data_committed:"Next meeting + data committed", next_meeting_booked:"Next meeting booked", data_soft:"Data, no next meeting", owner_not_included:"Owner not committed",
   mutual_no_fit_referral:"Not a fit · referral asked", no_fit_pushed:"Pushed on a non-fit", no_next_step:"No next step", ran_out_of_time:"Ran out of time"};
 const MOODS = ["neutral","warm","interested","amused","skeptical","thinking","distracted","closed","annoyed","engaged","guarded","concerned","reflective"];
@@ -264,7 +265,8 @@ const MOODS = ["neutral","warm","interested","amused","skeptical","thinking","di
 const FACE_ALIAS = {engaged: "interested", guarded: "skeptical", concerned: "thinking", reflective: "neutral"};
 const isNet = x => (x && (x.practice || x)) === "networking";
 const isDisc = x => (x && (x.practice || x)) === "discovery";
-const nounFor = x => isNet(x) ? "conversation" : isDisc(x) ? "meeting" : "call";
+const isObj = x => String((x && x.practice) || x || "").startsWith("objections");
+const nounFor = x => isNet(x) ? "conversation" : isDisc(x) ? "meeting" : isObj(x) ? "session" : "call";
 // Cold calls: what the prospect's tone means, and a nudge that never gives away what's behind it.
 const PHONE_TIPS = {
   warm:       [7,   "Warming up",          "They're comfortable. Keep it short and keep asking about them."],
@@ -472,11 +474,11 @@ async function fill(pane, fn){
 // Each stage lists its tools. Practices come from the server; Prospector and Plan Mapper are added to their stage when the rep has them.
 const STAGES = [
   {id: "prospect", tag: "Prospecting", title: "Cold Call. Hot City.", sub: "Prospecting · Find the right buyers, write outreach that gets replies, and book first meetings.", practices: ["cold_call", "networking"]},
-  {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery"]},
+  {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery", "objections_discovery"]},
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
-  {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: []},
+  {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: ["objections_close"]},
 ];
-const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC"};
+const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP"};
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">Coming soon</span>`
@@ -548,6 +550,7 @@ async function renderPracticePage(practice, tab){
 async function paneTabPractice(pane, practice){
   if (practice === "networking") return paneTabNetworking(pane, practice);
   if (practice === "discovery") return paneTabDiscovery(pane, practice);
+  if (isObj(practice)) return paneTabObjections(pane, practice);
   const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines"), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const free = Math.max(0, lines.total - lines.busy);
   const rc = card.rep_card;
@@ -572,6 +575,47 @@ async function paneTabPractice(pane, practice){
     <div class="stack" style="align-items:center;gap:8px;margin-top:8px">
       <button id="dial" class="dialbtn" type="button" aria-label="Call">${ICON.phone}</button>
       <div style="font-size:14px;font-weight:600;color:var(--text2)">Call</div>
+    </div>`));
+  document.getElementById("dial").onclick = () => startCall(card);
+}
+
+// ----------------------------------------------------------------------- objection practice: four rounds, one objection each
+function objCard(c, n, of){
+  if (!c) return "";
+  return `<div class="card stack" style="gap:10px;text-align:left">
+    <div class="between"><div><div style="font-size:18px;font-weight:800">${esc(c.name)}</div><div class="muted" style="font-size:14px">${esc(c.title)} · ${esc(c.company)}</div></div>
+      ${n ? `<span class="pill">Round ${n} of ${of}</span>` : ""}</div>
+    <div style="font-size:14px;line-height:1.45;color:var(--text2)">${esc(c.situation || "")}</div>
+    ${c.money ? `<div style="font-size:14px;line-height:1.45;font-weight:600">${esc(c.money)}</div>` : ""}
+    <div><div class="eyebrow">What they agreed matters</div>
+      ${(c.pains || []).map(x => `<div style="font-size:14px;line-height:1.4;margin-top:6px">"${esc(x.says)}" <span class="muted">· ${esc(x.impact)}</span></div>`).join("")}</div>
+  </div>`;
+}
+async function paneTabObjections(pane, practice){
+  const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines"), api("/api/progress?practice=" + encodeURIComponent(practice))]);
+  const free = Math.max(0, lines.total - lines.busy);
+  const rc = card.rep_card, n = rc.round_count || (rc.rounds || []).length || 4;
+  pane.replaceChildren(h(`
+    <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div>
+      <span class="pill">${lines.available ? `${free} of ${lines.total} line${lines.total===1?"":"s"} free` : "Lines paused"}</span></div>
+    ${prog.focus ? `<div class="note"><strong>Your focus: ${esc(prog.focus.skill)}.</strong> Some of your rounds will lean toward it.</div>` : ""}
+    <div>
+      <div class="eyebrow" style="color:var(--green-t)">${n} prospects · ${n} objections · about 10 minutes</div>
+      <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">${rc.stage === "close" ? "They've seen the proposal" : "You've just finished discovery"}</h2>
+      <div style="font-size:16px;color:var(--text2);line-height:1.45">Each one opens with an objection. What they say first is rarely the real reason. You have about two and a half minutes with each.</div>
+    </div>
+    <div class="card stack" style="gap:8px">
+      <div class="eyebrow">You're scored on four steps, every round</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Acknowledge</strong> what they said, without arguing.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Probe</strong> before you answer, until they tell you the real reason.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Answer</strong> the real reason, in their words, tied to what they said matters.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Confirm</strong> it's handled, then ask for the next step.</div>
+    </div>
+    <div><div class="eyebrow" style="margin-bottom:8px">First up</div>${objCard((rc.rounds || [])[0], 1, n)}</div>
+    <p class="faint" style="font-size:13px;margin:0">Use headphones if you can. Finish all ${n} rounds: rounds you skip cut the score.</p>
+    <div class="stack" style="align-items:center;gap:8px;margin-top:8px">
+      <button id="dial" class="dialbtn" type="button" aria-label="Start">${ICON.phone}</button>
+      <div style="font-size:14px;font-weight:600;color:var(--text2)">Start round 1</div>
     </div>`));
   document.getElementById("dial").onclick = () => startCall(card);
 }
@@ -1802,11 +1846,12 @@ function tones(){
 async function startCall(card, plan){
   try { tones().ctx.resume(); } catch(e){}   // unlock audio while the tap still counts as a gesture
   Object.assign(CALL, {id:card.id, card, lines:[], ended:false, t0:null, muted:false, captions:false, pingTimer:null, clockTimer:null, pc:null, dc:null, mic:null, keepalive:null, connecting:false, hungUp:false,
-    net: isNet(card), disc: isDisc(card), face: isNet(card) || isDisc(card), coach: null, ext: null, mood: "neutral", talking: false, faceImgs: {}, room: null, mouthRaf: null,
+    net: isNet(card), disc: isDisc(card), obj: isObj(card), round: 1, between: null, face: isNet(card) || isDisc(card), coach: null, ext: null, mood: "neutral", talking: false, faceImgs: {}, room: null, mouthRaf: null,
     temp: 4, lastScore: 4, trend: 0, repSince: null, botSpeaking: false,
     phase: isNet(card) ? "net" : isDisc(card) ? "disc" : (card.rep_card.dialing === "main office line" ? "gk" : "dm"), phaseStart: null, questions: 0, ask30: null});
   CALL.caller = CALL.disc ? {name: card.rep_card.target, sub: card.rep_card.title + (card.rep_card.brief && !card.rep_card.brief.from_pool ? ", " + card.rep_card.company : "")}
               : CALL.net ? {name: card.rep_card.target, sub: card.rep_card.company}
+              : CALL.obj ? {name: card.rep_card.target, sub: card.rep_card.title + ", " + card.rep_card.company}
                          : {name: card.rep_card.company, sub: card.rep_card.dialing === "direct line" ? "Direct line" : "Main office"};
   if (CALL.face) preloadFace(card.rep_card.face || "w1");
   CALL.camAsked = CALL.face && camWanted();
@@ -1962,6 +2007,16 @@ function serverMessage(m){
   if (d.type === "mood"){ if (MOODS.includes(d.mood)){ setMood(d.mood); if (CALL.face) drawFace(); } return; }
   if (d.type === "coach"){ CALL.coach = {reasons: +d.reasons || 0, at: Date.now()}; updateGuide(); return; }
   if (d.type === "extension"){ CALL.ext = {minutes: +d.minutes || 0, at: Date.now()}; updateGuide(); return; }
+  if (d.type === "round"){   // objection practice: the next prospect is coming on
+    const c = d.card || {};
+    CALL.round = +d.n || CALL.round + 1;
+    CALL.caller = {name: c.name || "", sub: `${c.title || ""}, ${c.company || ""}`};
+    Object.assign(CALL, {mood: "neutral", temp: 4, lastScore: 4, trend: 0, lines: [], between: {until: Date.now() + (+d.seconds || 8) * 1000}});
+    renderLive("connected");
+    clearTimeout(CALL.betweenTimer);
+    CALL.betweenTimer = setTimeout(() => { CALL.between = null; if (!CALL.ended && CALL.state === "connected") renderLive("connected"); }, (+d.seconds || 8) * 1000);
+    return;
+  }
   if (d.type === "transfer") renderLive("transfer");
   else if (d.type === "caller"){ CALL.caller = {name: d.name, sub: `${d.title}, ${d.company}`};
     Object.assign(CALL, {phase: "dm", phaseStart: Date.now(), questions: 0, ask30: null, askedWhy: null, menuDone: false, menuAt: null, mood: "neutral", temp: 4, lastScore: 4, trend: 0}); renderLive("connected"); }
@@ -2061,6 +2116,12 @@ function discCue(){
 }
 function updateGuide(){
   const g = document.getElementById("guide"); if (!g) return;
+  if (CALL.obj){   // no coaching during a round: just who is on the line and what they agreed matters
+    const rc = CALL.card.rep_card, cards = rc.rounds || [], n = cards.length || 4;
+    const html = (CALL.between ? `<div class="tip go" style="margin-bottom:8px">Next up. They'll open with their objection in a few seconds.</div>` : "") + objCard(cards[CALL.round - 1], CALL.round, n);
+    if (g.dataset.html !== html){ g.dataset.html = html; g.innerHTML = html; }
+    return;
+  }
   if (!CALL.face) return updateCallGuide(g);
   if (CALL.disc){
     const [, read, tip] = DISC_GUIDE[CALL.mood] || DISC_GUIDE.neutral;
@@ -2357,6 +2418,39 @@ function md(src){
 const REASON_LEVELS = ["Mentioned", "Explored", "Impact", "Personal", "Confirmed"];
 // The pains this person really had, what the meeting did with each, and whether the rep named it afterward.
 // A check means usable: uncovered in the meeting and picked in the person's own words. Anything else is an X.
+// Objection practice: what each prospect said, what was really going on, and whether you got there.
+function objPanel(r){
+  const rounds = r.rounds, sum = r.objection_summary;
+  if (!Array.isArray(rounds) || !sum) return "";
+  const mark = (ok, played) => `<span class="mark ${!played ? "o" : ok ? "y" : "n"}" aria-label="${!played ? "not played" : ok ? "yes" : "no"}">${!played ? "–" : ok ? "✓" : "✗"}</span>`;
+  const step = (label, v) => `<span style="font-size:13px;white-space:nowrap"><span class="muted">${label}</span> <span class="mono" style="color:${v == null ? "var(--muted)" : scoreColor(v)}">${v ?? "–"}</span></span>`;
+  const cut = sum.played < sum.rounds && r.overall_raw != null;
+  return `
+    <div class="card stack" style="gap:14px">
+      <div class="eyebrow">Real objections</div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+        <div><div class="mono" style="font-size:26px">${sum.uncovered}<span class="muted" style="font-size:15px"> of ${sum.rounds}</span></div><div class="muted" style="font-size:13px">uncovered</div></div>
+        <div><div class="mono" style="font-size:26px">${sum.overcome}<span class="muted" style="font-size:15px"> of ${sum.rounds}</span></div><div class="muted" style="font-size:13px">overcome</div></div>
+        <div><div class="mono" style="font-size:26px;color:${sum.answered_first ? "var(--amber-t)" : "var(--green-t)"}">${sum.answered_first}</div><div class="muted" style="font-size:13px">answered before asking</div></div>
+      </div>
+      ${cut ? `<div class="note">You finished ${sum.played} of ${sum.rounds} rounds, so the score was cut from ${r.overall_raw} to ${r.overall}.</div>` : ""}
+      <div class="faint" style="font-size:13px">Within each step your weakest round counts twice, so one skipped step costs more than the average shows.</div>
+    </div>
+    ${rounds.map(x => `<div class="card stack" style="gap:9px">
+      <div class="between"><div><div class="eyebrow">Round ${x.round} · ${esc(x.theme || "")}</div><div class="muted" style="font-size:13px">${esc(x.who || "")}</div></div></div>
+      <div style="font-size:15px;line-height:1.45"><span class="muted">They said:</span> "${esc(x.stated || "")}"</div>
+      <div style="font-size:15px;line-height:1.45"><span class="muted">What was really going on:</span> ${esc(x.real || "")}</div>
+      <div class="row" style="gap:18px;flex-wrap:wrap;align-items:center">
+        <span class="row" style="gap:8px;align-items:center">${mark(x.uncovered, x.played)}<span style="font-size:14px;font-weight:600">Uncovered</span></span>
+        <span class="row" style="gap:8px;align-items:center">${mark(x.overcome, x.played)}<span style="font-size:14px;font-weight:600">Overcome</span></span>
+      </div>
+      ${x.played ? `<div class="row" style="gap:14px;flex-wrap:wrap">${step("Acknowledge", x.steps.acknowledge)}${step("Probe", x.steps.probe)}${step("Answer", x.steps.answer)}${step("Confirm", x.steps.confirm)}</div>` : `<div class="faint" style="font-size:13px">Not played.</div>`}
+      ${x.answered_before_probing ? `<div style="font-size:13px;color:var(--amber-t);font-weight:600">You answered before asking.</div>` : ""}
+      ${x.line ? `<div style="font-size:14px;line-height:1.45;color:var(--text2)">${esc(x.line)}</div>` : ""}
+      ${x.try ? `<div style="font-size:14px;line-height:1.45"><span class="muted">Try:</span> "${esc(x.try)}"</div>` : ""}
+    </div>`).join("")}`;
+}
+
 function painPanel(r){
   const p = r.pains;
   if (!p) return "";
@@ -2474,7 +2568,7 @@ async function renderDebrief(id, a){
     <div class="row" style="gap:16px">
       <div style="width:84px;height:84px;border-radius:50%;border:6px solid ${scoreColor(r.overall)};display:flex;align-items:center;justify-content:center;flex-shrink:0" class="mono"><span style="font-size:22px">${r.overall == null ? "–" : r.overall.toFixed(2)}</span></div>
       <div class="stack" style="gap:4px"><div style="font-size:20px;font-weight:800">${esc(r.band || "")}</div>
-        <div style="font-size:14px;color:var(--text2)">${net || disc ? esc(a.rep_card.target) + " · " : ""}${esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
+        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : (net || disc ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
         <div style="font-size:14px;color:var(--text2)">Best possible outcome reached: ${esc(r.reached_best || "–")}</div></div>
     </div>
     ${r.gap || r.strength ? `<div class="card stack" style="gap:12px">
@@ -2482,10 +2576,11 @@ async function renderDebrief(id, a){
       ${r.strength ? `<div class="stack" style="gap:3px"><div class="eyebrow" style="color:var(--green-t)">Strongest · ${esc(r.strength.phase)}</div><div style="font-size:16px;line-height:1.45">${esc(r.strength.text || "")}</div></div>` : ""}
     </div>` : ""}
     ${disc ? discPanels(a, r) : ""}
+    ${objPanel(r)}
     ${callBlock(r.call_block, net ? "Take this to your next event" : disc ? "Take this to your next real meeting" : null)}
     ${(r.integrity_flags || []).length ? `<div class="row" style="align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;background:var(--amber-bg);border:1px solid var(--amber-line)">${ICON.warn}
       <div style="font-size:14px;line-height:1.45;color:var(--amber-t)"><strong>Integrity flag.</strong> ${esc((r.integrity_flags||[]).map(f => (f.t ? f.t + " " : "") + (f.quote || f.id || "")).join(" · "))}. Your score is capped at 2.5.</div></div>` : ""}
-    <div class="card stack" style="gap:11px"><div class="eyebrow">Scores by phase</div>${phaseBars(r.phase_scores)}</div>
+    <div class="card stack" style="gap:11px"><div class="eyebrow">${isObj(a) ? "Scores by step, across all rounds" : "Scores by phase"}</div>${phaseBars(r.phase_scores)}</div>
     ${(net || disc) && r.metrics && r.metrics.eye_contact_pct != null ? `<div class="card stack" style="gap:12px">
       <div class="eyebrow">On camera</div>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
@@ -2499,7 +2594,7 @@ async function renderDebrief(id, a){
     <div class="md">${md(r.debrief)}</div>
     <details class="card"><summary style="cursor:pointer;font-weight:700">Transcript</summary>
       <div class="stack" style="gap:8px;margin-top:12px">${(a.transcript||[]).map(t => `<div style="font-size:14px;line-height:1.45"><span class="mono faint">${fmtTime(t.start)}</span> <strong>${esc(t.speaker === "rep" ? "You" : t.speaker === "dm" ? (net || disc ? (a.rep_card.target || "Them").split(" ")[0] : "Prospect") : t.speaker === "gatekeeper" ? "Front desk" : "Voicemail")}${t.interrupted ? " (you cut in)" : t.cut_in ? " (cut you off)" : ""}:</strong> ${esc(t.text)}</div>`).join("")}</div></details>
-    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : "Next dial"}</button>` : ""}
+    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isObj(a) ? "Next session" : "Next dial"}</button>` : ""}
   </div>`));
   document.getElementById("back").onclick = renderHome;
   wireReview(a);
