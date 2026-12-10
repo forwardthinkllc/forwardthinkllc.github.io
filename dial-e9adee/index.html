@@ -1427,22 +1427,23 @@ async function paneProgress(pane, practice, userId){
   const qp = "?practice=" + encodeURIComponent(practice);
   const p = await api(userId ? `/api/admin/users/${userId}/progress${qp}` : "/api/progress" + qp);
   const trend = p.trend == null ? "" : (p.trend > 0 ? `▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? `▼ ${Math.abs(p.trend).toFixed(2)}` : "flat");
+  const D = p.days || 7, wk = D === 7;
   pane.replaceChildren(h(`
     <div class="card" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">
       <div><div class="eyebrow">Level</div><div style="font-size:20px;font-weight:800;margin-top:4px">${esc(p.level)}</div></div>
-      <div><div class="eyebrow">Last 7 days average</div><div class="mono" style="font-size:22px;margin-top:4px">${p.avg_7d ?? "–"} <span style="font-size:13px;color:var(--muted)" title="Change vs the 7 days before">${trend}</span></div></div>
-      <div><div class="eyebrow">Scored this week</div><div class="mono" style="font-size:22px;margin-top:4px">${p.scored_7d}<span style="font-size:13px;color:var(--muted)"> of ${p.attempts_7d} tries</span></div></div>
+      <div><div class="eyebrow">Last ${D} days average</div><div class="mono" style="font-size:22px;margin-top:4px">${p.avg_7d ?? "–"} <span style="font-size:13px;color:var(--muted)" title="Change vs the ${D} days before">${trend}</span></div></div>
+      <div><div class="eyebrow">${wk ? "Scored this week" : `Scored, last ${D} days`}</div><div class="mono" style="font-size:22px;margin-top:4px">${p.scored_7d}<span style="font-size:13px;color:var(--muted)"> of ${p.attempts_7d} tries</span></div></div>
       <div><div class="eyebrow">${isNet(practice) ? "Next steps per conversation" : isDisc(practice) ? "Data + meeting set" : "Meetings per conversation"}</div><div class="mono" style="font-size:22px;margin-top:4px">${p.booked_per_dm_conversation == null ? "–" : Math.round(p.booked_per_dm_conversation*100)+"%"}</div></div>
     </div>
-    <div class="faint" style="font-size:12px;margin-top:-8px">All numbers cover the last 7 days. Arrows compare with the 7 days before. Level is earned over all sessions.</div>
+    <div class="faint" style="font-size:12px;margin-top:-8px">All numbers cover the last ${D} days. Arrows compare with the ${D} days before. Level is earned over all sessions.</div>
     ${p.focus ? `<div class="card stack" style="gap:8px;background:var(--blue-bg);border-color:var(--blue-line)">
       <div class="eyebrow" style="color:var(--blue-t)">Focus skill${p.focus_basis && p.focus_basis !== "7d" ? ` · from your ${esc(p.focus_basis)} sessions` : ""}</div>
       <div style="font-size:18px;font-weight:700">${esc(p.focus.skill)}</div>
       <div class="muted" style="font-size:14px">Weakest part: ${esc(p.focus.detail)}</div>
       <div style="font-size:14px;line-height:1.5"><strong>Drill:</strong> ${esc(p.focus.drill)}</div></div>`
       : `<div class="note">${userId ? "A focus skill is" : "Your focus skill is"} picked after three scored ${nounFor(practice)}s.</div>`}
-    <div class="card stack" style="gap:10px"><div class="eyebrow">This week, by ${nounFor(practice)}</div>${sparkline(p.series, "The trend line appears after two scored sessions in the last 7 days.")}</div>
-    <div class="card stack" style="gap:11px"><div class="eyebrow">Last 7 days by phase</div>${Object.keys(p.phase_avg || {}).length ? phaseBars(p.phase_avg) : `<p class="muted" style="font-size:14px;margin:0">No scored sessions in the last 7 days.</p>`}</div>`));
+    <div class="card stack" style="gap:10px"><div class="eyebrow">${wk ? "This week" : `Last ${D} days`}, by ${nounFor(practice)}</div>${sparkline(p.series, `The trend line appears after two scored sessions in the last ${D} days.`)}</div>
+    <div class="card stack" style="gap:11px"><div class="eyebrow">Last ${D} days by phase</div>${Object.keys(p.phase_avg || {}).length ? phaseBars(p.phase_avg) : `<p class="muted" style="font-size:14px;margin:0">No scored sessions in the last ${D} days.</p>`}</div>`));
   return p;
 }
 
@@ -1963,12 +1964,12 @@ async function renderAdminPage(section, tab){
 async function paneTeamProgress(pane, practice, T){
   const p = await api(`/api/admin/team-progress?practice=${encodeURIComponent(practice)}${T.q ? "&" + T.q : ""}`);
   const trend = p.trend == null ? "" : (p.trend > 0 ? `▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? `▼ ${Math.abs(p.trend).toFixed(2)}` : "flat");
-  const ALL = p.team === "All teams";
+  const ALL = p.team === "All teams", D = p.days || 7;
   pane.replaceChildren(h(`
     <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px">
-      <div><div class="eyebrow">Reps practicing this week</div><div class="mono" style="font-size:22px;margin-top:4px">${p.reps_practicing}<span style="font-size:13px;color:var(--muted)"> of ${p.reps}</span></div></div>
-      <div><div class="eyebrow">Team average, last 7 days</div><div class="mono" style="font-size:22px;margin-top:4px">${p.avg_7d ?? "–"} <span style="font-size:13px;color:var(--muted)">${trend}</span></div></div>
-      <div><div class="eyebrow">Scored this week</div><div class="mono" style="font-size:22px;margin-top:4px">${p.scored_7d}<span style="font-size:13px;color:var(--muted)"> of ${p.attempts_7d} tries</span></div></div>
+      <div><div class="eyebrow">Reps practicing, last ${D} days</div><div class="mono" style="font-size:22px;margin-top:4px">${p.reps_practicing}<span style="font-size:13px;color:var(--muted)"> of ${p.reps}</span></div></div>
+      <div><div class="eyebrow">Team average, last ${D} days</div><div class="mono" style="font-size:22px;margin-top:4px">${p.avg_7d ?? "–"} <span style="font-size:13px;color:var(--muted)">${trend}</span></div></div>
+      <div><div class="eyebrow">Scored, last ${D} days</div><div class="mono" style="font-size:22px;margin-top:4px">${p.scored_7d}<span style="font-size:13px;color:var(--muted)"> of ${p.attempts_7d} tries</span></div></div>
       <div><div class="eyebrow">${isNet(practice) ? "Next steps per conversation" : isDisc(practice) ? "Data + meeting set" : "Meetings per conversation"}</div><div class="mono" style="font-size:22px;margin-top:4px">${p.booked_per_dm_conversation == null ? "–" : Math.round(p.booked_per_dm_conversation*100)+"%"}</div></div>
     </div>
     ${p.team_focus ? `<div class="card stack" style="gap:8px;background:var(--blue-bg);border-color:var(--blue-line)">
@@ -1976,11 +1977,11 @@ async function paneTeamProgress(pane, practice, T){
       <div style="font-size:18px;font-weight:700">${esc(p.team_focus.skill)}</div>
       <div class="muted" style="font-size:14px">The focus skill for ${p.team_focus.reps} of ${p.reps_practicing} reps practicing</div></div>` : ""}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">
-      <div class="card stack" style="gap:10px"><div class="eyebrow">Team average by day, last 7 days</div>${sparkline(p.series, "The team trend appears after scored sessions on two different days this week.", "Team average score for each day with scored calls")}</div>
-      <div class="card stack" style="gap:11px"><div class="eyebrow">Team by phase, last 7 days</div>${phaseBars(p.phase_avg)}</div>
+      <div class="card stack" style="gap:10px"><div class="eyebrow">Team average by day, last ${D} days</div>${sparkline(p.series, `The team trend appears after scored sessions on two different days in the last ${D} days.`, "Team average score for each day with scored calls")}</div>
+      <div class="card stack" style="gap:11px"><div class="eyebrow">Team by phase, last ${D} days</div>${phaseBars(p.phase_avg)}</div>
     </div>
     <div class="card"><div class="eyebrow" style="margin-bottom:8px">By rep · tap a rep for their progress</div><div class="scroll-x"><table>
-      <thead><tr><th>Rep</th>${ALL ? "<th>Team</th>" : ""}<th>Level</th><th>This week</th><th>7-day avg</th><th>vs prior week</th><th>Focus</th></tr></thead>
+      <thead><tr><th>Rep</th>${ALL ? "<th>Team</th>" : ""}<th>Level</th><th>Scored, ${D} days</th><th>${D}-day avg</th><th>vs prior ${D} days</th><th>Focus</th></tr></thead>
       <tbody>${p.rep_rows.map(r => `<tr data-rep="${r.id}" data-name="${esc(r.name)}" style="cursor:pointer"><td style="font-weight:700;color:var(--green-t)">${esc(r.name)}${r.status==="disabled" ? ` <span class="faint" style="font-size:12px">disabled</span>` : ""}</td>
         ${ALL ? `<td class="faint" style="font-size:13px">${esc(r.team_code || "")}</td>` : ""}
         <td>${esc(r.level)}</td><td class="mono">${r.scored_7d}</td><td class="mono" style="color:${scoreColor(r.avg_7d)}">${r.avg_7d ?? "–"}</td>
