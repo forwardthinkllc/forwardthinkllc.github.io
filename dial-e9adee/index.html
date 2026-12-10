@@ -363,7 +363,12 @@ async function api(path, opts = {}){
   }).catch(() => { throw new Error("Can't reach the practice line. It may be offline. Try again in a minute."); });
   let data = null; try { data = await res.json(); } catch(e) {}
   if (res.status === 401 && TOKEN && !opts.noAuthRedirect){ TOKEN = null; store.set("dial_token", null); renderLogin("Please sign in again."); throw new Error("signed out"); }
-  if (!res.ok) throw new Error((data && (data.error || data.detail)) || "Something went wrong.");
+  if (!res.ok){
+    const d = data && (data.error || data.detail), obj = d && typeof d === "object";
+    const err = new Error((obj ? d.message : d) || "Something went wrong.");
+    if (obj && d.code) err.code = d.code;
+    throw err;
+  }
   return data;
 }
 
@@ -805,7 +810,20 @@ async function renderPracticePage(practice, tab){
 }
 
 // ----------------------------------------------------------------------- practice tab
+// The hard ceiling: once a rep has their scored sessions for the day (or week), the practice screen says so instead of dealing a new one.
 async function paneTabPractice(pane, practice){
+  try { return await paneTabPracticeOpen(pane, practice); }
+  catch (e) {
+    if (e.code !== "target_reached") throw e;
+    pane.replaceChildren(h(`<div class="card stack" style="gap:12px;align-items:flex-start">
+      <div class="eyebrow">Target reached</div>
+      <div style="font-size:20px;font-weight:800;line-height:1.3">${esc(e.message)}</div>
+      <div class="muted" style="font-size:14px">Your scored sessions are on the Progress and History tabs.</div>
+      <button type="button" class="btn" id="capgo">See other practices</button></div>`));
+    document.getElementById("capgo").onclick = () => go("#/");
+  }
+}
+async function paneTabPracticeOpen(pane, practice){
   if (practice === "networking") return paneTabNetworking(pane, practice);
   if (practice === "discovery") return paneTabDiscovery(pane, practice);
   if (isObj(practice)) return paneTabObjections(pane, practice);
