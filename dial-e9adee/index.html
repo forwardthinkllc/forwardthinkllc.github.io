@@ -2985,7 +2985,7 @@ function md(src){
 }
 
 // Discovery debrief: pass or not yet, the reasons found (how deep each went), the plan vs what mattered, the commitment.
-const REASON_LEVELS = ["Mentioned", "Explored", "Impact", "Personal", "Confirmed"];
+const REASON_LEVELS = ["Surface problem", "Root cause", "Business impact", "Personal impact", "Confirmed"];
 // The pains this person really had, what the meeting did with each, and whether the rep named it afterward.
 // A check means usable: uncovered in the meeting and picked in the person's own words. Anything else is an X.
 // Negotiation: the ledger. What you gave, what you got, and whether the price held.
@@ -3077,8 +3077,9 @@ function painPanel(r){
     <div style="font-size:14px;line-height:1.45;color:${rule.applied ? "var(--red-t)" : "var(--text2)"};font-weight:${rule.applied ? 700 : 400}">${esc(head)}</div>
     ${(p.uncovered || []).map(x => `<div class="pain">${mark(x.identified, x.identified ? "Identified" : "Not identified")}
       <div><div style="font-weight:800">“${esc(x.label)}”</div>
-        <div style="font-size:14px;color:var(--text2);margin-top:2px">Business impact: ${esc(x.impact)}</div>
-        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${bit(true, "Uncovered")}${bit(x.impact_stated, "Impact came out", "Impact didn't come out")}${bit(x.rep_checked, "You checked your understanding", "You didn't check your understanding")}${bit(x.identified, "You identified it", "You didn't pick it afterward")}</div>
+        ${x.root_cause ? `<div style="font-size:14px;color:var(--text2);margin-top:2px">Root cause: “${esc(x.root_cause)}”</div>` : ""}
+        <div style="font-size:14px;color:var(--text2);margin-top:2px">Business impact: ${esc(x.impact)}${x.rough_yearly_cost ? ` About $${Math.round(x.rough_yearly_cost).toLocaleString("en-US")} a year, if asked to size it.` : ""}</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${bit(true, "Uncovered")}${x.funnel ? bit(x.root_cause_stated, "Root cause came out", "Root cause didn't come out") : ""}${bit(x.impact_stated, "Business impact came out", "Business impact didn't come out")}${x.funnel ? bit(x.number_stated, x.number_quote ? "They put a number on it: " + x.number_quote : "They put a number on it", "No number on it") : ""}${bit(x.rep_checked, "You checked your understanding", "You didn't check your understanding")}${bit(x.identified, "You identified it", "You didn't pick it afterward")}</div>
         ${x.quote ? `<div class="faint" style="font-size:13px;margin-top:6px">${x.t ? esc(x.t) + " · " : ""}“${esc(x.quote)}”</div>` : ""}</div></div>`).join("")}
     ${(p.wrong_picks || []).map(x => `<div class="pain">${mark(false, "Wrong pick")}
       <div><div style="font-weight:800">You picked: ${esc(x.label)}</div>
@@ -3091,6 +3092,24 @@ function painPanel(r){
   </div>`;
 }
 
+// The discovery funnel: the two observer notes, the trigger, "we're fine", and explaining too early.
+function funnelPanel(r){
+  const f = r.funnel;
+  if (!f) return "";
+  const b = f.below_surface || {}, ft = f.feature_talk || {}, tg = f.trigger, fs = f.fine_stance, ee = f.early_explanation;
+  const q = (t, text) => `${t ? esc(t) + " · " : ""}“${esc(text)}”`;
+  const did = {asked: ["fwd", "You asked about it"], pitched: ["back", "You pitched at it"], missed: ["miss", "You let it go by"]};
+  const row = (label, body) => `<div><div style="font-weight:700;font-size:14px">${label}</div><div style="font-size:14px;line-height:1.5;color:var(--text2);margin-top:2px">${body}</div></div>`;
+  return `<div class="card stack" style="gap:12px"><div class="eyebrow">The discovery funnel</div>
+    <div class="faint" style="font-size:13px;margin-top:-6px">Surface problem → root cause → business impact → personal impact. The goal is never to solve it at the surface.</div>
+    ${ee ? `<div class="note" style="border-color:var(--red-line);background:var(--red-bg);color:var(--red-t)"><strong>You started explaining before any issue had a cost.</strong> ${q(ee.t, ee.quote || "")} That capped the score for the explanation.</div>` : ""}
+    ${row("One question that got below the surface", b.quote ? `${q(b.t, b.quote)}${b.why ? `<div class="faint" style="font-size:13px;margin-top:2px">${esc(b.why)}</div>` : ""}` : "None of your questions got below the surface problem.")}
+    ${row("One moment you slipped into feature talk", ft.quote ? `${q(ft.t, ft.quote)}${ft.instead ? `<div style="margin-top:2px"><span class="muted">Ask instead:</span> “${esc(ft.instead)}”</div>` : ""}` : "You didn't. No feature talk.")}
+    ${tg ? row("The trigger they dropped", tg.said ? `${q(tg.t, tg.says)} <span class="chip ${(did[tg.rep_did] || did.missed)[0]}" style="margin-left:4px">${(did[tg.rep_did] || did.missed)[1]}</span>${tg.rep_quote ? `<div class="faint" style="font-size:13px;margin-top:2px">You: “${esc(tg.rep_quote)}”</div>` : ""}${tg.better ? `<div style="margin-top:2px"><span class="muted">A question that picks it up:</span> “${esc(tg.better)}”</div>` : ""}` : "It never came up in this meeting.") : ""}
+    ${fs ? row("They opened with “we're fine”", `“${esc(fs.line)}” ${fs.got_past ? `<span class="chip fwd" style="margin-left:4px">You got past it</span>${fs.quote ? `<div class="faint" style="font-size:13px;margin-top:2px">${q(fs.t, fs.quote)}</div>` : ""}` : `<span class="chip miss" style="margin-left:4px">You took it at face value</span>`}`) : ""}
+  </div>`;
+}
+
 function discPanels(a, r){
   const reasons = r.reasons || [], cm = r.commitment || {};
   const steps = lv => `<div class="dsteps" aria-label="${esc(REASON_LEVELS[lv-1] || "")}">${[1,2,3,4,5].map(i => `<i class="${i <= lv ? "on" + (lv < 3 ? " lo" : "") : ""}"></i>`).join("")}</div>`;
@@ -3099,10 +3118,11 @@ function discPanels(a, r){
   return `
     <div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
       <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed" : "Not passed yet"}</div>
-      <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall 3.5 or better, and ${r.reasons_developed} reasons beyond benefits developed to impact or deeper.` : (r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div>
+      <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall 3.5 or better, and ${r.reasons_developed} reasons beyond benefits developed to business impact or deeper.` : (r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div>
       <div class="faint" style="font-size:13px">Level: ${esc(r.level_name || "In training")}${r.moved_up_to ? ` · <strong style="color:var(--green-t)">You moved up to ${esc(r.moved_up_to)}.</strong>` : ""}${r.extension ? ` · They gave you ${r.extension.granted} extra minutes` : ""}</div>
     </div>
     ${painPanel(r)}
+    ${funnelPanel(r)}
     <div class="card stack" style="gap:4px">
       <div class="between"><div class="eyebrow">Reasons to change you found</div>${r.reasons_skill && r.reasons_skill.score ? `<span class="mono" style="color:${scoreColor(r.reasons_skill.score)}">${r.reasons_skill.score}/5</span>` : ""}</div>
       ${r.reasons_skill && r.reasons_skill.why ? `<div class="muted" style="font-size:14px;margin-bottom:6px">${esc(r.reasons_skill.why)}</div>` : ""}
@@ -3112,7 +3132,7 @@ function discPanels(a, r){
           ${x.rep_skill ? `<div class="faint" style="font-size:13px;margin-top:3px">${esc(x.rep_skill)}</div>` : ""}</div>
         <div style="text-align:right">${steps(x.level)}<div class="faint" style="font-size:12px;margin-top:4px">${esc(REASON_LEVELS[x.level-1] || "")}</div></div></div>`).join("")
         : `<div class="muted" style="font-size:14px">No reasons beyond small talk came out.</div>`}
-      <div class="faint" style="font-size:12px;margin-top:6px">A buyer usually needs three reasons beyond benefits, each taken to impact or deeper: mentioned → explored → impact → personal → confirmed.</div>
+      <div class="faint" style="font-size:12px;margin-top:6px">A buyer usually needs three reasons beyond benefits, each taken down the funnel to business impact or deeper: surface problem → root cause → business impact (with a number) → personal impact → confirmed.</div>
     </div>
     ${(r.plan_check || []).length ? `<div class="card stack" style="gap:8px"><div class="eyebrow">Your plan vs what mattered</div>
       ${r.plan_check.map(x => { const m = match[x.matched] || match.no; return `<div class="between" style="align-items:flex-start;gap:10px"><div style="min-width:0"><div style="font-size:14px">You guessed: <strong>${esc(x.guess)}</strong></div>${x.what_mattered ? `<div class="faint" style="font-size:13px;margin-top:2px">What mattered: ${esc(x.what_mattered)}</div>` : ""}</div><span class="chip ${m[0]}">${m[1]}</span></div>`; }).join("")}</div>` : ""}
