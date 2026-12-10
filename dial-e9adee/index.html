@@ -1065,15 +1065,15 @@ function prosHubCard(pane){
   papi("gate").then(d => {
     const st = document.getElementById("prosst"); if (!st) return;
     if (d.gate.open){
-      st.textContent = "NEW"; st.classList.add("new");
-      // How many leads are waiting for this person: their own queue, not expired and not archived.
+      // The badge waits for the count: "NEW - 12 LEADS" when this person has leads waiting (their own queue, not
+      // expired, not archived), "TRY AGAIN TOMORROW" when they have none. If the count can't be read, plain "NEW".
+      const show = n => { const el = document.getElementById("prosst"); if (!el) return;
+        if (n === 0){ el.classList.remove("new"); el.textContent = "TRY AGAIN TOMORROW"; el.style.fontWeight = "800"; el.style.letterSpacing = ".06em"; return; }
+        el.classList.add("new"); el.textContent = n == null ? "NEW" : `NEW - ${n} LEAD${n === 1 ? "" : "S"}`; };
       papi("queue").then(q => {
-        const el = document.getElementById("prosst"); if (!el || !q || q.locked || !q.me || !Array.isArray(q.items)) return;
-        const live = i => i.status !== "Archived" && i.expired !== "Y";
-        const mine = q.items.filter(i => i.owner === q.me.name && live(i)).length, pool = q.items.filter(i => !i.owner && live(i)).length;
-        if (mine) el.textContent = `NEW - ${mine} Lead${mine === 1 ? "" : "s"} Available`;
-        else if (pool) el.textContent = `NEW - ${pool} in the Open Pool`;
-      }).catch(() => {});
+        if (!q || q.locked || !q.me || !Array.isArray(q.items)) return show(null);
+        show(q.items.filter(i => i.owner === q.me.name && i.status !== "Archived" && i.expired !== "Y").length);
+      }).catch(() => show(null));
       return;
     }
     st.textContent = "Locked: practice first";
