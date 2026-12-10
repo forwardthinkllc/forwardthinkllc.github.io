@@ -530,9 +530,37 @@ async function renderHub(){
       stageTidy();
     });
     if (PROS_API) prosHubCard(pane);
+    if (ME && ME.role === "admin") voiceNotice(pane);
     stageTidy();
     pane.querySelectorAll("[data-p]").forEach(b => b.onclick = () => go(`#/p/${b.dataset.p}/practice`));
   });
+}
+
+// Managers: a notice when the cloud voice (used by discovery and objection practice) is out of credits or unreachable.
+async function voiceNotice(pane){
+  let v; try { v = await api("/api/voice/status"); } catch(e){ return; }
+  const old = document.getElementById("voicenote"); if (old) old.remove();
+  if (!v || !v.configured || v.ok !== false) return;
+  const since = v.since ? fmtDate(v.since) : "";
+  const el = h(`<div id="voicenote" class="err" role="alert" style="margin-bottom:16px;text-align:left">
+    <div style="font-weight:800;font-size:16px">Discovery practice is paused</div>
+    <div style="font-size:14px;line-height:1.5;margin-top:4px">${esc(v.reason || "The meeting voice isn't available.")}${since ? " First seen " + esc(since) + "." : ""}
+      ${v.blocked_meetings ? ` ${v.blocked_meetings} discovery meeting${v.blocked_meetings === 1 ? "" : "s"} couldn't start.` : ""}
+      ${v.fallback_sessions ? ` ${v.fallback_sessions} objection session${v.fallback_sessions === 1 ? "" : "s"} ran on the local voice instead.` : ""}
+      Discovery stays off until credits are added. Objection practice keeps running on the local voice.</div>
+    ${ME.super_admin ? `<div class="row" style="gap:12px;align-items:center;margin-top:10px"><button class="btn small" type="button" id="voicecheck" style="width:auto">I've added credits. Check again</button><span id="voicemsg" style="font-size:13px"></span></div>` : ""}
+  </div>`);
+  pane.prepend(el);
+  const box = document.getElementById("voicenote");
+  const b = document.getElementById("voicecheck");
+  if (b) b.onclick = async () => {
+    const msg = document.getElementById("voicemsg"); b.disabled = true; msg.textContent = "Checking…";
+    try {
+      const r = await api("/api/voice/check", {method: "POST"});
+      if (r.ok){ box.className = "note"; box.innerHTML = "<strong>The meeting voice is working again.</strong> Discovery practice is back on."; }
+      else { msg.textContent = "Still not working: " + (r.reason || "no answer"); b.disabled = false; }
+    } catch(e){ msg.textContent = "Couldn't check: " + e.message; b.disabled = false; }
+  };
 }
 
 // ======================================================================= a practice: your own calls only
