@@ -1399,13 +1399,15 @@ function prosHubCard(pane){
       const show = n => { const el = document.getElementById("prosst"); if (!el) return;
         if (n === 0){ el.classList.remove("new"); el.textContent = "TRY AGAIN TOMORROW"; el.style.fontWeight = "800"; el.style.letterSpacing = ".06em"; return; }
         el.classList.add("new"); el.textContent = n == null ? "NEW" : `NEW - ${n} LEAD${n === 1 ? "" : "S"}`; };
+      if (typeof d.waiting === "number") return show(d.waiting);   // the script sends the count with the lock state
       papi("queue").then(q => {
         if (!q || q.locked || !q.me || !Array.isArray(q.items)) return show(null);
         show(q.items.filter(i => i.owner === q.me.name && i.status !== "Archived" && i.expired !== "Y").length);
       }).catch(() => show(null));
       return;
     }
-    st.textContent = "Locked: practice first";
+    // Locked, with what's waiting behind the lock, to give a reason to practice
+    st.textContent = typeof d.waiting === "number" && d.waiting > 0 ? `Locked - ${d.waiting} Lead${d.waiting === 1 ? "" : "s"} Available` : "Locked: practice first";
     st.style.background = "var(--amber-bg)";
     st.style.color = "var(--amber-t)";
     const n = document.getElementById("prosnote"); if (n) n.textContent = "Opens for the day after one finished practice run.";
