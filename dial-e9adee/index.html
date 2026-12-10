@@ -2231,6 +2231,8 @@ async function panePeople(pane){
   const q = T.q ? "?" + T.q : "";
   const [cap, users] = await Promise.all([api("/api/admin/capacity" + q), api("/api/admin/users" + q)]);
   const ALL = SUPER && sel === "all";
+  // Disabled people sit in their own list at the bottom and are left out of progress, usage and reports until enabled again.
+  const live = users.filter(u => u.status !== "disabled"), gone = users.filter(u => u.status === "disabled");
   const teamOpts = chosen => teams.map(t => `<option value="${t.id}"${String(t.id)===String(chosen)?" selected":""}>${esc(t.code)} · ${esc(t.name)}</option>`).join("");
   pane.replaceChildren(h(`
     ${SUPER ? `<div class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
@@ -2277,7 +2279,7 @@ async function panePeople(pane){
     <div id="linkout"></div>
     <div class="card"><div class="eyebrow" style="margin-bottom:8px">${esc(T.teamName) || "Team"} · people</div><div class="scroll-x"><table>
       <thead><tr><th>Name</th>${SUPER ? "<th>Team</th>" : ""}<th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
-      <tbody>${users.map(u => `<tr>
+      <tbody>${live.map(u => `<tr>
         <td><div style="font-weight:700">${esc(u.name)}</div><div class="faint" style="font-size:12px">${esc(u.email)}</div></td>
         ${SUPER ? `<td><select data-move="${u.id}" aria-label="Team for ${esc(u.name)}" style="min-width:130px">${teams.map(t => `<option value="${t.id}"${t.id===u.team_id?" selected":""}>${esc(t.code)}</option>`).join("")}</select></td>` : ""}
         <td>${u.super_admin ? "Super admin" : u.role === "admin" ? "Admin" : "Rep"}</td>
@@ -2288,7 +2290,17 @@ async function panePeople(pane){
           ${u.status!=="disabled" && u.id!==ME.id ? `<button class="btn ghost small" type="button" data-reset="${u.id}" data-name="${esc(u.name)}">Reset password</button>` : ""}
           ${SUPER && u.status==="disabled" ? `<button class="btn ghost small" type="button" data-act="enable" data-id="${u.id}">Enable</button>` : ""}
           ${SUPER && u.status==="invited" ? `<button class="btn ghost small" type="button" data-reinvite="${u.id}" data-name="${esc(u.name)}" data-email="${esc(u.email)}" data-role="${esc(u.role)}" data-team="${u.team_id ?? ""}">New link</button>` : ""}
-        </div></td></tr>`).join("") || `<tr><td colspan="6" class="muted">Nobody on this team yet.</td></tr>`}</tbody></table></div></div>`));
+        </div></td></tr>`).join("") || `<tr><td colspan="6" class="muted">Nobody on this team yet.</td></tr>`}</tbody></table></div></div>
+    ${gone.length ? `<details class="card" id="gonebox"><summary style="cursor:pointer;font-weight:700">Disabled · ${gone.length}</summary>
+      <div class="muted" style="font-size:14px;margin:8px 0">Disabled people can't sign in and are left out of team progress, usage and reports. Their history is kept${SUPER ? ", and comes back when you enable them" : ""}.</div>
+      <div class="scroll-x"><table>
+      <thead><tr><th>Name</th><th>Team</th><th>Role</th><th>Last sign-in</th><th></th></tr></thead>
+      <tbody>${gone.map(u => `<tr>
+        <td><div style="font-weight:700">${esc(u.name)}</div><div class="faint" style="font-size:12px">${esc(u.email)}</div></td>
+        <td class="faint" style="font-size:13px">${esc(u.team_code || "")}</td>
+        <td>${u.role === "admin" ? "Admin" : "Rep"}</td>
+        <td class="faint" style="font-size:13px">${esc(fmtDate(u.last_login_at)) || "never"}</td>
+        <td><div class="row" style="gap:6px;justify-content:flex-end">${SUPER ? `<button class="btn ghost small" type="button" data-act="enable" data-id="${u.id}">Enable</button>` : ""}</div></td></tr>`).join("")}</tbody></table></div></details>` : ""}`));
   wireTeamPicker();
   if (SUPER){
     document.getElementById("teamf").onsubmit = async ev => { ev.preventDefault();
