@@ -186,7 +186,28 @@ textarea:focus{outline:2px solid var(--green-t);outline-offset:2px}
 /* ---- Miami frame: lifeguard-tower stripe across the top, stages, wide thin tool rows */
 body::before{content:"";display:block;height:6px;background:linear-gradient(90deg,var(--pink) 0 25%,var(--aqua) 25% 50%,var(--sun) 50% 75%,var(--twilight) 75% 100%)}
 .stage{--stage:#D81B72;--stage-t:#A8124F;--stage-on:#fff;display:grid;grid-template-columns:300px minmax(0,1fr);gap:10px 20px;padding:18px 0 20px;border-top:3px solid var(--stage)}
+/* A page inside a section takes that section's color: its title, buttons and accents (the home page and Coaching stay pink). */
+html[data-stage="discover"]{--pink:#00808B;--pink-t:#005F68;--pink-bg:#D8F5F7}
+html[data-stage="value"]{--pink:#FFB81C;--pink-t:#7A4700;--pink-bg:#FFF1C7}
+html[data-stage="value"] .btn:not(.ghost):not(.danger){color:#0B2A3B}
+html[data-stage="value"] .btn:not(.ghost):not(.danger):hover:not(:disabled){background:#E5A200}
+html[data-stage="close"]{--pink:#6B3FBF;--pink-t:#47268F;--pink-bg:#EDE5FB}
 .stage.s-discover{--stage:#00808B;--stage-t:#005F68}
+.nrow{display:grid;grid-template-columns:minmax(0,1.6fr) 1fr 1fr auto;gap:16px;align-items:center;text-align:left;width:100%;border:1px solid var(--line);border-left:6px solid var(--sun);border-radius:12px;padding:14px 18px;background:var(--surface);color:var(--text)}
+.nrow:hover{border-color:var(--line2);border-left-color:var(--sun)}
+.ndots{display:flex;gap:6px;margin-top:6px}.ndots i{width:10px;height:10px;border-radius:50%;background:var(--line2)}.ndots i.on{background:var(--aqua)}
+.ngrid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:22px;align-items:start}
+.nslot{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface);display:flex;gap:12px;align-items:flex-start}
+.nslot.empty{border-style:dashed;background:transparent}
+.nslot .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-weight:800;font-size:12px;color:#0B2A3B;background:var(--sun);flex-shrink:0}
+.nslot.empty .ic{background:var(--line2);color:var(--muted)}
+.nneed{border:1px solid var(--line);border-left:6px solid var(--sun);border-radius:12px;padding:14px 18px;background:var(--surface)}
+.ncols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:10px}
+.ncols textarea{width:100%;font:inherit;font-size:14px;line-height:1.45;padding:10px;border:1px solid var(--line2);border-radius:10px;resize:vertical;background:var(--surface);color:var(--text)}
+.nfields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.nsrc{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--blue-bg);color:var(--text2);margin-right:6px}
+.nmodal{position:fixed;inset:0;z-index:9000;background:rgba(11,42,59,.55);display:grid;place-items:center;padding:20px}
+@media (max-width:860px){.ngrid,.nrow,.ncols,.nfields{grid-template-columns:1fr}.nrow{gap:8px}}
 .stage.s-value{--stage:#FFB81C;--stage-t:#7A4700;--stage-on:#0B2A3B}
 .stage.s-close{--stage:#6B3FBF;--stage-t:#47268F}
 .stage-panel{background:var(--stage);color:var(--stage-on);border-radius:14px;padding:20px 20px 18px;cursor:pointer;display:flex;flex-direction:column;gap:10px}
@@ -398,8 +419,15 @@ function parseRoute(){
   const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   if (p[0] === "p" && p[1]) return {page:"p", practice:p[1], tab:["practice","progress","history"].includes(p[2]) ? p[2] : "practice"};
   if (p[0] === "admin") return {page:"admin", section:p[1] || "", tab:p[2] === "history" ? "history" : "progress"};
+  if (p[0] === "needs") return {page:"needs", id: /^\d+$/.test(p[1] || "") ? +p[1] : null};
   if (p[0] === "prospector") return {page:"prospector", tab:["mine","pool","expired","archived","all"].includes(p[1]) ? p[1] : "mine"};
   return {page:"home"};
+}
+// Which section a page belongs to, so it can wear that section's color.
+function setStageColor(r){
+  const st = r.page === "p" ? (STAGES.find(s => s.practices.includes(r.practice)) || {}).id || "prospect"
+           : r.page === "prospector" ? "prospect" : r.page === "needs" ? "value" : "";
+  if (st && st !== "prospect") document.documentElement.dataset.stage = st; else delete document.documentElement.dataset.stage;
 }
 function go(hash){ if (location.hash === hash) renderHome(); else location.hash = hash; }
 window.addEventListener("hashchange", () => {
@@ -416,12 +444,14 @@ async function renderHome(){
   try {
     if (!ME) ME = await api("/api/me");
     const r = parseRoute();
+    setStageColor(r);
     if (r.page === "admin"){
       if (ME.role !== "admin") return go("#/");
       return await renderAdminPage(r.section, r.tab);
     }
     if (r.page === "p") return await renderPracticePage(r.practice, r.tab);
     if (r.page === "prospector" && PROS_API) return await renderProspector(r.tab);
+    if (r.page === "needs") return r.id ? await renderNeedsProspect(r.id) : await renderNeedsList();
     return await renderHub();
   } catch(err){
     if (err.message === "signed out") return;
@@ -530,10 +560,187 @@ async function renderHub(){
       stageTidy();
     });
     if (PROS_API) prosHubCard(pane);
+    needsHubCard(pane);
     if (ME && ME.role === "admin") voiceNotice(pane);
     stageTidy();
     pane.querySelectorAll("[data-p]").forEach(b => b.onclick = () => go(`#/p/${b.dataset.p}/practice`));
   });
+}
+
+// ======================================================================= Critical Needs Analysis (Bring Receipts)
+// A prospect per row; notes uploaded as the deal moves; the form filled from all of them. Everything lives on the
+// practice server. "Proposal Complete" deletes the prospect and its notes.
+const NEED_KINDS = [["discovery", "DC", "Post-Discovery Call Notes"], ["service", "SC", "Service Call Notes"], ["demo", "TD", "Tech Demo Notes"]];
+function needsHubCard(pane){
+  const rows = pane.querySelector("#rows-value"); if (!rows) return;
+  api("/api/needs/access").then(a => {
+    if (!a || !a.ok || document.getElementById("needsrow")) return;
+    const card = h(`<button type="button" class="tool" id="needsrow">
+      <span class="tool-ic">CN</span>
+      <span><span class="tool-name">Critical Needs Analysis</span><span class="tool-blurb">Upload your meeting notes. Get the four critical needs, the future state and a dollar case, on the form.</span></span>
+      <span class="tool-note"></span><span class="tool-go">Open</span></button>`).firstElementChild;
+    rows.prepend(card);
+    card.onclick = () => go("#/needs");
+    stageTidy();
+  }).catch(() => {});
+}
+const money = n => "$" + Math.round(n).toLocaleString("en-US");
+async function renderNeedsList(){
+  const pane = pageShell({brand: "Critical Needs Analysis", back: {label: "All tools", hash: "#/"}});
+  await fill(pane, async () => {
+    const list = await api("/api/needs/prospects");
+    pane.replaceChildren(h(`
+      <div class="between" style="align-items:flex-end;gap:14px;flex-wrap:wrap"><div><h1 style="margin:0;font-size:28px;font-weight:800">Open Prospects</h1>
+        <div class="muted" style="font-size:14px;margin-top:4px">One per prospect. Add notes as the deal moves; the analysis updates each time.</div></div>
+        <button class="btn small" type="button" id="npnew">+ New Prospect</button></div>
+      <form id="npform" class="card row hidden" style="gap:10px;align-items:flex-end"><div style="flex:1"><label for="npname">Company name</label><input id="npname" maxlength="120" autocomplete="off"></div>
+        <button class="btn small" type="submit" style="height:48px">Create</button></form>
+      <div id="nperr"></div>
+      <div class="stack" style="gap:10px">${list.length ? list.map(x => `
+        <button type="button" class="nrow" data-id="${x.id}">
+          <span><span style="display:block;font-size:18px;font-weight:800">${esc(x.company)}</span><span class="muted" style="font-size:13px">${esc(x.primary_contact || "Contact not in the notes yet")}</span></span>
+          <span><span class="eyebrow" style="display:block">Notes on file</span><span class="ndots">${NEED_KINDS.map(k => `<i class="${x.kinds.includes(k[0]) ? "on" : ""}"></i>`).join("")}</span>
+            <span class="faint" style="display:block;font-size:12px;margin-top:4px">${x.kinds.length ? NEED_KINDS.filter(k => x.kinds.includes(k[0])).map(k => k[2].replace(/ Notes$/, "").replace("Post-", "")).join(" · ") : "None yet"}</span></span>
+          <span><span class="eyebrow" style="display:block">Critical needs filled</span><span class="mono" style="font-size:18px">${x.needs_filled} of 4</span>
+            ${x.total_dollars ? `<span class="faint" style="display:block;font-size:12px">${money(x.total_dollars)} a year</span>` : ""}</span>
+          <span style="font-weight:800;color:var(--pink-t)">Open</span></button>`).join("")
+        : `<div class="note">No open prospects. Start one after a discovery meeting and upload your call notes.</div>`}</div>
+      <div class="faint" style="font-size:13px">A prospect leaves this list when you mark it Proposal Complete. Its notes and saved details are deleted with it.</div>`));
+    const form = document.getElementById("npform");
+    document.getElementById("npnew").onclick = () => { form.classList.toggle("hidden"); document.getElementById("npname").focus(); };
+    form.onsubmit = async ev => { ev.preventDefault(); const name = document.getElementById("npname").value.trim(); if (!name) return;
+      try { const p = await api("/api/needs/prospects", {body: {company: name}}); go("#/needs/" + p.id); }
+      catch(e){ document.getElementById("nperr").innerHTML = `<div class="err">${esc(e.message)}</div>`; } };
+    pane.querySelectorAll(".nrow").forEach(b => b.onclick = () => go("#/needs/" + b.dataset.id));
+  });
+}
+async function renderNeedsProspect(id){
+  const pane = pageShell({wide: true, brand: "Critical Needs Analysis", back: {label: "Open Prospects", hash: "#/needs"}});
+  await fill(pane, async () => needsDraw(pane, await api("/api/needs/prospects/" + id)));
+}
+function needsDraw(pane, v, msg){
+  const a = v.analysis || {account: {}, needs: [], conflicts: [], missing: []}, acct = a.account || {}, m = v.money || {};
+  const short = k => k.replace(/ Notes$/, "").replace("Post-", "");
+  const slot = ([kind, code, label]) => { const mine = v.notes.filter(n => n.kind === kind);
+    return `<div class="nslot${mine.length ? "" : " empty"}"><div class="ic">${code}</div><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15px">${label}</div>
+      ${mine.length ? mine.map(n => `<div class="muted" style="font-size:13px;margin-top:2px">Uploaded ${esc(fmtDate(n.created_at))}${n.filename ? " · " + esc(n.filename) : ""}
+          <a href="#" data-rep="${n.id}" data-kind="${kind}" style="margin-left:6px;font-weight:600;color:var(--blue-t)">Replace</a> <a href="#" data-del="${n.id}" style="margin-left:6px;font-weight:600;color:var(--blue-t)">Remove</a></div>`).join("")
+        + `<a href="#" data-add="${kind}" style="display:inline-block;margin-top:6px;font-size:13px;font-weight:600;color:var(--blue-t)">Add another</a>`
+      : `<div class="faint" style="font-size:13px;margin-top:2px">Not uploaded yet.</div><button class="btn ghost small" type="button" data-add="${kind}" style="margin-top:8px">Upload notes</button>`}</div></div>`; };
+  const col = (t, body) => `<div><div class="eyebrow" style="color:var(--blue-t)">${t}</div><div style="font-size:14px;line-height:1.5;margin-top:5px">${esc(body || "–")}</div></div>`;
+  const need = (n, i) => `<div class="nneed"><div class="between" style="gap:12px;flex-wrap:wrap"><div class="eyebrow">Critical need #${i + 1}${n.title ? " · " + esc(n.title) : ""}</div>
+      <div class="row" style="gap:12px">${n.change ? `<span style="font-size:12px;font-weight:700;color:var(--green-t)">${esc(n.change)}</span>` : ""}${n.edited ? `<span class="faint" style="font-size:12px">Edited by you</span>` : ""}
+        <a href="#" data-edit="${i}" style="font-size:13px;font-weight:600;color:var(--blue-t)">Edit</a></div></div>
+      <div class="ncols">${col("Current state", n.current_state)}${col("Future state", n.future_state)}${col("Business impact", n.business_impact)}</div>
+      <div style="margin-top:10px;font-size:12px" class="faint">${(n.sources || []).map(s => `<span class="nsrc">${esc(short(s))}</span>`).join("")}${n.basis ? esc(n.basis) : ""}${n.confidence && n.confidence !== "from the notes" ? ` <strong style="color:var(--amber-t)">(${esc(n.confidence)})</strong>` : ""}</div></div>`;
+  const total = (a.needs || []).reduce((t, n) => t + (n.dollars_per_year || 0), 0);
+  pane.replaceChildren(h(`
+    <div class="between" style="align-items:flex-start;gap:16px;flex-wrap:wrap"><div><h1 style="margin:0;font-size:30px;font-weight:800;line-height:1.1">${esc(v.company)}</h1>
+      <div class="muted" style="font-size:15px;margin-top:4px">${esc(acct.primary_contact || "Contact not in the notes yet")} · opened ${esc(fmtDate(v.created_at))}</div></div>
+      <button class="btn small" type="button" id="ndone" style="background:var(--green);color:#fff">✓ Proposal Complete</button></div>
+    <div id="nmsg">${msg || (v.warning ? `<div class="err">${esc(v.warning)}</div>` : "")}</div>
+    <div class="ngrid">
+      <div class="stack" style="gap:10px"><div class="eyebrow">Notes on file</div>${NEED_KINDS.map(slot).join("")}
+        <input type="file" id="nfile" accept=".docx,.pdf,.txt,.md" class="hidden">
+        <div class="note" style="font-size:13px">Word, PDF or text. Each upload is read together with the others. Nothing here leaves the practice server.</div>
+        ${v.notes.length ? `<button class="btn ghost small" type="button" id="nreread" style="align-self:flex-start">Read the notes again</button>` : ""}</div>
+      <div class="stack" style="gap:14px">
+        <form id="nacct" class="card stack" style="gap:10px;border-top:6px solid var(--sun)"><div class="eyebrow">Account information</div>
+          <div class="nfields"><div><label for="nac">Company legal name / DBA</label><input id="nac" maxlength="120" value="${esc(acct.company || v.company)}"></div>
+            <div><label for="nap">Primary contact name / title</label><input id="nap" maxlength="120" value="${esc(acct.primary_contact || "")}" placeholder="Not in the notes yet"></div>
+            <div><label for="nb1">Buying committee name / title</label><input id="nb1" maxlength="120" value="${esc((acct.committee || [])[0] || "")}" placeholder="Not in the notes yet"></div>
+            <div><label for="nb2">Buying committee name / title</label><input id="nb2" maxlength="120" value="${esc((acct.committee || [])[1] || "")}" placeholder="Not in the notes yet"></div></div></form>
+        ${(a.needs || []).length ? `<div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px">
+          <div><div class="eyebrow">Critical needs filled</div><div class="mono" style="font-size:26px;margin-top:4px">${a.needs.length}<span class="muted" style="font-size:15px"> of 4</span></div></div>
+          <div><div class="eyebrow">Dollar case</div><div class="mono" style="font-size:26px;margin-top:4px">${total ? money(total) : "–"}</div><div class="faint" style="font-size:12px">per year, across the needs with a figure</div></div>
+          <div><div class="eyebrow">Still missing</div><div class="mono" style="font-size:26px;margin-top:4px">${(a.missing || []).length}</div></div></div>` : ""}
+        ${(a.needs || []).map(need).join("")}
+        ${(a.needs || []).length < 4 ? `<div class="nneed" style="border-left-color:var(--line2);border-style:dashed"><div class="eyebrow">Critical need #${(a.needs || []).length + 1}${(a.needs || []).length < 3 ? " to #4" : ""}</div>
+          <div class="faint" style="font-size:14px;line-height:1.5;margin-top:8px">${v.notes.length ? esc(a.listen_for || "Nothing in the notes supports another need yet.") : "Upload your post-discovery call notes to start."}</div></div>` : ""}
+        ${(a.conflicts || []).length ? `<div class="card stack" style="gap:6px;border-color:var(--amber-line);background:var(--amber-bg)"><div class="eyebrow" style="color:var(--amber-t)">The notes disagree. Confirm these.</div>${a.conflicts.map(x => `<div style="font-size:14px;line-height:1.45">${esc(x)}</div>`).join("")}</div>` : ""}
+        ${(a.missing || []).length ? `<div class="card stack" style="gap:6px"><div class="eyebrow">Still missing before the proposal</div>${a.missing.map(x => `<div style="font-size:15px;line-height:1.45">${esc(x)}</div>`).join("")}</div>` : ""}
+        <div class="card nfields" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><div><label for="nen">Enrollment $</label><input id="nen" inputmode="decimal" maxlength="20" value="${esc(m.enrollment || "")}"></div>
+          <div><label for="nre">Residual $ Yr 1</label><input id="nre" inputmode="decimal" maxlength="20" value="${esc(m.residual || "")}"></div>
+          <div><label>Total value</label><div class="mono" id="ntot" style="font-size:20px;height:48px;display:flex;align-items:center"></div></div></div>
+        <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn small" type="button" id="npdf">Download the Critical Needs Analysis (PDF)</button><span id="npdfmsg" class="faint" style="font-size:13px"></span></div>
+      </div></div>`));
+  const num = t => { const x = parseFloat(String(t || "").replace(/[^0-9.]/g, "")); return isFinite(x) ? x : 0; };
+  const tot = () => { const t = num(document.getElementById("nen").value) + num(document.getElementById("nre").value); document.getElementById("ntot").textContent = t ? money(t) : "–"; return t; };
+  tot();
+  const say = html => document.getElementById("nmsg").innerHTML = html;
+  const busy = text => say(`<div class="note row" style="gap:10px"><div class="spin"></div><span>${esc(text)}</span></div>`);
+  const redo = async (fn, text) => { busy(text); try { needsDraw(pane, await fn()); } catch(e){ say(`<div class="err">${esc(e.message)}</div>`); } };
+  const saveAcct = () => api(`/api/needs/prospects/${v.id}/account`, {method: "PUT", body: {company: document.getElementById("nac").value, primary_contact: document.getElementById("nap").value,
+    committee: [document.getElementById("nb1").value, document.getElementById("nb2").value].filter(x => x.trim()), enrollment: document.getElementById("nen").value, residual: document.getElementById("nre").value}});
+  ["nac", "nap", "nb1", "nb2", "nen", "nre"].forEach(i => { const el = document.getElementById(i); el.oninput = tot; el.onchange = () => saveAcct().catch(() => {}); });
+  document.getElementById("nacct").onsubmit = ev => ev.preventDefault();
+  // uploads
+  const file = document.getElementById("nfile"); let pending = null;
+  pane.querySelectorAll("[data-add]").forEach(b => b.onclick = ev => { ev.preventDefault(); pending = {kind: b.dataset.add}; file.click(); });
+  pane.querySelectorAll("[data-rep]").forEach(b => b.onclick = ev => { ev.preventDefault(); pending = {kind: b.dataset.kind, replace_id: +b.dataset.rep}; file.click(); });
+  file.onchange = async () => { const f = file.files[0]; file.value = ""; if (!f || !pending) return;
+    if (f.size > 5 * 1024 * 1024) return say(`<div class="err">That file is over 5 MB.</div>`);
+    const body = Object.assign({filename: f.name, data: await fileToB64(f)}, pending);
+    redo(() => api(`/api/needs/prospects/${v.id}/notes`, {body}), "Reading the notes and rebuilding the analysis. This takes about half a minute."); };
+  pane.querySelectorAll("[data-del]").forEach(b => b.onclick = ev => { ev.preventDefault(); redo(() => api(`/api/needs/prospects/${v.id}/notes/${b.dataset.del}`, {method: "DELETE"}), "Removing those notes and rebuilding the analysis."); });
+  const rr = document.getElementById("nreread"); if (rr) rr.onclick = () => redo(() => api(`/api/needs/prospects/${v.id}/reread`, {method: "POST"}), "Reading the notes again.");
+  // edit a need by hand
+  pane.querySelectorAll("[data-edit]").forEach(b => b.onclick = ev => { ev.preventDefault(); const i = +b.dataset.edit, n = a.needs[i], card = b.closest(".nneed");
+    const ta = (id, label, val) => `<div><label for="${id}">${label}</label><textarea id="${id}" maxlength="420" rows="6">${esc(val || "")}</textarea></div>`;
+    card.innerHTML = `<div class="eyebrow">Critical need #${i + 1}</div><div style="margin-top:8px"><label for="et">Short name</label><input id="et" maxlength="80" value="${esc(n.title || "")}"></div>
+      <div class="ncols">${ta("ec", "Current state", n.current_state)}${ta("ef", "Future state", n.future_state)}${ta("eb", "Business impact", n.business_impact)}</div>
+      <div class="faint" style="font-size:12px;margin-top:6px">Keep each box under about 330 characters so it fits the form. Your wording is kept when later notes are read.</div>
+      <div class="row" style="gap:10px;margin-top:10px"><button class="btn small" type="button" id="esave">Save</button><button class="btn ghost small" type="button" id="ecancel">Cancel</button></div>`;
+    document.getElementById("ecancel").onclick = () => needsDraw(pane, v);
+    document.getElementById("esave").onclick = () => redo(() => api(`/api/needs/prospects/${v.id}/need`, {method: "PUT", body: {index: i, title: document.getElementById("et").value,
+      current_state: document.getElementById("ec").value, future_state: document.getElementById("ef").value, business_impact: document.getElementById("eb").value}}), "Saving."); });
+  // the form as a PDF, filled in the browser from the template kept on the practice server
+  document.getElementById("npdf").onclick = async () => { const msg = document.getElementById("npdfmsg"); msg.textContent = "Building the PDF…";
+    try { const fresh = await saveAcct(); await needsPdf(fresh, tot()); msg.textContent = "Downloaded."; } catch(e){ msg.textContent = "Couldn't build the PDF: " + e.message; } };
+  // Proposal Complete: one confirmation, then everything is deleted
+  document.getElementById("ndone").onclick = () => {
+    const box = h(`<div class="nmodal" role="dialog" aria-modal="true" aria-labelledby="nmt"><div class="card stack" style="gap:12px;max-width:460px;padding:22px">
+      <div id="nmt" style="font-size:20px;font-weight:800">Mark ${esc(v.company)} as Proposal Complete?</div>
+      <div style="font-size:15px;line-height:1.5;color:var(--text2)">This removes the prospect from your list and deletes its uploaded notes and everything saved from them. It can't be undone.</div>
+      <div class="note" style="font-size:13px">Download the Critical Needs Analysis first if you want to keep a copy.</div>
+      <div class="row" style="gap:10px"><button class="btn ghost" type="button" id="nmno" style="flex:1">Cancel</button><button class="btn" type="button" id="nmyes" style="flex:1;background:var(--green);color:#fff">Yes, it's complete</button></div></div></div>`).firstElementChild;
+    document.body.appendChild(box);
+    document.getElementById("nmno").onclick = () => box.remove();
+    document.getElementById("nmyes").onclick = async () => { try { await api(`/api/needs/prospects/${v.id}/complete`, {method: "POST"}); box.remove(); go("#/needs"); }
+      catch(e){ box.remove(); say(`<div class="err">${esc(e.message)}</div>`); } };
+  };
+}
+// Fill the Critical Needs Analysis form. The blank form comes from the practice server (signed-in users only); the text
+// is drawn into its boxes here. Coordinates are points on the 612 x 792 page, measured from the form.
+const NEED_FORM = {acctX: 174, acctR: 589, acctY: [106.6, 128.9, 151.6, 174.2], cols: [[23.8, 213.1], [213.8, 403.2], [403.9, 592.6]],
+  rows: [[239.8, 331.9], [366.5, 459.4], [493.9, 586.8], [621.4, 714.2]], money: [[118.8, 213.1], [308.2, 403.2], [499, 592.6]], moneyY: 747.7};
+function loadScript(src){ return new Promise((res, rej) => { if (window.PDFLib) return res(); const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("the PDF library didn't load")); document.head.appendChild(s); }); }
+async function needsPdf(v, total){
+  await loadScript(window.PDFLIB_URL || "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js");
+  const res = await fetch(API + "/api/needs/template.pdf", {headers: {"Authorization": "Bearer " + TOKEN}});
+  if (!res.ok) throw new Error("the blank form isn't on the practice server");
+  const {PDFDocument, StandardFonts, rgb} = window.PDFLib;
+  const doc = await PDFDocument.load(await res.arrayBuffer()), page = doc.getPages()[0], H = page.getHeight();
+  const font = await doc.embedFont(StandardFonts.Helvetica), ink = rgb(0.04, 0.16, 0.23);
+  const safe = t => String(t || "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\u2026/g, "...").replace(/[^\x20-\x7E\xA0-\xFF]/g, "").replace(/\s+/g, " ").trim();
+  const wrap = (t, size, width) => { const out = []; let line = "";
+    for (const w of safe(t).split(" ")){ const tryLine = line ? line + " " + w : w;
+      if (font.widthOfTextAtSize(tryLine, size) <= width || !line) line = tryLine; else { out.push(line); line = w; } }
+    if (line) out.push(line); return out; };
+  const box = (t, [x0, x1], [y0, y1]) => { const pad = 5, width = x1 - x0 - pad * 2, height = y1 - y0 - pad * 2; let size = 8.5, lines;
+    for (; size >= 5.5; size -= 0.5){ lines = wrap(t, size, width); if (lines.length * size * 1.22 <= height) break; }
+    lines.forEach((l, i) => page.drawText(l, {x: x0 + pad, y: H - y0 - pad - size - i * size * 1.22, size, font, color: ink})); };
+  const one = (t, x0, x1, yMid, size = 9.5) => { let s = safe(t); while (s && font.widthOfTextAtSize(s, size) > x1 - x0 && size > 6) size -= 0.5;
+    while (s && font.widthOfTextAtSize(s, size) > x1 - x0) s = s.slice(0, -1); if (s) page.drawText(s, {x: x0, y: H - yMid - size * 0.35, size, font, color: ink}); };
+  const a = v.analysis || {}, acct = a.account || {}, F = NEED_FORM, m = v.money || {};
+  [acct.company || v.company, acct.primary_contact, (acct.committee || [])[0], (acct.committee || [])[1]].forEach((t, i) => one(t, F.acctX, F.acctR, F.acctY[i]));
+  (a.needs || []).slice(0, 4).forEach((n, i) => [n.current_state, n.future_state, n.business_impact].forEach((t, c) => box(t, F.cols[c], F.rows[i])));
+  const dollars = t => { const x = parseFloat(String(t || "").replace(/[^0-9.]/g, "")); return isFinite(x) && x ? money(x) : safe(t); };
+  [dollars(m.enrollment), dollars(m.residual), total ? money(total) : ""].forEach((t, i) => one(t, F.money[i][0] + 6, F.money[i][1] - 4, F.moneyY, 10));
+  const bytes = await doc.save(), url = URL.createObjectURL(new Blob([bytes], {type: "application/pdf"}));
+  window.NEEDS_LAST_PDF = bytes;
+  const link = document.createElement("a"); link.href = url; link.download = `Critical Needs Analysis - ${safe(v.company).replace(/[^A-Za-z0-9 &.-]/g, "")}.pdf`;
+  document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 // Managers: a notice when the cloud voice (used by discovery and objection practice) is out of credits or unreachable.
