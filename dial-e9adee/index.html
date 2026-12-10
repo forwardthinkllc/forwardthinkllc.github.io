@@ -63,6 +63,20 @@ label{font-size:13px;font-weight:600;color:var(--text2);display:block;margin-bot
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:1 0 auto;padding:0 12px;white-space:nowrap;height:40px;border:none;border-radius:10px;background:transparent;color:var(--muted);font-weight:700;font-size:14px}
 .tabs button[aria-selected="true"]{background:var(--text);color:#fff}
+.anav{display:flex;flex-wrap:wrap;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:14px}
+.anav .ai{position:relative;flex:1 0 auto}
+.anav .ai > button{width:100%;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 14px;white-space:nowrap;height:40px;border:none;border-radius:10px;background:transparent;color:var(--muted);font-weight:700;font-size:14px}
+.anav .ai > button:hover{background:var(--surface2)}
+.anav .ai > button[aria-current="page"]{background:var(--text);color:#fff}
+.anav .adot{width:9px;height:9px;border-radius:50%;background:var(--pink);flex-shrink:0}
+.anav .s-discover .adot{background:#00808B}.anav .s-value .adot{background:#FFB81C}.anav .s-close .adot{background:#6B3FBF}.anav .s-other .adot{background:var(--line2)}
+.anav .acaret{font-size:11px;opacity:.75}.anav .ahere{font-weight:600;opacity:.9}
+.amenu{position:absolute;top:46px;left:0;z-index:60;min-width:100%;width:max-content;max-width:86vw;background:var(--surface);border:1px solid var(--line2);border-radius:12px;padding:5px;box-shadow:0 10px 28px rgba(11,42,59,.16);display:flex;flex-direction:column;gap:2px}
+.amenu button{height:42px;padding:0 14px;text-align:left;border:none;border-radius:8px;background:transparent;color:var(--text);font-weight:600;font-size:14px;white-space:nowrap}
+.amenu button:hover:not(:disabled){background:var(--surface2)}
+.amenu button[aria-current="page"]{background:var(--text);color:#fff}
+.amenu button:disabled{color:var(--faint);opacity:.6}
+@media (max-width:700px){.anav .ai{flex:1 1 46%}.amenu{max-width:92vw}}
 .kv{display:flex;justify-content:space-between;gap:12px;font-size:14px}
 .kv > :first-child{color:var(--muted)} .kv > :last-child{font-weight:600;text-align:right}
 .pill.new{font-size:15px;font-weight:900;letter-spacing:.08em;padding:8px 20px;background:#E6217A;color:#fff;box-shadow:0 0 0 0 rgba(230,33,122,.7);animation:newflash 1.1s ease-in-out infinite}
@@ -1742,15 +1756,40 @@ function teamPicker(T){
 }
 function wireTeamPicker(){ const s = document.getElementById("tsel"); if (s) s.onchange = e => { store.set("dial_team", e.target.value); renderHome(); }; }
 
+// Coaching menu: plain buttons and dropdowns. entries: {id, label} or {id, label, items: [{id, label, off}]}.
+function adminNav(entries, current, hashFor){
+  const nav = h(`<nav class="anav" aria-label="Coaching sections">${entries.map(e => {
+    if (!e.items) return `<div class="ai"><button type="button" data-go="${e.id}" aria-current="${e.id === current ? "page" : "false"}">${esc(e.label)}</button></div>`;
+    const here = e.items.find(i => i.id === current);
+    return `<div class="ai s-${e.id}"><button type="button" data-menu="${e.id}" aria-haspopup="true" aria-expanded="false" aria-current="${here ? "page" : "false"}">
+        <i class="adot"></i>${esc(e.label)}${here ? `<span class="ahere"> · ${esc(here.label)}</span>` : ""}<span class="acaret" aria-hidden="true">▾</span></button>
+      <div class="amenu hidden" role="menu">${e.items.map(i => `<button type="button" role="menuitem" data-go="${i.id}" ${i.off ? "disabled" : ""} aria-current="${i.id === current ? "page" : "false"}">${esc(i.label)}</button>`).join("")}</div></div>`;
+  }).join("")}</nav>`).firstElementChild;
+  const closeAll = except => nav.querySelectorAll(".amenu").forEach(m => { if (m !== except){ m.classList.add("hidden"); m.previousElementSibling.setAttribute("aria-expanded", "false"); } });
+  nav.querySelectorAll("[data-menu]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const m = b.nextElementSibling; closeAll(m);
+    const open = m.classList.toggle("hidden") === false; b.setAttribute("aria-expanded", open ? "true" : "false"); if (open) (m.querySelector('[aria-current="page"]') || m.querySelector("button:not([disabled])") || b).focus(); });
+  nav.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(hashFor(b.dataset.go)));
+  nav.addEventListener("keydown", ev => { if (ev.key === "Escape"){ const open = nav.querySelector(".amenu:not(.hidden)"); if (open){ closeAll(); open.previousElementSibling.focus(); } } });
+  document.addEventListener("click", ev => { if (!nav.isConnected) return; if (!nav.contains(ev.target)) closeAll(); });
+  return nav;
+}
 async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
   const FLAT = ["usage", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : []);
   if (!section || (!FLAT.includes(section) && !avail.find(p => p.id === section))) return go("#/admin/usage");
-  const sections = [["usage", "Usage"]].concat(PROS_ADMIN ? [["prospector", "Prospector"]] : [], PRACTICES.map(p => [p.id, p.available ? practiceShort(p) : practiceShort(p) + " · soon", !p.available]), [["reports", "Reports"], ["people", "People & teams"]]);
+  // The menu follows the four sections on the home page: one dropdown per section, holding that section's practices
+  // (and Prospector under Prospecting). Usage, Reports and People & teams stay as plain buttons. It wraps on small
+  // screens, so nothing is ever scrolled out of sight.
+  const item = p => ({id: p.id, label: practiceShort(p) + (p.available ? "" : " · soon"), off: !p.available});
+  const groups = STAGES.map(st => ({id: st.id, label: st.tag, items: st.practices.map(id => PRACTICES.find(p => p.id === id)).filter(Boolean).map(item)
+    .concat(st.id === "prospect" && PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [])})).filter(g => g.items.length);
+  const loose = PRACTICES.filter(p => !STAGES.some(st => st.practices.includes(p.id))).map(item);
+  if (loose.length) groups.push({id: "other", label: "Other", items: loose});
   const pane = pageShell({wide: true, title: "Coaching", sub: ME.super_admin ? "Every team" : (ME.team_code || "")});
-  pane.before(tabBar(sections, section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
+  pane.before(adminNav([{id: "usage", label: "Usage"}].concat(groups, [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]),
+    section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "people") return fill(pane, () => panePeople(pane));
   if (section === "reports") return fill(pane, () => paneReports(pane));
