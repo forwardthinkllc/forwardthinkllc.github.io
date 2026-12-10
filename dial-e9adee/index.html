@@ -963,13 +963,13 @@ async function paneTabChampion(pane, practice){
     <div class="card stack" style="gap:8px">
       <div class="eyebrow">Every round needs both of the last two</div>
       <div style="font-size:15px;line-height:1.5"><strong>Ask about the decision maker.</strong> "What's the first thing she'll ask you?"</div>
-      <div style="font-size:15px;line-height:1.5"><strong>Arm them.</strong> Two lines they can repeat, about their business: their issue, what it costs, what changes. Aimed at that first question.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Arm them.</strong> Two lines they can repeat, about their business: their issue, what changes, and where the cost lands against what they pay today. It's a point or three either way, so say so plainly. Aimed at that first question.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Ask to be involved.</strong> In the conversation or the evaluation. If that's a no, offer a smaller way in: a fifteen-minute call, joining for questions, standing by on the phone. If every way is closed, get the time of the conversation and a set time right after.</div>
       <div class="faint" style="font-size:13px">"Sure, let me know" loses the round. So does a pitch they can't repeat, or "I'll email you everything."</div>
     </div>
     <div><div class="eyebrow" style="margin-bottom:8px">First up</div>${objCard((rc.rounds || [])[0], 1, n)}</div>
     <div class="card stack" style="gap:12px"><div class="between"><div class="eyebrow">Lines they can carry, by what the decision maker asks first</div><button type="button" id="bankall" class="btn ghost small">Show all ${bank.reduce((t, b) => t + b.examples.length, 0)}</button></div>
-      <div class="faint" style="font-size:13px;margin-top:-6px">Examples. Yours use this buyer's own issue and figure.</div>
+      <div class="faint" style="font-size:13px;margin-top:-6px">Examples. Yours use this buyer's own issue and where their cost lands.</div>
       ${bank.map((b, i) => `<div class="pbank${i > 2 ? " more hidden" : ""}"><div style="font-weight:700;font-size:14px;line-height:1.4">${esc(b.name)}</div>
         ${b.examples.map((x, j) => `<div class="${j > 0 ? "more hidden" : ""}" style="font-size:14px;line-height:1.5;color:var(--text2);margin-top:5px">"${esc(x)}"</div>`).join("")}</div>`).join("")}
     </div>
@@ -997,7 +997,8 @@ function champPanel(r){
     ${rounds.map(x => `<div class="card stack" style="gap:8px">
       <div class="between"><div class="eyebrow">Round ${x.round} · taking it to ${esc(x.taking_it_to || "")}</div>${x.played ? `<span style="font-size:13px;font-weight:800;color:${x.both ? "var(--green-t)" : "var(--red-t)"}">${x.both ? "Did both" : "Walked out alone"}</span>` : ""}</div>
       <div style="font-size:15px;line-height:1.45"><span class="muted">They said:</span> "${esc(x.said || "")}"</div>
-      <div style="font-size:14px;line-height:1.45;color:var(--text2)"><span class="muted">Their business:</span> "${esc(x.issue || "")}" · ${usd(x.issue_dollars)} a year</div>
+      <div style="font-size:14px;line-height:1.45;color:var(--text2)"><span class="muted">Their business:</span> "${esc(x.issue || "")}"</div>
+      <div style="font-size:14px;line-height:1.45;color:var(--text2)"><span class="muted">Where the cost lands:</span> ${x.cost_line ? esc(x.cost_line) : usd(x.issue_dollars) + " a year"}</div>
       <div style="font-size:14px;line-height:1.45;color:var(--text2)"><span class="muted">What the decision maker cares about:</span> ${esc(x.they_care || "")}${x.played ? ` ${x.found_out ? "<strong style='color:var(--green-t)'>(you found out)</strong>" : "<strong style='color:var(--amber-t)'>(you never asked)</strong>"}` : ""}</div>
       ${x.played ? `
         <div class="row" style="gap:18px;flex-wrap:wrap;align-items:center">
