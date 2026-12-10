@@ -579,7 +579,7 @@ async function paneTabPractice(pane, practice){
   if (practice === "networking") return paneTabNetworking(pane, practice);
   if (practice === "discovery") return paneTabDiscovery(pane, practice);
   if (isObj(practice)) return paneTabObjections(pane, practice);
-  const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines"), api("/api/progress?practice=" + encodeURIComponent(practice))]);
+  const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines?practice=" + encodeURIComponent(practice)), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const free = Math.max(0, lines.total - lines.busy);
   const rc = card.rep_card;
   pane.replaceChildren(h(`
@@ -620,7 +620,7 @@ function objCard(c, n, of){
   </div>`;
 }
 async function paneTabObjections(pane, practice){
-  const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines"), api("/api/progress?practice=" + encodeURIComponent(practice))]);
+  const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines?practice=" + encodeURIComponent(practice)), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const free = Math.max(0, lines.total - lines.busy);
   const rc = card.rep_card, n = rc.round_count || (rc.rounds || []).length || 4;
   pane.replaceChildren(h(`
@@ -650,7 +650,7 @@ async function paneTabObjections(pane, practice){
 
 // ----------------------------------------------------------------------- networking: the next conversation
 async function paneTabNetworking(pane, practice){
-  const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines"), api("/api/progress?practice=" + encodeURIComponent(practice))]);
+  const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines?practice=" + encodeURIComponent(practice)), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const free = Math.max(0, lines.total - lines.busy);
   const rc = card.rep_card;
   const them = rc.approach === "them";
@@ -1722,13 +1722,20 @@ async function panePeople(pane){
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px">
       <div class="card stack" style="gap:12px">
         <div class="eyebrow">Practice slots</div>
-        <div class="faint" style="font-size:13px;margin-top:-6px">Shared by every practice and every team.</div>
+        <div class="faint" style="font-size:13px;margin-top:-6px">${cap.pools && cap.cloud_on ? "Two pools, so one never waits behind the other. Shared by every team." : "Shared by every practice and every team."}</div>
+        ${cap.pools && cap.cloud_on ? `
+        <div class="kv"><span>Mac voice · live now</span><span class="mono">${cap.pools.mac.active} of ${cap.pools.mac.cap}${cap.pools.mac.queued ? ` · ${cap.pools.mac.queued} waiting` : ""}</span></div>
+        <div class="faint" style="font-size:12px;margin-top:-8px">Cold calls and networking</div>
+        <div class="kv"><span>Cloud voice · live now</span><span class="mono">${cap.pools.cloud.active} of ${cap.pools.cloud.cap}${cap.pools.cloud.queued ? ` · ${cap.pools.cloud.queued} waiting` : ""}</span></div>
+        <div class="faint" style="font-size:12px;margin-top:-8px">Discovery and objection practice</div>` : `
         <div class="kv"><span>Live now</span><span class="mono">${cap.active_calls} of ${cap.max_concurrent_calls}</span></div>
-        <div class="kv"><span>Waiting</span><span class="mono">${cap.queued}</span></div>
+        <div class="kv"><span>Waiting</span><span class="mono">${cap.queued}</span></div>`}
         <div class="kv"><span>Mac</span><span>${cap.mac_ok ? "Healthy" : "Under load: " + esc(cap.mac_reason)}</span></div>
         ${cap.free_memory_gb != null ? `<div class="kv"><span>Free memory · CPU</span><span class="mono">${cap.free_memory_gb} GB · ${Math.round(cap.cpu_percent)}%</span></div>` : ""}
-        ${cap.can_set_capacity ? `<form id="capf" class="row"><div style="flex:1"><label for="capn">Max at once (all practices, all teams)</label><input id="capn" type="number" min="0" max="50" value="${cap.max_concurrent_calls}"></div>
-          <button class="btn small" style="align-self:flex-end;height:48px" type="submit">Save</button></form>` : ""}
+        ${cap.can_set_capacity ? `<form id="capf" class="row"><div style="flex:1"><label for="capn">${cap.pools && cap.cloud_on ? "Mac voice: max at once" : "Max at once (all practices, all teams)"}</label><input id="capn" type="number" min="0" max="50" value="${cap.max_concurrent_calls}"></div>
+          ${cap.pools && cap.cloud_on ? `<div style="flex:1"><label for="capc">Cloud voice: max at once</label><input id="capc" type="number" min="0" max="15" value="${cap.pools.cloud.cap}"></div>` : ""}
+          <button class="btn small" style="align-self:flex-end;height:48px" type="submit">Save</button></form>
+          ${cap.pools && cap.cloud_on ? `<div class="faint" style="font-size:12px">Cloud voice follows your Cartesia plan: 2 on Free, 4 on Startup.</div>` : ""}` : ""}
         ${cap.live_now.length ? `<div class="stack" style="gap:6px">${cap.live_now.map(l => { const p = (PRACTICES || []).find(x => x.id === l.practice); const nm = p ? practiceShort(p) : "Cold Calls";
           return `<div class="kv"><span>${esc(l.name)}</span><span>${esc(nm)} · ${l.status==="active" ? (l.practice === "networking" ? "In a conversation" : "On a call") : "Waiting"}</span></div>`; }).join("")}</div>` : `<div class="faint" style="font-size:13px">Nobody is practicing right now.</div>`}
       </div>
@@ -1769,7 +1776,7 @@ async function panePeople(pane){
       await api(`/api/admin/users/${s.dataset.move}/team`, {body:{team_id:+s.value}}); renderHome(); });
   }
   const capf = document.getElementById("capf");
-  if (capf) capf.onsubmit = async ev => { ev.preventDefault(); await api("/api/admin/capacity", {method:"PUT", body:{max_concurrent_calls:+capn.value}}); renderHome(); };
+  if (capf) capf.onsubmit = async ev => { ev.preventDefault(); const capc = document.getElementById("capc"); await api("/api/admin/capacity", {method:"PUT", body: Object.assign({max_concurrent_calls:+capn.value}, capc ? {cloud_concurrent_calls:+capc.value} : {})}); renderHome(); };
   const showInvite = (r, where) => {
     (document.getElementById(where || "invout") || document.getElementById("linkout")).replaceChildren(h(`<div class="stack" style="gap:8px"><div class="note">${esc(r.note)}</div>
       <input readonly value="${esc(r.invite_url)}" id="link" aria-label="Invite link"><button class="btn ghost small" type="button" id="copy">Copy link</button></div>`));
