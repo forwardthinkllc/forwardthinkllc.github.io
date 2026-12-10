@@ -2069,17 +2069,17 @@ async function paneUsage(pane){
       <div><div class="eyebrow">On approved blocks</div><div class="mono" style="font-size:22px;margin-top:4px">${blocks.length}</div></div>
       <div><div class="eyebrow">Not reviewed, ${UD} days</div><div class="mono" style="font-size:22px;margin-top:4px">${u.reps.reduce((a, r) => a + r.unreviewed_7d, 0)}</div></div>
     </div>
-    <div class="faint" style="font-size:13px">Expected: ${B.cold_call.low}–${B.cold_call.high} cold calls each workday${u.networking_on ? ` and ${B.networking.low}–${B.networking.high} networking conversations a week` : ""}. The squares show the last 5 workdays. Totals, flags and the other counts cover the last ${UD} days. Only you see these flags. Reps are never limited.</div>
+    <div class="faint" style="font-size:13px;line-height:1.5">Expected: ${B.cold_call.low} cold call each workday${u.networking_on ? ` and ${B.networking.low} networking conversations a week` : ""}. Flags use the last 5 workdays${u.networking_on ? " (networking: the last 7 days)" : ""}; more than ${B.cold_call.high} a day shows as Over. Totals and not reviewed cover the last ${UD} days. Discovery, critical needs and closing practice are as needed, so they are never flagged. Only you see these flags. Reps are never limited.</div>
     <div class="card"><div class="scroll-x"><table>
       <thead><tr><th>Rep</th>${ALL ? "<th>Team</th>" : ""}<th>Cold calls, last 5 workdays</th><th>Total, ${UD} days</th><th>Today</th>${u.networking_on ? `<th>Networking, ${UD} days</th>` : ""}<th>Not reviewed, ${UD} days</th><th>Practice block</th></tr></thead>
       <tbody>${u.reps.map(r => { const c = r.cold_call, n = r.networking;
         return `<tr data-urep="${r.id}">
         <td><div style="font-weight:700">${esc(r.name)}</div><div style="margin-top:4px">${r.flag ? usageChip(r.flag) : r.block ? usageChip("approved") : c.status === "new" ? usageChip("new") : usageChip("on")}</div></td>
         ${ALL ? `<td class="faint" style="font-size:13px">${esc(r.team_code || "")}</td>` : ""}
-        <td><div class="row" style="gap:4px">${c.days.map(d => `<div style="text-align:center"><div class="faint" style="font-size:10px;margin-bottom:2px">${day(d.date)}</div>${cell(d.n, d.counted)}</div>`).join("")}</div></td>
-        <td><div class="mono">${c.total}<span class="faint" style="font-size:12px"> / ${c.low}–${c.high}</span></div><div style="margin-top:3px">${usageChip(c.status)}</div></td>
+        <td><div class="row" style="gap:4px">${c.days.map(d => `<div style="text-align:center"><div class="faint" style="font-size:10px;margin-bottom:2px">${day(d.date)}</div>${cell(d.n, d.counted)}</div>`).join("")}</div><div style="margin-top:5px">${usageChip(c.status)}</div></td>
+        <td><div class="mono">${c.month ? c.month.total : c.total}<span class="faint" style="font-size:12px"> of ${c.month ? c.month.expected : c.low} expected</span></div></td>
         <td class="mono">${c.today}</td>
-        ${u.networking_on ? `<td>${n ? `<div class="mono">${n.total}<span class="faint" style="font-size:12px"> / ${n.low}–${n.high}</span></div><div style="margin-top:3px">${usageChip(n.status)}</div>` : "–"}</td>` : ""}
+        ${u.networking_on ? `<td>${n ? `<div class="mono">${n.month ? n.month.total : n.total}<span class="faint" style="font-size:12px"> of ${n.month ? n.month.expected : n.low} expected</span></div><div class="row" style="gap:6px;margin-top:3px;align-items:center">${usageChip(n.status)}<span class="faint" style="font-size:12px">${n.total} in the last 7 days</span></div>` : "–"}</td>` : ""}
         <td class="mono">${r.unreviewed_7d}</td>
         <td style="min-width:170px">${r.block
           ? `<div style="font-size:13px">Through ${esc(new Date(r.block.end + "T12:00:00").toLocaleDateString(undefined, {month: "short", day: "numeric"}))}</div><button class="btn ghost small" type="button" data-endblock="${r.id}" style="margin-top:4px;height:32px">End block</button>`
