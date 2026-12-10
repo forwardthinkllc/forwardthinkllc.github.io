@@ -1010,7 +1010,7 @@ async function paneTabDiscovery(pane, practice, choose){
   const home = await api("/api/discovery");
   // A meeting that's already set up opens straight to Prepare, unless the rep asked to pick a different assessment.
   if (home.ready && !choose) return preStart(pane, home.ready, home);
-  const recent = home.mine.slice(0, 3);
+  const showAll = !!paneTabDiscovery.showAll, recent = showAll ? home.mine : home.mine.slice(0, 3);
   pane.replaceChildren(h(`
     ${discSteps(1)}
     <div>
@@ -1021,8 +1021,12 @@ async function paneTabDiscovery(pane, practice, choose){
       <input id="bfile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden">Upload assessment</label>
     <div id="bmsg"></div>
     ${recent.length ? `<div><div class="eyebrow" style="margin-bottom:2px">Or practice one you've uploaded</div>
-      ${recent.map(b => `<button class="list-item" type="button" data-brief="${b.id}"><div style="min-width:0"><div style="font-weight:700">${esc(b.who)}</div>
-        <div class="muted" style="font-size:13px;margin-top:2px">${esc(b.company || "")}</div></div><span style="color:var(--green-t);font-weight:700">Practice →</span></button>`).join("")}</div>` : ""}
+      ${recent.map(b => `<div class="list-item" style="gap:10px" data-row="${b.id}"><button type="button" data-brief="${b.id}" style="flex:1;min-width:0;background:none;border:none;padding:0;text-align:left;color:var(--text)"><div style="font-weight:700">${esc(b.who)}</div>
+        <div class="muted" style="font-size:13px;margin-top:2px">${esc(b.company || "")}${b.created_at ? " · uploaded " + esc(fmtDate(b.created_at)) : ""}</div></button>
+        <span class="row" style="gap:14px;align-items:center;flex-shrink:0"><button type="button" data-arch="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--muted);font-size:13px;font-weight:600;text-decoration:underline">Archive</button>
+          <button type="button" data-brief="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--green-t);font-weight:700">Practice →</button></span></div>`).join("")}
+      ${home.mine.length > 3 ? `<button type="button" id="ball" style="background:none;border:none;padding:10px 0 0;color:var(--muted);font-size:14px;font-weight:600;text-decoration:underline">${showAll ? "Show fewer" : `Show all ${home.mine.length}`}</button>` : ""}
+      <div class="faint" style="font-size:12px;margin-top:8px">Archive takes an assessment off this list and out of the team pool. It isn't deleted from the practice server.</div></div>` : ""}
     ${home.ready && choose ? `<button type="button" id="bkeep" style="background:none;border:none;padding:4px 0;color:var(--muted);font-size:14px;text-align:left;text-decoration:underline">Keep the meeting I already set up (${esc(home.ready.rep_card.target)})</button>` : ""}
     ${home.pool ? `<button type="button" id="bpool" style="background:none;border:none;padding:4px 0;color:var(--green-t);font-weight:700;text-align:left">No meeting coming up? Practice one from the team pool →</button>` : ""}
     <div class="faint" style="font-size:13px">Your level: ${esc(home.level.name)}</div>`));
@@ -1047,6 +1051,15 @@ async function paneTabDiscovery(pane, practice, choose){
     await build({brief_id: up.id}, who && who !== "Role not found" ? `Building ${who}…` : null);
   };
   pane.querySelectorAll("[data-brief]").forEach(b => b.onclick = () => build({brief_id: +b.dataset.brief}));
+  const all = document.getElementById("ball");
+  if (all) all.onclick = () => { paneTabDiscovery.showAll = !showAll; paneTabDiscovery(pane, practice, true); };
+  // Archive: ask once in place, then take it off the list (the server keeps the record, hidden)
+  pane.querySelectorAll("[data-arch]").forEach(b => b.onclick = () => {
+    if (b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = "Archive it? Tap again"; b.style.color = "var(--red-t)"; setTimeout(() => { if (b.isConnected){ b.dataset.sure = ""; b.textContent = "Archive"; b.style.color = "var(--muted)"; } }, 4000); return; }
+    b.disabled = true; b.textContent = "Archiving…";
+    api(`/api/discovery/briefs/${b.dataset.arch}/remove`, {method: "POST"}).then(() => paneTabDiscovery(pane, practice, true))
+      .catch(e => { b.disabled = false; b.textContent = "Couldn't archive: " + e.message; });
+  });
   const bp = document.getElementById("bpool"); if (bp) bp.onclick = () => build({pool: true});
   const bk = document.getElementById("bkeep"); if (bk) bk.onclick = () => preStart(pane, home.ready, home);
 }
