@@ -2055,7 +2055,7 @@ function usageChip(st){ const cls = st === "under" ? "miss" : st === "over" ? "o
 async function paneUsage(pane){
   const T = await adminTeams();
   const u = await api("/api/admin/usage" + (T.q ? "?" + T.q : ""));
-  const B = u.benchmarks, ALL = T.SUPER && T.sel === "all";
+  const B = u.benchmarks, ALL = T.SUPER && T.sel === "all", UD = u.days || 7;
   const day = iso => new Date(iso + "T12:00:00").toLocaleDateString(undefined, {weekday: "short"});
   const under = u.reps.filter(r => r.flag === "under"), over = u.reps.filter(r => r.flag === "over"), blocks = u.reps.filter(r => r.block);
   const cell = (n, counted) => { const c = !counted ? "var(--line)" : n < B.cold_call.low ? "var(--amber)" : n > B.cold_call.high ? "#00A7B5" : "var(--green)";
@@ -2067,11 +2067,11 @@ async function paneUsage(pane){
       <div><div class="eyebrow">Under the range</div><div class="mono" style="font-size:22px;margin-top:4px;color:${under.length ? "var(--amber-t)" : "inherit"}">${under.length}<span style="font-size:13px;color:var(--muted)"> of ${u.reps.length}</span></div></div>
       <div><div class="eyebrow">Over the range</div><div class="mono" style="font-size:22px;margin-top:4px;color:${over.length ? "var(--blue-t)" : "inherit"}">${over.length}</div></div>
       <div><div class="eyebrow">On approved blocks</div><div class="mono" style="font-size:22px;margin-top:4px">${blocks.length}</div></div>
-      <div><div class="eyebrow">Not reviewed, 7 days</div><div class="mono" style="font-size:22px;margin-top:4px">${u.reps.reduce((a, r) => a + r.unreviewed_7d, 0)}</div></div>
+      <div><div class="eyebrow">Not reviewed, ${UD} days</div><div class="mono" style="font-size:22px;margin-top:4px">${u.reps.reduce((a, r) => a + r.unreviewed_7d, 0)}</div></div>
     </div>
-    <div class="faint" style="font-size:13px">Expected: ${B.cold_call.low}–${B.cold_call.high} cold calls each workday${u.networking_on ? ` and ${B.networking.low}–${B.networking.high} networking conversations a week` : ""}. Only you see these flags. Reps are never limited.</div>
+    <div class="faint" style="font-size:13px">Expected: ${B.cold_call.low}–${B.cold_call.high} cold calls each workday${u.networking_on ? ` and ${B.networking.low}–${B.networking.high} networking conversations a week` : ""}. The squares show the last 5 workdays. Totals, flags and the other counts cover the last ${UD} days. Only you see these flags. Reps are never limited.</div>
     <div class="card"><div class="scroll-x"><table>
-      <thead><tr><th>Rep</th>${ALL ? "<th>Team</th>" : ""}<th>Cold calls, last 5 workdays</th><th>Total</th><th>Today</th>${u.networking_on ? "<th>Networking, 7 days</th>" : ""}<th>Not reviewed</th><th>Practice block</th></tr></thead>
+      <thead><tr><th>Rep</th>${ALL ? "<th>Team</th>" : ""}<th>Cold calls, last 5 workdays</th><th>Total, ${UD} days</th><th>Today</th>${u.networking_on ? `<th>Networking, ${UD} days</th>` : ""}<th>Not reviewed, ${UD} days</th><th>Practice block</th></tr></thead>
       <tbody>${u.reps.map(r => { const c = r.cold_call, n = r.networking;
         return `<tr data-urep="${r.id}">
         <td><div style="font-weight:700">${esc(r.name)}</div><div style="margin-top:4px">${r.flag ? usageChip(r.flag) : r.block ? usageChip("approved") : c.status === "new" ? usageChip("new") : usageChip("on")}</div></td>
