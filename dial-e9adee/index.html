@@ -1064,7 +1064,18 @@ function prosHubCard(pane){
   card.onclick = () => go("#/prospector");
   papi("gate").then(d => {
     const st = document.getElementById("prosst"); if (!st) return;
-    if (d.gate.open){ st.textContent = "NEW"; st.classList.add("new"); return; }
+    if (d.gate.open){
+      st.textContent = "NEW"; st.classList.add("new");
+      // How many leads are waiting for this person: their own queue, not expired and not archived.
+      papi("queue").then(q => {
+        const el = document.getElementById("prosst"); if (!el || !q || q.locked || !q.me || !Array.isArray(q.items)) return;
+        const live = i => i.status !== "Archived" && i.expired !== "Y";
+        const mine = q.items.filter(i => i.owner === q.me.name && live(i)).length, pool = q.items.filter(i => !i.owner && live(i)).length;
+        if (mine) el.textContent = `NEW - ${mine} Lead${mine === 1 ? "" : "s"} Available`;
+        else if (pool) el.textContent = `NEW - ${pool} in the Open Pool`;
+      }).catch(() => {});
+      return;
+    }
     st.textContent = "Locked: practice first";
     st.style.background = "var(--amber-bg)";
     st.style.color = "var(--amber-t)";
