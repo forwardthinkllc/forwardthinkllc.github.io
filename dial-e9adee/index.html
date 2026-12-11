@@ -2091,8 +2091,8 @@ async function paneTabDiscovery(pane, practice, choose){
   const backBtn = document.getElementById("back");
   const backTo = list => { if (!backBtn) return; backBtn.textContent = list ? "← Your assessments" : "← All tools";
     backBtn.onclick = list ? () => { window.scrollTo({top: 0}); fill(pane, () => paneTabDiscovery(pane, practice, true)); } : () => go("#/"); };
-  // A meeting that's already set up opens straight to Prepare, unless the rep asked to pick a different assessment.
-  if (home.ready && !choose){ backTo(true); return preStart(pane, home.ready, home); }
+  // This page always opens on the list, whatever the rep did last (Kevin, 2026-12-11). A meeting that is already
+  // set up is offered on the list ("Keep the meeting I already set up"), never opened on its own.
   backTo(false);
   // Two lists. "Ready to practice": assessments with no scored meeting yet, each marked NOT PRACTICED YET (one made
   // in the Opportunity Assessment tool arrives here on its own and says so). "Practice again": the ones that have a
@@ -2123,7 +2123,7 @@ async function paneTabDiscovery(pane, practice, choose){
     ${again.length ? `<div><div class="eyebrow" style="margin-bottom:2px">Practice again</div>${shown.map(rowDone).join("")}
       ${again.length > 3 ? `<button type="button" id="ball" style="background:none;border:none;padding:10px 0 0;color:var(--muted);font-size:14px;font-weight:600;text-decoration:underline">${showAll ? "Show fewer" : `Show all ${again.length}`}</button>` : ""}</div>` : ""}
     ${home.mine.length ? `<div class="faint" style="font-size:12px">Archive takes an assessment off this list. The person and the company are removed from it for good, and what's left stays in the team pool for practice.</div>` : ""}
-    ${home.ready && choose ? `<button type="button" id="bkeep" style="background:none;border:none;padding:4px 0;color:var(--muted);font-size:14px;text-align:left;text-decoration:underline">Keep the meeting I already set up (${esc(home.ready.rep_card.target)})</button>` : ""}
+    ${home.ready ? `<button type="button" id="bkeep" style="background:none;border:none;padding:4px 0;color:var(--muted);font-size:14px;text-align:left;text-decoration:underline">Keep the meeting I already set up (${esc(home.ready.rep_card.target)})</button>` : ""}
     ${home.pool ? `<button type="button" id="bpool" style="background:none;border:none;padding:4px 0;color:var(--green-t);font-weight:700;text-align:left">No meeting coming up? Practice one from the team pool →</button>` : ""}
     <div class="faint" style="font-size:13px">Your level: ${esc(home.level.name)}</div>`));
   const err = t => document.getElementById("bmsg").replaceChildren(h(`<div class="err">${esc(t)}</div>`));
@@ -2157,7 +2157,7 @@ async function paneTabDiscovery(pane, practice, choose){
       .catch(e => { b.disabled = false; b.textContent = "Couldn't archive: " + e.message; });
   });
   const bp = document.getElementById("bpool"); if (bp) bp.onclick = () => build({pool: true});
-  const bk = document.getElementById("bkeep"); if (bk) bk.onclick = () => preStart(pane, home.ready, home);
+  const bk = document.getElementById("bkeep"); if (bk) bk.onclick = () => { backTo(true); preStart(pane, home.ready, home); };
 }
 
 function preStart(pane, card, home){
