@@ -1088,7 +1088,7 @@ async function paneTabPitch(pane, practice){
       <div style="font-size:15px;line-height:1.5"><strong>Handed back.</strong> End with a question about their business.</div>
     </div>
     <div id="recbox" class="card stack" style="gap:12px;align-items:center;text-align:center"></div>
-    <p class="faint" style="font-size:13px;margin:0">Your recording is turned into text, measured and scored, then discarded. Passing takes ${rc.pass_mark || 4} overall with no skill under 3. The voice score measures how much your voice moves (flat or varied); it doesn't judge warmth.</p>`));
+    <p class="faint" style="font-size:13px;margin:0">Your recording is turned into text, measured and scored, then discarded. Passing takes ${rc.pass_mark || 4} overall with no skill under 3. A voice that sounds read aloud costs you, so say it the way you'd say it to a person.</p>`));
   const box = document.getElementById("recbox");
   let stream = null, rec = null, chunks = [], t0 = 0, tick = null, blob = null, url = null, secs = 0;
   const stopTracks = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
@@ -1155,8 +1155,12 @@ function pitchPanel(r){
         ${tile("words a minute", d.wpm, `target ${tw[0]}–${tw[1]}`, inr(d.wpm, tw[0], tw[1]))}
         ${tile("filler words", d.fillers, "um, uh", d.fillers == null ? "" : d.fillers <= 2 ? "var(--green-t)" : "var(--amber-t)")}
         ${tile("longest pause", d.longest_pause == null ? null : d.longest_pause + "s", "", d.longest_pause == null ? "" : d.longest_pause <= 2 ? "var(--green-t)" : "var(--amber-t)")}
-        ${p.voice ? tile("voice", esc((p.voice.label || "").replace(/^./, c => c.toUpperCase())), p.voice.pitch_range == null ? "" : `pitch moved ${p.voice.pitch_range} semitones`, p.voice.score == null ? "" : p.voice.score >= 4 ? "var(--green-t)" : p.voice.score >= 3 ? "var(--amber-t)" : "var(--red-t)") : tile("voice", "–", "couldn't be measured", "")}</div>
-      <div class="faint" style="font-size:12px">Measured from your recording. The voice number is how far your pitch travels between its low and high: under 3 semitones sounds read, 6 or more sounds like conversation. It measures movement, not warmth.</div></div>
+</div>
+      ${p.voice && p.voice.headline ? `<div style="border-top:1px solid var(--line);padding-top:10px">
+        <div class="muted" style="font-size:13px">How your voice came across</div>
+        <div style="font-size:18px;font-weight:800;color:${p.voice.score >= 4 ? "var(--green-t)" : p.voice.score >= 3 ? "var(--amber-t)" : "var(--red-t)"}">${esc(p.voice.headline)}</div>
+        <div style="font-size:15px;line-height:1.5;margin-top:2px">${esc(p.voice.advice || "")}</div></div>` : ""}
+      <div class="faint" style="font-size:12px">Measured from your recording.</div></div>
     ${(p.best_line && p.best_line.quote) || (p.cut_this && p.cut_this.quote) ? `<div class="card stack" style="gap:10px">
       ${p.best_line && p.best_line.quote ? `<div><div class="eyebrow" style="color:var(--green-t)">Your best line</div><div style="font-size:15px;line-height:1.5;margin-top:3px">“${esc(p.best_line.quote)}”</div>${p.best_line.why ? `<div class="faint" style="font-size:13px">${esc(p.best_line.why)}</div>` : ""}</div>` : ""}
       ${p.cut_this && p.cut_this.quote ? `<div><div class="eyebrow" style="color:var(--amber-t)">Cut this</div><div style="font-size:15px;line-height:1.5;margin-top:3px">“${esc(p.cut_this.quote)}”</div>${p.cut_this.why ? `<div class="faint" style="font-size:13px">${esc(p.cut_this.why)}</div>` : ""}</div>` : ""}</div>` : ""}
