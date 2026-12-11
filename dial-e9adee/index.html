@@ -2361,9 +2361,20 @@ async function panePeople(pane){
     const on = b.dataset.on !== "1", out = document.getElementById("linkout");
     b.disabled = true;
     try { await api(`/api/admin/users/${b.dataset.earn}/earn305`, {method: "PUT", body: {on}});
+      // The lead rotation lives in the Signal Engine sheet: tell it this rep is in (or out of) training.
+      const u = users.find(x => String(x.id) === b.dataset.earn) || {};
+      let lead = "";
+      if (PROS_API) {
+        try { const d = await papi("training", {rep_name: u.name || b.dataset.name, rep_email: u.email || "", on});
+          lead = !d.found ? " They aren't on the BPAs tab, so they get no leads either way."
+               : d.role === "Training" ? " They are out of the lead rotation."
+               : d.role === "BPA" ? " They are back in the lead rotation."
+               : ` Their role on the BPAs tab is ${d.role}, so the rotation didn't change.`; }
+        catch(e){ if (e.message === "signed out") return; lead = ` The lead rotation was NOT updated: ${e.message}`; }
+      }
       await renderHome();
       const o2 = document.getElementById("linkout");
-      if (o2) o2.replaceChildren(h(`<div class="note">${esc(b.dataset.name)}: Earn the 305 is ${on ? "on. They see it the next time they open the home screen, and every other section is locked for them until you switch this off." : "off. They are back to whatever their team has switched on."}</div>`)); }
+      if (o2) o2.replaceChildren(h(`<div class="note">${esc(b.dataset.name)}: Earn the 305 is ${on ? "on. They see it the next time they open the home screen, and every other section is locked for them until you switch this off." : "off. They are back to whatever their team has switched on."}${esc(lead)}</div>`)); }
     catch(err){ b.disabled = false; if (out) out.replaceChildren(h(`<div class="err">${esc(err.message)}</div>`)); } });
   // Prospector for one rep, today only: skips the practice run. It ends by itself at midnight Eastern.
   pane.querySelectorAll("[data-pov]").forEach(b => b.onclick = async () => {
