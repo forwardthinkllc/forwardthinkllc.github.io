@@ -2094,11 +2094,22 @@ async function paneTabDiscovery(pane, practice, choose){
   // A meeting that's already set up opens straight to Prepare, unless the rep asked to pick a different assessment.
   if (home.ready && !choose){ backTo(true); return preStart(pane, home.ready, home); }
   backTo(false);
-  // An assessment made in the Opportunity Assessment tool arrives here on its own. Until a meeting has been set up
-  // from it, it is marked and kept at the top of the list.
-  const fromOA = b => /^Opportunity Assessment - /.test(b.filename || "") && !/\.(docx|pdf|txt|md)$/i.test(b.filename || ""), fresh = b => fromOA(b) && !b.uses;
-  const showAll = !!paneTabDiscovery.showAll, waiting = home.mine.filter(fresh), rest = home.mine.filter(b => !fresh(b));
-  const recent = showAll ? waiting.concat(rest) : waiting.concat(rest.slice(0, Math.max(0, 3 - waiting.length)));
+  // Two lists. "Ready to practice": assessments with no scored meeting yet, each marked NOT PRACTICED YET (one made
+  // in the Opportunity Assessment tool arrives here on its own and says so). "Practice again": the ones that have a
+  // score, with the score on the row. Until the server sends scores, a meeting having been set up counts as practiced.
+  const fromOA = b => /^Opportunity Assessment - /.test(b.filename || "") && !/\.(docx|pdf|txt|md)$/i.test(b.filename || "");
+  const done = b => b.scored != null ? b.scored > 0 : !!b.uses;
+  const showAll = !!paneTabDiscovery.showAll, waiting = home.mine.filter(b => !done(b)), again = home.mine.filter(done);
+  const shown = showAll ? again : again.slice(0, 3);
+  const acts = b => `<span class="row" style="gap:14px;align-items:center;flex-shrink:0"><button type="button" data-arch="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--muted);font-size:13px;font-weight:600;text-decoration:underline">Archive</button>
+          <button type="button" data-brief="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--green-t);font-weight:700">Practice →</button></span>`;
+  const sub = b => `${esc(b.company || "")}${b.created_at ? (fromOA(b) ? " · from Opportunity Assessment " : " · uploaded ") + esc(fmtDate(b.created_at)) : ""}`;
+  const rowNew = b => `<div class="list-item" style="gap:10px;background:#D8F5F7;border:1px solid #7FD3DA;border-left:6px solid #005F68;border-radius:12px;padding:12px 14px;margin:8px 0" data-row="${b.id}"><button type="button" data-brief="${b.id}" style="flex:1;min-width:0;background:none;border:none;padding:0;text-align:left;color:var(--text)">
+        <div style="font-size:12px;font-weight:800;color:#005F68;margin-bottom:3px">${fromOA(b) ? "New from Opportunity Assessment · " : ""}NOT PRACTICED YET</div><div style="font-weight:700">${esc(b.who)}</div>
+        <div class="muted" style="font-size:13px;margin-top:2px">${sub(b)}</div></button>${acts(b)}</div>`;
+  const rowDone = b => `<div class="list-item" style="gap:10px" data-row="${b.id}"><button type="button" data-brief="${b.id}" style="flex:1;min-width:0;background:none;border:none;padding:0;text-align:left;color:var(--text)"><div style="font-weight:700">${esc(b.who)}</div>
+        <div class="muted" style="font-size:13px;margin-top:2px">${sub(b)}</div>
+        ${b.last_score != null ? `<div style="font-size:13px;margin-top:3px"><span class="mono" style="font-weight:700;color:${scoreColor(b.last_score)}">${b.last_score.toFixed(2)}</span><span class="muted"> last score${b.scored > 1 ? ` · best ${b.best.toFixed(2)} · ${b.scored} scored` : ""}</span></div>` : ""}</button>${acts(b)}</div>`;
   pane.replaceChildren(h(`
     ${discSteps(1)}
     <div>
@@ -2108,14 +2119,10 @@ async function paneTabDiscovery(pane, practice, choose){
     <label class="btn" for="bfile" style="display:flex;align-items:center;justify-content:center;cursor:pointer">
       <input id="bfile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden">Upload assessment</label>
     <div id="bmsg"></div>
-    ${recent.length ? `<div><div class="eyebrow" style="margin-bottom:2px">${waiting.length ? "Ready to practice" : "Or practice one you've uploaded"}</div>
-      ${recent.map(b => `<div class="list-item" style="gap:10px;${fresh(b) ? "background:#D8F5F7;border:1px solid #7FD3DA;border-left:6px solid #005F68;border-radius:12px;padding:12px 14px;margin:8px 0" : ""}" data-row="${b.id}"><button type="button" data-brief="${b.id}" style="flex:1;min-width:0;background:none;border:none;padding:0;text-align:left;color:var(--text)">
-        ${fresh(b) ? `<div style="font-size:12px;font-weight:800;color:#005F68;margin-bottom:3px">New from Opportunity Assessment · NOT PRACTICED YET</div>` : ""}<div style="font-weight:700">${esc(b.who)}</div>
-        <div class="muted" style="font-size:13px;margin-top:2px">${esc(b.company || "")}${b.created_at ? (fromOA(b) ? " · from Opportunity Assessment " : " · uploaded ") + esc(fmtDate(b.created_at)) : ""}</div></button>
-        <span class="row" style="gap:14px;align-items:center;flex-shrink:0"><button type="button" data-arch="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--muted);font-size:13px;font-weight:600;text-decoration:underline">Archive</button>
-          <button type="button" data-brief="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--green-t);font-weight:700">Practice →</button></span></div>`).join("")}
-      ${home.mine.length > 3 ? `<button type="button" id="ball" style="background:none;border:none;padding:10px 0 0;color:var(--muted);font-size:14px;font-weight:600;text-decoration:underline">${showAll ? "Show fewer" : `Show all ${home.mine.length}`}</button>` : ""}
-      <div class="faint" style="font-size:12px;margin-top:8px">Archive takes an assessment off this list and out of the team pool. It isn't deleted from the practice server.</div></div>` : ""}
+    ${waiting.length ? `<div><div class="eyebrow" style="margin-bottom:2px">Ready to practice</div>${waiting.map(rowNew).join("")}</div>` : ""}
+    ${again.length ? `<div><div class="eyebrow" style="margin-bottom:2px">Practice again</div>${shown.map(rowDone).join("")}
+      ${again.length > 3 ? `<button type="button" id="ball" style="background:none;border:none;padding:10px 0 0;color:var(--muted);font-size:14px;font-weight:600;text-decoration:underline">${showAll ? "Show fewer" : `Show all ${again.length}`}</button>` : ""}</div>` : ""}
+    ${home.mine.length ? `<div class="faint" style="font-size:12px">Archive takes an assessment off this list. The person and the company are removed from it for good, and what's left stays in the team pool for practice.</div>` : ""}
     ${home.ready && choose ? `<button type="button" id="bkeep" style="background:none;border:none;padding:4px 0;color:var(--muted);font-size:14px;text-align:left;text-decoration:underline">Keep the meeting I already set up (${esc(home.ready.rep_card.target)})</button>` : ""}
     ${home.pool ? `<button type="button" id="bpool" style="background:none;border:none;padding:4px 0;color:var(--green-t);font-weight:700;text-align:left">No meeting coming up? Practice one from the team pool →</button>` : ""}
     <div class="faint" style="font-size:13px">Your level: ${esc(home.level.name)}</div>`));
