@@ -839,6 +839,7 @@ async function paneTabPractice(pane, practice){
         <div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="capgo">Back to your trainings</button><button type="button" class="btn ghost" id="caphist">See your results</button></div></div>`));
       document.getElementById("capgo").onclick = () => go("#/");
       document.getElementById("caphist").onclick = () => go(`#/p/${practice}/history`);
+      if (isQuiz(practice)) addStudy(pane, practice, false);     // the material stays available after they pass
       return;
     }
     if (e.code !== "target_reached") throw e;
@@ -1266,6 +1267,43 @@ function gatePanel(r){
     ${cuesCard(g.cues)}
 `;
 }
+// ----------------------------------------------------------------------- study first (Earn the 305: the two no-voice trainings)
+// What the rep reads before the try. It comes from the practice server (the same files the try is built from), only for
+// people who have the training, and never ships in this page. The study sheet is the same material as a PDF.
+const STUDY_SHEET = {traits: "What a Good Prospect Looks Like - Study Sheet.pdf", whybuy: "Why Our Clients Become Clients - Study Sheet.pdf"};
+function addStudy(pane, practice, open, before){
+  const box = document.createElement("details");
+  box.className = "card"; box.id = "studybox"; box.open = !!open;
+  box.innerHTML = `<summary style="cursor:pointer;font-weight:800;font-size:17px">Study first<span class="faint" style="font-weight:500;font-size:13px"> · read this before you take the try</span></summary>
+    <div id="studybody" class="stack" style="gap:12px;margin-top:12px"><div class="row muted"><div class="spin"></div> Loading…</div></div>`;
+  pane.insertBefore(box, before || null);
+  const body = box.querySelector("#studybody");
+  api("/api/study/" + encodeURIComponent(practice)).then(s => {
+    const dl = `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn ghost small" id="studydl">Download the study sheet (PDF)</button><span class="faint" id="studymsg" style="font-size:13px"></span></div>`;
+    const inner = s.traits
+      ? `<div class="muted" style="font-size:14px;line-height:1.5">${s.traits.length} traits. They all count the same, and none is required. For each one, know why it matters and where you'd find it.</div>
+         ${s.traits.map(t => `<div style="padding-top:10px;border-top:1px solid var(--line)"><div style="font-weight:800;font-size:16px">${esc(t.name)}</div>
+           <div style="font-size:14px;line-height:1.5">${esc(t.why)}</div>
+           <div style="font-size:14px;line-height:1.5"><span class="muted">Find it:</span> ${esc((t.where || []).join(", "))}</div></div>`).join("")}`
+      : `<div class="muted" style="font-size:14px;line-height:1.5">The pressures that make a company a client. Open a seat, an industry or a situation. On the try you'll say them in your own words.</div>
+         ${(s.groups || []).map(g => `<div class="stack" style="gap:6px"><div class="eyebrow">${esc(g.title)}</div>
+           ${g.items.map(x => `<details style="border-top:1px solid var(--line);padding-top:8px"><summary style="cursor:pointer;font-weight:700;font-size:16px">${esc(x.name)}<span class="faint" style="font-weight:500;font-size:13px"> · ${x.reasons.length}</span></summary>
+             <ul style="margin:8px 0 4px;padding-left:20px">${x.reasons.map(r => `<li style="font-size:14px;line-height:1.5;margin-bottom:4px">${esc(r)}</li>`).join("")}</ul></details>`).join("")}</div>`).join("")}`;
+    body.innerHTML = dl + inner;
+    const btn = body.querySelector("#studydl"), msg = body.querySelector("#studymsg");
+    btn.onclick = async () => {
+      const was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing…"; msg.textContent = "";
+      try {
+        const res = await fetch(API + "/api/study/" + encodeURIComponent(practice) + "/sheet", {headers: {"Authorization": "Bearer " + TOKEN}});
+        if (!res.ok){ let d = null; try { d = await res.json(); } catch(e){} throw new Error((d && d.error) || "Couldn't get the study sheet."); }
+        const url = URL.createObjectURL(await res.blob()), a = document.createElement("a");
+        a.href = url; a.download = STUDY_SHEET[practice] || "Study Sheet.pdf";
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+      } catch(e){ msg.textContent = e.message === "Failed to fetch" ? "Can't reach the practice line. It may be offline." : e.message; msg.style.color = "var(--red-t)"; }
+      finally { btn.disabled = false; btn.textContent = was; }
+    };
+  }).catch(e => { if (e.message !== "signed out") body.innerHTML = `<div class="err">${esc(e.message)}</div>`; });
+}
 // ----------------------------------------------------------------------- what a good prospect looks like (Earn the 305)
 // No voice. Three short rounds built on the practice server from the team's list of traits. The page gets the questions
 // for one try; the answers are checked on the server, and the recap shows the right answers for those questions only.
@@ -1301,6 +1339,7 @@ async function paneTabTraits(pane, practice){
     </div>
     <div id="trmsg" class="faint" style="font-size:13px"></div>
     <button class="btn" type="button" id="trsend">Score my answers</button>`));
+  addStudy(pane, practice, !prog.scored_7d, pane.children[2]);
   const ans = {}, msg = (t, bad) => { const m = document.getElementById("trmsg"); if (m){ m.textContent = t; m.style.color = bad ? "var(--red-t)" : ""; } };
   const left = () => picks.filter(q => ans[q.id] == null).length;
   const say = () => msg(left() ? `${left()} of ${picks.length} still to answer in rounds 1 and 2.` : "Rounds 1 and 2 answered. Check round 3, then score it.");
@@ -1372,6 +1411,7 @@ async function paneTabWhy(pane, practice){
     <div id="whymsg" class="faint" style="font-size:13px"></div>
     <button class="btn" type="button" id="whysend">Score my answers</button>
     <p class="faint" style="font-size:13px;margin:0">Scoring takes about half a minute. Passing takes ${rc.pass_mark || 4} overall. Every try deals three different people.</p>`));
+  addStudy(pane, practice, !prog.scored_7d, pane.children[2]);
   const words = t => (t.trim().match(/\S+/g) || []).length;
   const msg = (t, bad) => { const m = document.getElementById("whymsg"); if (m){ m.textContent = t; m.style.color = bad ? "var(--red-t)" : ""; } };
   const boxes = [...pane.querySelectorAll("textarea[data-r]")];
