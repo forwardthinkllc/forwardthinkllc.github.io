@@ -1145,7 +1145,7 @@ const FIELD_GUIDE = {
   gatekeeper: {
     kicker: rc => `Front desk only · about a minute, ${rc.minutes || 4} at most`,
     intro: "You're calling the main line. Whoever answers decides what happens to your call, and the practice ends when they do. The person you're calling for never picks up.",
-    pass: rc => `Pass at ${rc.pass_mark || 4}, with no skill under 3.`,
+    pass: rc => `Score ${rc.pass_mark || 4} or better and this training is passed and locked.`,
     sections: [
       ["Have these ready before you dial", [
         "Your name and your company, said first, before they have to ask.",
@@ -1179,7 +1179,7 @@ const FIELD_GUIDE = {
   dm_call: {
     kicker: () => "The whole cold call · front desk first",
     intro: "The front desk answers. The person you want is at their desk today and this office puts good calls through, so getting through is up to you. Then it's the real call.",
-    pass: rc => `Pass at ${rc.pass_mark || 3.6} on a call that reaches the decision maker.`,
+    pass: rc => `Score ${rc.pass_mark || 4} or better on a call that reaches the decision maker and this training is passed and locked.`,
     sections: [
       ["Have these ready before you dial", [
         "For the front desk: your name, your company, one plain reason, and an honest answer about why you're calling.",
