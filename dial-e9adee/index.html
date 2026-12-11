@@ -548,6 +548,7 @@ const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objectio
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
+    : p.passed ? `<span class="tool-note">Complete. Your takes are in History.</span><span class="pill" style="background:var(--green-bg);color:var(--green-t);font-weight:800;border:1px solid var(--green-line)"><span aria-hidden="true">✓</span> Passed</span>`
     : p.graded_calls ? `<span class="tool-stats">
         <span><b>Level</b><span style="font-weight:800">${esc(p.level)}</span></span>
         <span><b>Last 7 days</b><span class="mono" style="color:${scoreColor(p.avg_7d)}">${p.avg_7d ?? "–"}</span><span class="muted" style="font-size:12px">${trend}</span></span>
@@ -825,6 +826,15 @@ async function renderPracticePage(practice, tab){
 async function paneTabPractice(pane, practice){
   try { return await paneTabPracticeOpen(pane, practice); }
   catch (e) {
+    if (e.code === "training_passed"){   // an Earn the 305 training: the first pass completes it and locks it
+      pane.replaceChildren(h(`<div class="card stack" style="gap:12px;align-items:flex-start;border-color:var(--green-line);background:var(--green-bg)">
+        <div style="font-size:22px;font-weight:800;color:var(--green-t)"><span aria-hidden="true">✓</span> Passed</div>
+        <div style="font-size:16px;line-height:1.5">${esc(practiceName(practice))} is complete and locked. Your takes and scores are on the History tab.</div>
+        <div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="capgo">Back to your trainings</button><button type="button" class="btn ghost" id="caphist">See your takes</button></div></div>`));
+      document.getElementById("capgo").onclick = () => go("#/");
+      document.getElementById("caphist").onclick = () => go(`#/p/${practice}/history`);
+      return;
+    }
     if (e.code !== "target_reached") throw e;
     pane.replaceChildren(h(`<div class="card stack" style="gap:12px;align-items:flex-start">
       <div class="eyebrow">Target reached</div>
@@ -1051,7 +1061,7 @@ async function paneTabPitch(pane, practice){
   const [card, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const rc = card.rep_card, S = rc.seconds || {low: 25, high: 45, cap: 60};
   pane.replaceChildren(h(`
-    <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div><span class="pill">Pass at 3.5</span></div>
+    <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div><span class="pill">Pass at ${rc.pass_mark || 4.5}</span></div>
     <div>
       <div class="eyebrow" style="color:var(--pink-t)">Elevator pitch · ${S.low} to ${S.high} seconds</div>
       <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">"${esc(rc.ask)}"</h2>
@@ -3385,7 +3395,7 @@ async function renderDebrief(id, a){
     <div class="md">${md(r.debrief)}</div>
     <details class="card"><summary style="cursor:pointer;font-weight:700">Transcript</summary>
       <div class="stack" style="gap:8px;margin-top:12px">${(a.transcript||[]).map(t => `<div style="font-size:14px;line-height:1.45"><span class="mono faint">${fmtTime(t.start)}</span> <strong>${esc(t.speaker === "rep" ? "You" : t.speaker === "dm" ? (net || disc ? (a.rep_card.target || "Them").split(" ")[0] : "Prospect") : t.speaker === "gatekeeper" ? "Front desk" : "Voicemail")}${t.interrupted ? " (you cut in)" : t.cut_in ? " (cut you off)" : ""}:</strong> ${esc(t.text)}</div>`).join("")}</div></details>
-    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isPitch(a) ? "Record another" : isObj(a) || isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Next session" : "Next dial"}</button>` : ""}
+    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isPitch(a) ? (r.passed ? "Done" : "Record another") : isObj(a) || isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Next session" : "Next dial"}</button>` : ""}
   </div>`));
   document.getElementById("back").onclick = renderHome;
   wireReview(a);
