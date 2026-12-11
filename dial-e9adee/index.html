@@ -2286,6 +2286,7 @@ async function panePeople(pane){
         <td>${u.status === "active" ? "Active" : u.status === "invited" ? "Invited" : "Disabled"}</td>
         <td class="faint" style="font-size:13px">${esc(fmtDate(u.last_login_at)) || "never"}</td>
         <td><div class="row" style="gap:6px;justify-content:flex-end">
+          ${u.status==="active" && u.role==="rep" && !u.super_admin ? `<button class="btn ghost small" type="button" data-pov="${u.id}" data-on="${u.prospector_override ? 1 : 0}" data-name="${esc(u.name)}" title="Opens Prospector for this rep without a practice run. Ends at midnight." style="${u.prospector_override ? "border-color:#E6217A;color:#E6217A;font-weight:800" : ""}">${u.prospector_override ? "Prospector open today · Undo" : "Open Prospector today"}</button>` : ""}
           ${u.status==="active" && u.id!==ME.id ? `<button class="btn danger small" type="button" data-act="disable" data-id="${u.id}">Disable</button>` : ""}
           ${u.status!=="disabled" && u.id!==ME.id ? `<button class="btn ghost small" type="button" data-reset="${u.id}" data-name="${esc(u.name)}">Reset password</button>` : ""}
           ${SUPER && u.status==="disabled" ? `<button class="btn ghost small" type="button" data-act="enable" data-id="${u.id}">Enable</button>` : ""}
@@ -2345,6 +2346,15 @@ async function panePeople(pane){
     const out = document.getElementById("linkout");
     if (note && out) out.replaceChildren(h(`<div class="note">${esc(note)}</div>`));
   });
+  // Prospector for one rep, today only: skips the practice run. It ends by itself at midnight Eastern.
+  pane.querySelectorAll("[data-pov]").forEach(b => b.onclick = async () => {
+    const on = b.dataset.on !== "1", out = document.getElementById("linkout");
+    b.disabled = true;
+    try { await api(`/api/admin/users/${b.dataset.pov}/prospector-override`, {method: "PUT", body: {on}});
+      await renderHome();
+      const o2 = document.getElementById("linkout");
+      if (o2) o2.replaceChildren(h(`<div class="note">${esc(b.dataset.name)}: ${on ? "Prospector is open for today without a practice run. It can take up to five minutes to show on their screen, and it ends at midnight." : "Prospector is back to needing a practice run today."}</div>`)); }
+    catch(err){ b.disabled = false; if (out) out.replaceChildren(h(`<div class="err">${esc(err.message)}</div>`)); } });
   pane.querySelectorAll("[data-reset]").forEach(b => b.onclick = async () => {
     if (!confirm(`Create a password reset link for ${b.dataset.name}? Send it to them privately.`)) return;
     try { const r = await api(`/api/admin/users/${b.dataset.reset}/reset-password`, {method:"POST"});
