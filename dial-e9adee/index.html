@@ -545,18 +545,18 @@ async function fill(pane, fn){
 // "Earn the 305" is New BPA Training. It is switched on person by person (Coaching > People & teams), so it only shows
 // for people who have it; every other section is switched by team.
 const STAGES = [
-  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch", "hr360_overview", "hr360", "traits", "whybuy", "story", "gatekeeper", "dm_call"]},
+  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch", "hr360_overview", "hr360_mastery", "hr360", "traits", "whybuy", "story", "gatekeeper", "dm_call"]},
   {id: "prospect", tag: "Prospecting", title: "Cold Call. Hot City.", sub: "Prospecting · Find the right buyers, write outreach that gets replies, and book first meetings.", practices: ["cold_call", "networking"]},
   {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery", "objections_discovery"]},
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
   {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: ["objections_close", "negotiation", "asking", "premium", "champion"]},
 ];
-const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360: "C1", whybuy: "WB", story: "OS", gatekeeper: "FD", dm_call: "DM"};
+const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", whybuy: "WB", story: "OS", gatekeeper: "FD", dm_call: "DM"};
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
-    : p.steps && !p.passed ? `<span class="tool-note">${storyChecks(p.steps)} <span style="margin-left:8px">${p.steps.filter(x => x.done).length} of ${p.steps.length} stories owned</span></span><span class="tool-go">Open</span>`
-    : p.passed && p.steps ? `<span class="tool-note">${storyChecks(p.steps)} <span style="margin-left:8px">All three stories owned.</span></span><span class="pill" style="background:var(--green-bg);color:var(--green-t);font-weight:800;border:1px solid var(--green-line)"><span aria-hidden="true">✓</span> Passed</span>`
+    : p.steps && !p.passed ? `<span class="tool-note">${storyChecks(p.steps, false, p.steps_label)} <span style="margin-left:8px">${p.steps.filter(x => x.done).length} of ${p.steps.length} ${esc(p.steps_label || "stories owned")}</span></span><span class="tool-go">Open</span>`
+    : p.passed && p.steps ? `<span class="tool-note">${storyChecks(p.steps, false, p.steps_label)} <span style="margin-left:8px">All ${p.steps.length} ${esc(p.steps_label || "stories owned")}.</span></span><span class="pill" style="background:var(--green-bg);color:var(--green-t);font-weight:800;border:1px solid var(--green-line)"><span aria-hidden="true">✓</span> Passed</span>`
     : p.passed ? `<span class="tool-note">Complete. Your results are in History.</span><span class="pill" style="background:var(--green-bg);color:var(--green-t);font-weight:800;border:1px solid var(--green-line)"><span aria-hidden="true">✓</span> Passed</span>`
     : p.graded_calls ? `<span class="tool-stats">
         <span><b>Level</b><span style="font-weight:800">${esc(p.level)}</span></span>
@@ -590,7 +590,7 @@ async function renderHub(){
     const list = await practiceList();
     const placed = new Set(STAGES.flatMap(s => s.practices));
     const shut = stagesShut();
-    const inStage = s => list.filter(p => s.practices.includes(p.id) || (s.id === "prospect" && !placed.has(p.id)));
+    const inStage = s => list.filter(p => !p.hidden && (s.practices.includes(p.id) || (s.id === "prospect" && !placed.has(p.id))));
     const hasEarn = !!(ME && (ME.earn305 || ME.super_admin));
     document.documentElement.classList.toggle("has-earn", hasEarn);
     pane.replaceChildren(h(STAGES.filter(s => !s.person || hasEarn).map(s => `
@@ -1456,7 +1456,7 @@ function whyPanel(r){
 // Built from the team's documents. Three steps in order: the training screens, a multiple-choice test, then a recorded
 // answer to one question. Only the recording is scored. The content comes from the practice server for people who have
 // the training; none of it ships in this page. To add a training, add its id here (and on the server).
-const LESSONS = new Set(["hr360_overview", "hr360"]);
+const LESSONS = new Set(["hr360_overview", "hr360_mastery", "hr360"]);
 const isLesson = x => LESSONS.has((x && x.practice) || x);
 function mountRecorder(box, o){      // o: {S, cardId, practice, label, done}
   const S = o.S;
@@ -1510,7 +1510,10 @@ async function paneTabLesson(pane, practice){
   let page = 0;
   const steps = at => { const done = [P.lesson_done, P.test_done, false], names = ["Training", "Test", "Record"];
     return `<div class="row" role="list" aria-label="Steps" style="gap:6px;flex-wrap:wrap">${names.map((n, i) => `<span role="listitem" class="pill" style="font-weight:800;${i === at ? "background:var(--stage, var(--pink));color:#fff" : done[i] ? "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)" : ""}">${done[i] && i !== at ? "✓ " : (i + 1) + " "}${n}</span>`).join("")}</div>`; };
-  const head = at => `<div class="between" style="gap:10px;flex-wrap:wrap">${steps(at)}<span class="pill">Pass at ${rc.pass_mark || 4}</span></div>`;
+  const CH = rc.chapter, chSteps = (rc.chapters || []).map(c => ({title: c.title, done: (rc.owned || []).includes(c.id)}));
+  const where = CH ? `${rc.lesson_title} · chapter ${CH.number} of ${CH.of} · ${CH.title}` : rc.lesson_title;
+  const head = at => `${CH ? `<div class="between" style="gap:10px;flex-wrap:wrap"><div class="muted" style="font-size:14px">${storyChecks(chSteps, false, "chapters passed")} <span style="margin-left:6px">${(rc.owned || []).length} of ${CH.of} chapters passed</span></div></div>` : ""}
+    <div class="between" style="gap:10px;flex-wrap:wrap">${steps(at)}<span class="pill">Pass at ${rc.pass_mark || 4}</span></div>`;
   const dl = rc.sheet ? `<button type="button" class="btn ghost small" id="lsdl">${esc(rc.sheet.label)}</button><span class="faint" id="lsdlmsg" style="font-size:13px"></span>` : "";
   const wireDl = () => { const btn = document.getElementById("lsdl"); if (!btn) return;
     btn.onclick = async () => { const msg = document.getElementById("lsdlmsg"), was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing…"; msg.textContent = "";
@@ -1525,7 +1528,7 @@ async function paneTabLesson(pane, practice){
   function training(review){
     const s = screens[page] || {}, last = page === screens.length - 1;
     pane.replaceChildren(h(`${head(0)}
-      <div><div class="eyebrow" style="color:var(--pink-t)">${esc(rc.lesson_title)} · training · ${page + 1} of ${screens.length}</div>
+      <div><div class="eyebrow" style="color:var(--pink-t)">${esc(where)} · training · ${page + 1} of ${screens.length}</div>
         <div aria-hidden="true" style="height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden"><div style="height:100%;width:${Math.round((page + 1) / screens.length * 100)}%;background:var(--stage, var(--pink))"></div></div></div>
       <div class="card stack" style="gap:14px">
         <h2 style="margin:0;font-size:26px;font-weight:800;line-height:1.15">${esc(s.title || "")}</h2>
@@ -1552,7 +1555,7 @@ async function paneTabLesson(pane, practice){
   function test(only, shown){      // only: ids still to answer; shown: {id: {answer, why}} from the last check
     const qs = (rc.questions || []).filter(q => !only || only.includes(q.id)), ans = {};
     pane.replaceChildren(h(`${head(1)}
-      <div><div class="eyebrow" style="color:var(--pink-t)">${esc(rc.lesson_title)} · test</div>
+      <div><div class="eyebrow" style="color:var(--pink-t)">${esc(where)} · test</div>
         <h2 style="margin:6px 0 2px;font-size:26px;font-weight:800;line-height:1.15">${only ? "The ones you missed" : "Check what stuck"}</h2>
         <div style="font-size:16px;color:var(--text2);line-height:1.45">${only ? "The right answer is shown under each one. Read it, then answer again." : `${qs.length} questions. This isn't your score. Anything you miss comes back with the answer until you have them all, then you record.`}</div></div>
       ${qs.map((q, i) => `<div class="card stack" style="gap:8px" role="group" aria-label="Question ${i + 1}">
@@ -1578,10 +1581,10 @@ async function paneTabLesson(pane, practice){
   }
 
   function record(fresh){
-    const tips = (screens[screens.length - 1] || {}).points || [];
+    const tips = rc.tips || (screens[screens.length - 1] || {}).points || [];
     pane.replaceChildren(h(`${head(2)}
       ${fresh ? `<div class="card" style="border-color:var(--green-line);background:var(--green-bg);color:var(--green-t);font-weight:800">All of them right. Now say it out loud.</div>` : ""}
-      <div><div class="eyebrow" style="color:var(--pink-t)">${esc(rc.lesson_title)} · your recorded answer · ${S.low} to ${S.high} seconds</div>
+      <div><div class="eyebrow" style="color:var(--pink-t)">${esc(where)} · your recorded answer · ${S.low} to ${S.high} seconds</div>
         <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">"${esc(rc.ask)}"</h2>
         <div style="font-size:16px;color:var(--text2);line-height:1.45">A prospect just asked you this. Answer the way you would across the table. Nobody answers back. This is the part that's scored.</div></div>
       ${tips.length ? `<div class="card stack" style="gap:8px"><div class="eyebrow">Before you record</div>${tips.map(p => `<div style="font-size:15px;line-height:1.5;display:grid;grid-template-columns:12px minmax(0,1fr);gap:8px"><span aria-hidden="true" class="muted">·</span><span>${esc(p)}</span></div>`).join("")}</div>` : ""}
@@ -1596,14 +1599,16 @@ async function paneTabLesson(pane, practice){
 }
 function lessonPanel(r){
   const s = r.lesson; if (!s) return "";
+  const ch = s.chapter, ok = s.take_passed == null ? r.passed : s.take_passed;
   const d = s.delivery || {}, ts = d.target_seconds || [45, 90], tw = d.target_wpm || [130, 170];
   const inr = (v, lo, hi) => v == null ? "var(--muted)" : v >= lo && v <= hi ? "var(--green-t)" : "var(--amber-t)";
   const tile = (label, val, sub, color) => `<div><div class="mono" style="font-size:24px;color:${color || "inherit"}">${val ?? "–"}</div><div class="muted" style="font-size:13px">${label}</div>${sub ? `<div class="faint" style="font-size:12px">${sub}</div>` : ""}</div>`;
   const stop = (label, q) => `<div style="font-size:14px;line-height:1.45;color:var(--amber-t)"><strong>${label}</strong>${typeof q === "string" && q ? ` You said: "${esc(q)}"` : ""}</div>`;
   return `
-    <div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
-      <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed" : "Not passed yet"} · "${esc(s.ask || "")}"</div>
-      <div style="font-size:14px;color:var(--text2)">${r.passed ? "This training is complete and locked." : "To pass you need " + esc((s.need || []).join("; ")) + "."}</div></div>
+    <div class="card stack" style="gap:6px;border-color:${ok ? "var(--green-line)" : "var(--amber-line)"};background:${ok ? "var(--green-bg)" : "var(--amber-bg)"}">
+      <div class="between" style="gap:10px"><div style="font-weight:800;font-size:17px;color:${ok ? "var(--green-t)" : "var(--amber-t)"}">${ch ? (ch.all_owned ? "All " + ch.of + " chapters passed" : ok ? "Chapter passed" : "Chapter not passed yet") + " · " + esc(ch.title) : ok ? "Passed" : "Not passed yet"}</div>${ch ? storyChecks((r._chapters || []).map(c => ({title: c.title, done: (ch.owned || []).includes(c.id)})), true, "chapters passed") : ""}</div>
+      <div style="font-size:15px;font-weight:700">"${esc(s.ask || "")}"</div>
+      <div style="font-size:14px;color:var(--text2)">${r.passed ? "This training is complete and locked." : ok && ch ? `That's ${(ch.owned || []).length} of ${ch.of}. The next chapter is ready.` : "To pass you need " + esc((s.need || []).join("; ")) + "."}</div></div>
     ${s.commitment || s.competitor || (s.facts_wrong || []).length ? `<div class="card stack" style="gap:8px;border-color:var(--amber-line)">
       <div class="eyebrow" style="color:var(--amber-t)">What kept this take from counting</div>
       ${s.commitment ? stop("You committed a result to the prospect. Say what clients saw, not what they'll get.", s.commitment) : ""}
@@ -1618,19 +1623,19 @@ function lessonPanel(r){
         ${tile("Words a minute", d.wpm, `aim ${tw[0]} to ${tw[1]}`, inr(d.wpm, tw[0], tw[1]))}
         ${tile("Ums and uhs", d.fillers, "", d.fillers > 3 ? "var(--amber-t)" : "var(--green-t)")}</div>
       ${s.voice && s.voice.headline ? `<div style="font-size:15px;line-height:1.5"><strong>${esc(s.voice.headline)}.</strong> ${esc(s.voice.advice || "")}</div>` : ""}</div>
-    <div class="card stack" style="gap:6px"><div class="eyebrow">${s.kind === "explain" ? "What you covered" : "Proof points you used"} · ${(s.facts_used || []).length}</div>
-      ${(s.facts_used || []).length ? s.facts_used.map(f => `<div style="font-size:14px;line-height:1.5;display:grid;grid-template-columns:18px minmax(0,1fr);gap:6px"><span aria-hidden="true" style="font-weight:800;color:var(--green-t)">✓</span><span>${esc(f)}</span></div>`).join("") : `<div class="muted" style="font-size:14px">${s.kind === "explain" ? "Not enough came through to count. Start with the idea, then give it shape." : "No proof point came through exactly. Pick two or three and say the numbers as they are."}</div>`}</div>
+    <div class="card stack" style="gap:6px"><div class="eyebrow">${s.kind === "explain" ? "What you covered" : s.kind === "mastery" ? "Details you got right" : "Proof points you used"} · ${(s.facts_used || []).length}</div>
+      ${(s.facts_used || []).length ? s.facts_used.map(f => `<div style="font-size:14px;line-height:1.5;display:grid;grid-template-columns:18px minmax(0,1fr);gap:6px"><span aria-hidden="true" style="font-weight:800;color:var(--green-t)">✓</span><span>${esc(f)}</span></div>`).join("") : `<div class="muted" style="font-size:14px">${s.kind === "mastery" ? "No detail from the chapter came through accurately. Pick three and say them as they are." : s.kind === "explain" ? "Not enough came through to count. Start with the idea, then give it shape." : "No proof point came through exactly. Pick two or three and say the numbers as they are."}</div>`}</div>
     ${s.said ? `<details class="card"><summary style="cursor:pointer;font-weight:700">What you said</summary><div style="font-size:15px;line-height:1.5;margin-top:10px">${esc(s.said)}</div></details>` : ""}`;
 }
 // ----------------------------------------------------------------------- own the story (Earn the 305: New BPA Training)
 // A published client story stays on the screen as facts. The rep records it in their own words as "a client of ours".
 // One story at a time: owning one loads the next, and owning all three completes the training. The recording goes to
 // the practice server, which turns it into text, measures the delivery and scores it. The audio is not kept.
-function storyChecks(steps, big){
+function storyChecks(steps, big, what){
   if (!steps || !steps.length) return "";
   const s = big ? 26 : 22;
-  return `<span role="img" aria-label="${steps.filter(x => x.done).length} of ${steps.length} stories owned" style="display:inline-flex;gap:5px;vertical-align:middle">${steps.map(x =>
-    `<span title="${esc(x.title)}${x.done ? ": owned" : ""}" style="width:${s}px;height:${s}px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:${s - 9}px;font-weight:800;${x.done ? "background:var(--green);color:#fff;border:1.5px solid var(--green)" : "background:transparent;color:transparent;border:1.5px dashed var(--line2)"}">✓</span>`).join("")}</span>`;
+  return `<span role="img" aria-label="${steps.filter(x => x.done).length} of ${steps.length} ${what || "stories owned"}" style="display:inline-flex;gap:5px;vertical-align:middle">${steps.map(x =>
+    `<span title="${esc(x.title)}${x.done ? ": done" : ""}" style="width:${s}px;height:${s}px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:${s - 9}px;font-weight:800;${x.done ? "background:var(--green);color:#fff;border:1.5px solid var(--green)" : "background:transparent;color:transparent;border:1.5px dashed var(--line2)"}">✓</span>`).join("")}</span>`;
 }
 async function paneTabStory(pane, practice){
   const [card, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/progress?practice=" + encodeURIComponent(practice))]);
@@ -3027,7 +3032,7 @@ async function panePeople(pane){
         <td><div class="row" style="gap:6px;justify-content:flex-end">
           ${u.status==="active" && u.role==="rep" && !u.super_admin && !u.earn305 ? `<button class="btn ghost small" type="button" data-pov="${u.id}" data-on="${u.prospector_override ? 1 : 0}" data-name="${esc(u.name)}" title="Opens Prospector for this rep without a practice run. Ends at midnight." style="${u.prospector_override ? "border-color:#E6217A;color:#E6217A;font-weight:800" : ""}">${u.prospector_override ? "Prospector open today · Undo" : "Open Prospector today"}</button>` : ""}
           ${u.status==="active" && u.role==="rep" && !u.super_admin ? `<button class="btn ghost small" type="button" data-earn="${u.id}" data-on="${u.earn305 ? 1 : 0}" data-name="${esc(u.name)}" title="New BPA Training, switched on for this person only. Stays on until you switch it off." style="${u.earn305 ? "border-color:#1F51FF;color:#1F51FF;font-weight:800" : ""}">${u.earn305 ? "Earn the 305: on · rest locked" : "Earn the 305: off"}</button>` : ""}
-          ${u.training ? Object.values(u.training).map(t => `<span class="chip ${t.passed ? "fwd" : t.tries ? "miss" : "on"}" title="${t.tries} scored, best ${t.best ?? "–"}" style="white-space:nowrap">${esc(t.name)}: ${t.passed ? "passed" : t.steps ? t.steps.filter(x => x.done).length + " of " + t.steps.length + " owned" : t.tries ? "best " + t.best : "not started"}</span>`).join("") : ""}
+          ${u.training ? Object.values(u.training).map(t => `<span class="chip ${t.passed ? "fwd" : t.tries ? "miss" : "on"}" title="${t.tries} scored, best ${t.best ?? "–"}" style="white-space:nowrap">${esc(t.name)}: ${t.passed ? "passed" : t.steps ? t.steps.filter(x => x.done).length + " of " + t.steps.length : t.tries ? "best " + t.best : "not started"}</span>`).join("") : ""}
           ${u.status==="active" && u.id!==ME.id ? `<button class="btn danger small" type="button" data-act="disable" data-id="${u.id}">Disable</button>` : ""}
           ${u.status!=="disabled" && u.id!==ME.id ? `<button class="btn ghost small" type="button" data-reset="${u.id}" data-name="${esc(u.name)}">Reset password</button>` : ""}
           ${SUPER && u.status==="disabled" ? `<button class="btn ghost small" type="button" data-act="enable" data-id="${u.id}">Enable</button>` : ""}
@@ -3971,7 +3976,7 @@ async function renderDebrief(id, a){
     <div class="row" style="gap:16px">
       <div style="width:84px;height:84px;border-radius:50%;border:6px solid ${scoreColor(r.overall)};display:flex;align-items:center;justify-content:center;flex-shrink:0" class="mono"><span style="font-size:22px">${r.overall == null ? "–" : r.overall.toFixed(2)}</span></div>
       <div class="stack" style="gap:4px"><div style="font-size:20px;font-weight:800">${esc(r.band || "")}</div>
-        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : isAsk(a) ? "Five closing moments" : isPrem(a) ? "One question, five buyers" : isChamp(a) ? "Five decision makers you haven't met" : isLesson(a) ? "Training, test and recorded answer" : isStory(a) ? "Client story " + (a.rep_card.number || "") + " of " + (a.rep_card.of || 3) + " · " + esc(a.rep_card.story_title || "") : isTraits(a) ? "Three rounds, no voice" : isWhy(a) ? "Three people, typed" : isGate(a) ? "Front desk · " + esc(a.rep_card.company || "") : isPitch(a) ? "Elevator pitch · " + esc(a.rep_card.target || "") + ", " + esc((a.rep_card.company || "").replace(/^A /, "a ")) : (net || disc || isNeg(a) ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
+        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : isAsk(a) ? "Five closing moments" : isPrem(a) ? "One question, five buyers" : isChamp(a) ? "Five decision makers you haven't met" : isLesson(a) ? (a.rep_card.chapter ? "Chapter " + a.rep_card.chapter.number + " of " + a.rep_card.chapter.of + " · " + esc(a.rep_card.chapter.title) : "Training, test and recorded answer") : isStory(a) ? "Client story " + (a.rep_card.number || "") + " of " + (a.rep_card.of || 3) + " · " + esc(a.rep_card.story_title || "") : isTraits(a) ? "Three rounds, no voice" : isWhy(a) ? "Three people, typed" : isGate(a) ? "Front desk · " + esc(a.rep_card.company || "") : isPitch(a) ? "Elevator pitch · " + esc(a.rep_card.target || "") + ", " + esc((a.rep_card.company || "").replace(/^A /, "a ")) : (net || disc || isNeg(a) ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
         ${isQuiz(a) || isStory(a) || isLesson(a) ? "" : `<div style="font-size:14px;color:var(--text2)">Best possible outcome reached: ${esc(r.reached_best || "–")}</div>`}</div>
     </div>
     ${!isQuiz(a) && !isStory(a) && !isLesson(a) && (r.gap || r.strength) ? `<div class="card stack" style="gap:12px">
@@ -3989,7 +3994,7 @@ async function renderDebrief(id, a){
     ${traitsPanel(r)}
     ${whyPanel(r)}
     ${storyPanel(Object.assign(r, {_titles: (a.rep_card || {}).titles}))}
-    ${lessonPanel(r)}
+    ${lessonPanel(Object.assign(r, {_chapters: (a.rep_card || {}).chapters}))}
     ${r.training ? `<div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
       <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed" : "Not passed yet"}</div>
       <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall ${r.training.pass_mark} or better on a call that reached the decision maker.` : (r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div></div>${cuesCard(r.training.cues)}` : ""}
@@ -4010,7 +4015,7 @@ async function renderDebrief(id, a){
     ${isStory(a) || isLesson(a) ? "" : `<div class="md">${md(r.debrief)}</div>`}
     ${isQuiz(a) || isStory(a) || isLesson(a) ? "" : `<details class="card"><summary style="cursor:pointer;font-weight:700">Transcript</summary>
       <div class="stack" style="gap:8px;margin-top:12px">${(a.transcript||[]).map(t => `<div style="font-size:14px;line-height:1.45"><span class="mono faint">${fmtTime(t.start)}</span> <strong>${esc(t.speaker === "rep" ? "You" : t.speaker === "dm" ? (net || disc ? (a.rep_card.target || "Them").split(" ")[0] : "Prospect") : t.speaker === "gatekeeper" ? "Front desk" : "Voicemail")}${t.interrupted ? " (you cut in)" : t.cut_in ? " (cut you off)" : ""}:</strong> ${esc(t.text)}</div>`).join("")}</div></details>`}
-    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isLesson(a) ? (r.passed ? "Done" : "Record it again") : isStory(a) ? (r.story && r.story.all_owned ? "Done" : r.story && r.story.story_passed ? "Next story" : "Record it again") : isQuiz(a) ? (r.passed ? "Done" : "Try again") : isPitch(a) ? (r.passed ? "Done" : "Record another") : isGate(a) ? (r.passed ? "Done" : "Call again") : isDmCall(a) && r.passed ? "Done" : isObj(a) || isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Next session" : "Next dial"}</button>` : ""}
+    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isLesson(a) ? (r.passed ? "Done" : r.lesson && r.lesson.take_passed ? "Next chapter" : "Record it again") : isStory(a) ? (r.story && r.story.all_owned ? "Done" : r.story && r.story.story_passed ? "Next story" : "Record it again") : isQuiz(a) ? (r.passed ? "Done" : "Try again") : isPitch(a) ? (r.passed ? "Done" : "Record another") : isGate(a) ? (r.passed ? "Done" : "Call again") : isDmCall(a) && r.passed ? "Done" : isObj(a) || isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Next session" : "Next dial"}</button>` : ""}
   </div>`));
   document.getElementById("back").onclick = renderHome;
   wireReview(a);
