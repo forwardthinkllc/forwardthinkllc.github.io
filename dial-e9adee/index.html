@@ -206,6 +206,9 @@ html[data-stage="value"]{--pink:#FFB81C;--pink-t:#7A4700;--pink-bg:#FFF1C7}
 html[data-stage="value"] .btn:not(.ghost):not(.danger){color:#0B2A3B}
 html[data-stage="value"] .btn:not(.ghost):not(.danger):hover:not(:disabled){background:#E5A200}
 html[data-stage="close"]{--pink:#6B3FBF;--pink-t:#47268F;--pink-bg:#EDE5FB}
+/* A highlighted row (something new, or waiting on the rep) always wears the color of the section it is in. */
+.hl{background:var(--pink-bg) !important;border:1px solid var(--pink) !important;border-left:6px solid var(--pink-t) !important;border-radius:12px}
+.hl-tag{display:block;font-size:12px;font-weight:800;color:var(--pink-t);margin-bottom:3px}
 .stage.s-earn{--stage:#1F51FF;--stage-t:#1238C9}
 html[data-stage="earn"]{--pink:#1F51FF;--pink-t:#1238C9;--pink-bg:#E3EAFF}
 html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 20%,var(--pink) 20% 40%,var(--aqua) 40% 60%,var(--sun) 60% 80%,var(--twilight) 80% 100%)}
@@ -756,8 +759,8 @@ async function renderNeedsList(){
         <button class="btn small" type="submit" style="height:48px">Create</button></form>
       <div id="nperr"></div>
       <div class="stack" style="gap:10px">${list.length ? list.map(x => `
-        <button type="button" class="nrow" data-id="${x.id}"${x.from_oa && x.waiting ? ` style="background:#FFF3CC;border-color:#FFB81C"` : ""}>
-          <span>${x.from_oa && x.waiting ? `<span style="display:block;font-size:12px;font-weight:800;color:#7A5200;margin-bottom:3px">From Opportunity Assessment · WAITING FOR NOTES</span>` : ""}<span style="display:block;font-size:18px;font-weight:800">${esc(x.company)}</span><span class="muted" style="font-size:13px">${esc(x.primary_contact || "Contact not in the notes yet")}</span></span>
+        <button type="button" class="nrow${x.from_oa && x.waiting ? " hl" : ""}" data-id="${x.id}">
+          <span>${x.from_oa && x.waiting ? `<span class="hl-tag">From Opportunity Assessment · WAITING FOR NOTES</span>` : ""}<span style="display:block;font-size:18px;font-weight:800">${esc(x.company)}</span><span class="muted" style="font-size:13px">${esc(x.primary_contact || "Contact not in the notes yet")}</span></span>
           <span><span class="eyebrow" style="display:block">Notes on file</span><span class="ndots">${NEED_KINDS.map(k => `<i class="${x.kinds.includes(k[0]) ? "on" : ""}"></i>`).join("")}</span>
             <span class="faint" style="display:block;font-size:12px;margin-top:4px">${x.kinds.length ? NEED_KINDS.filter(k => x.kinds.includes(k[0])).map(k => k[2].replace(/ Notes$/, "").replace("Post-", "")).join(" · ") : "None yet"}</span></span>
           <span><span class="eyebrow" style="display:block">Critical needs filled</span><span class="mono" style="font-size:18px">${x.needs_filled} of 4</span>
@@ -2110,8 +2113,8 @@ async function paneTabDiscovery(pane, practice, choose){
   const acts = b => `<span class="row" style="gap:14px;align-items:center;flex-shrink:0"><button type="button" data-arch="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--muted);font-size:13px;font-weight:600;text-decoration:underline">Archive</button>
           <button type="button" data-brief="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--green-t);font-weight:700">Practice →</button></span>`;
   const sub = b => `${esc(b.company || "")}${b.created_at ? (fromOA(b) ? " · from Opportunity Assessment " : " · uploaded ") + esc(fmtDate(b.created_at)) : ""}`;
-  const rowNew = b => `<div class="list-item" style="gap:10px;background:#D8F5F7;border:1px solid #7FD3DA;border-left:6px solid #005F68;border-radius:12px;padding:12px 14px;margin:8px 0" data-row="${b.id}"><button type="button" data-brief="${b.id}" style="flex:1;min-width:0;background:none;border:none;padding:0;text-align:left;color:var(--text)">
-        <div style="font-size:12px;font-weight:800;color:#005F68;margin-bottom:3px">${fromOA(b) ? "New from Opportunity Assessment · " : ""}NOT PRACTICED YET</div><div style="font-weight:700">${esc(b.who)}</div>
+  const rowNew = b => `<div class="list-item hl" style="gap:10px;padding:12px 14px;margin:8px 0" data-row="${b.id}"><button type="button" data-brief="${b.id}" style="flex:1;min-width:0;background:none;border:none;padding:0;text-align:left;color:var(--text)">
+        <div class="hl-tag">${fromOA(b) ? "New from Opportunity Assessment · " : ""}NOT PRACTICED YET</div><div style="font-weight:700">${esc(b.who)}</div>
         <div class="muted" style="font-size:13px;margin-top:2px">${sub(b)}</div></button>${acts(b)}</div>`;
   const rowDone = b => `<div class="list-item" style="gap:10px" data-row="${b.id}"><button type="button" data-brief="${b.id}" style="flex:1;min-width:0;background:none;border:none;padding:0;text-align:left;color:var(--text)"><div style="font-weight:700">${esc(b.who)}</div>
         <div class="muted" style="font-size:13px;margin-top:2px">${sub(b)}</div>
