@@ -623,20 +623,13 @@ async function renderHub(){
 // The pre-call planning form, filled in before a Discovery Call. The rep gives the account details and the company's
 // website; the practice server writes the seven answers and puts them on the team's own one-page form. Everything
 // about the prospect stays on the practice server.
-const OA_BOXES = [
-  ["overview", "Company overview and background", "What does this company do, who are their ideal customers, how does their primary product work, and what is the main problem they solve?"],
-  ["mission", "", "This company's mission, vision and values, and any news indicating growth plans or hiring in the present or near future."],
-  ["market", "Industry and market analysis", "Current market trends and opportunities in this company's industry, and the potential impact on the company."],
-  ["benefits", "", "The employee benefits this company provides (include tangible benefits like medical) and how this compares to competitors. Any common HR issues?"],
-  ["reviews", "", "What employees say about leadership, workplace culture and benefits on review sites."],
-  ["people", "", "The people challenges you would expect this company to face compared to its peers and competitors."]];
 function oaHubCard(pane){
   const rows = pane.querySelector("#rows-discover"); if (!rows) return;
   api("/api/oa/access").then(a => {
     if (!a || !a.ok || document.getElementById("oarow")) return;
     const card = h(`<button type="button" class="tool" id="oarow">
       <span class="tool-ic">OA</span>
-      <span><span class="tool-name">Opportunity Assessment</span><span class="tool-blurb">Before a Discovery Call: enter the account and its website, get the pre-call planning form filled in as a one-page PDF.</span></span>
+      <span><span class="tool-name">Opportunity Assessment</span><span class="tool-blurb">Before a Discovery Call: enter the account and its website, download the completed pre-call planning form.</span></span>
       <span class="tool-note"></span><span class="tool-go">Open</span></button>`).firstElementChild;
     rows.prepend(card);
     card.onclick = () => go("#/oa");
@@ -667,7 +660,8 @@ function oaFields(f, idp){
   const inp = (k, label, ph, extra) => `<div><label for="${idp}${k}">${label}</label><input id="${idp}${k}" value="${v(k)}" placeholder="${ph || ""}" autocomplete="off" ${extra || ""}></div>`;
   return `${inp("company", "Company legal name / DBA", "", 'maxlength="140" required')}
     ${inp("website", "Company website", "example.com", 'maxlength="200" required inputmode="url" autocapitalize="none" spellcheck="false"')}
-    ${inp("contact", "Contact name / title", "", 'maxlength="140"')}
+    ${inp("contact", "Contact", "Name", 'maxlength="100"')}
+    ${inp("role", "Role", "Title", 'maxlength="80"')}
     <div><label for="${idp}booked_how">How did you book this DC</label><select id="${idp}booked_how">${["", "Cold call", "Referral", "Drop", "Networking"].map(o => `<option${(f && f.booked_how) === o ? " selected" : ""}>${o}</option>`).join("")}</select></div>
     ${inp("employees", "# of EEs", "", 'maxlength="30" inputmode="numeric"')}
     ${inp("revenue", "Revenue", "", 'maxlength="40"')}
@@ -675,7 +669,7 @@ function oaFields(f, idp){
     <div><label for="${idp}meeting_type">Meeting type</label><select id="${idp}meeting_type"><option value=""></option><option value="virtual"${t === "virtual" ? " selected" : ""}>Virtual</option><option value="in-person"${t === "in-person" ? " selected" : ""}>In-Person</option></select></div>
     ${inp("bpas", "BPAs attending", "", 'maxlength="140"')}`;
 }
-const oaRead = idp => Object.fromEntries(["company", "website", "contact", "booked_how", "employees", "revenue", "meeting", "meeting_type", "bpas"].map(k => [k, document.getElementById(idp + k).value.trim()]));
+const oaRead = idp => Object.fromEntries(["company", "website", "contact", "role", "booked_how", "employees", "revenue", "meeting", "meeting_type", "bpas"].map(k => [k, document.getElementById(idp + k).value.trim()]));
 async function renderOaNew(){
   const pane = pageShell({brand: "Opportunity Assessment", back: {label: "Opportunity Assessments", hash: "#/oa"}});
   pane.replaceChildren(h(`
@@ -684,7 +678,7 @@ async function renderOaNew(){
     <form id="oaform" class="card stack" style="gap:14px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">${oaFields(null, "oa_")}</div>
       <div id="oaerr"></div>
       <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn" type="submit" id="oago">Fill in the form</button></div>
-      <div class="faint" style="font-size:13px">Takes about a minute. You can read and change every answer before you download the PDF.</div></form>`));
+      <div class="faint" style="font-size:13px">Takes about a minute. You get the completed form as a one-page PDF.</div></form>`));
   document.getElementById("oaform").onsubmit = async ev => { ev.preventDefault();
     const btn = document.getElementById("oago"); btn.disabled = true;
     try { const r = await api("/api/oa", {body: oaRead("oa_")}); go("#/oa/" + r.id); }
@@ -694,55 +688,37 @@ async function renderOa(id){
   const pane = pageShell({wide: true, brand: "Opportunity Assessment", back: {label: "Opportunity Assessments", hash: "#/oa"}});
   await fill(pane, async () => oaDraw(pane, await api("/api/oa/" + id)));
 }
-function oaDraw(pane, v, note){
+function oaDraw(pane, v){
   const here = () => { const r = parseRoute(); return r.page === "oa" && r.id === v.id; };
-  const f = v.fields || {}, a = v.answers, m = v.meta || {}, typical = new Set(m.unverified || []);
+  const f = v.fields || {}, qs = v.questions || [];
   if (v.status === "working"){
     pane.replaceChildren(h(`<div class="card stack" style="gap:10px;align-items:center;text-align:center;padding:36px 20px">
-      <div style="font-size:20px;font-weight:800">Writing the assessment for ${esc(v.company)}</div>
-      <div class="muted" style="font-size:15px;line-height:1.45">Reading up on the company and answering the seven boxes. This takes about a minute. You can leave this page; it will be here when you come back.</div></div>`));
+      <div style="font-size:20px;font-weight:800">Filling in the form for ${esc(v.company)}</div>
+      <div class="muted" style="font-size:15px;line-height:1.45">This takes about a minute. You can leave this page; the PDF will be here when you come back.</div></div>`));
     setTimeout(async () => { if (!here()) return; try { const n = await api("/api/oa/" + v.id); if (here()) oaDraw(pane, n); } catch(e){} }, 3000);
     return;
   }
-  const qs = (a && a.questions) || [];
   pane.replaceChildren(h(`
-    <div class="between" style="align-items:flex-end;gap:14px;flex-wrap:wrap"><div><h1 style="margin:0;font-size:28px;font-weight:800">${esc(v.company)}</h1>
-      <div class="muted" style="font-size:14px;margin-top:4px">${esc([f.contact, f.meeting, f.meeting_type === "virtual" ? "Virtual" : f.meeting_type === "in-person" ? "In-Person" : ""].filter(Boolean).join(" · ") || "Pre-call planning")}</div></div>
-      ${a ? `<button class="btn" type="button" id="oapdf">Download the PDF</button>` : ""}</div>
-    <div id="oamsg">${note ? `<div class="note">${esc(note)}</div>` : ""}${v.status === "failed" ? `<div class="err">${esc(v.error || "That run didn't finish.")}</div>` : ""}</div>
-    ${a && m.identified ? `<div class="card stack" style="gap:4px"><div class="eyebrow">The company this describes</div><div style="font-size:16px;line-height:1.45">${esc(m.identified)}</div>
-      <div class="faint" style="font-size:13px">Not the right one? Fix the website under Account details and run it again.</div></div>` : ""}
-    ${a && typical.size ? `<div class="note">Nothing specific was found on this company for the boxes marked "typical". Those answers say what is usual for a company of this size and industry. Check them before you rely on them.</div>` : ""}
-    ${a ? `<div class="stack" style="gap:12px">${OA_BOXES.map(([k, head, ask]) => `${head ? `<div class="eyebrow" style="margin-top:6px">${head}</div>` : ""}
-      <div class="card stack" style="gap:8px"><label for="oab_${k}" style="font-size:14px;line-height:1.4;font-style:italic;color:var(--text2)">${esc(ask)}${typical.has(k) ? ` <span class="pill" style="font-style:normal">typical</span>` : ""}</label>
-        <textarea id="oab_${k}" style="min-height:200px;font-size:15px" maxlength="900">${esc(a[k] || "")}</textarea></div>`).join("")}
-      <div class="eyebrow" style="margin-top:6px">Top questions to ask</div>
-      <div class="card stack" style="gap:8px">${[0, 1, 2].map(i => `<div><label for="oaq${i}">Question ${i + 1}</label><textarea id="oaq${i}" style="min-height:92px;font-size:15px" maxlength="400">${esc(qs[i] || "")}</textarea></div>`).join("")}</div></div>` : ""}
-    <details class="card"${a ? "" : " open"}><summary style="cursor:pointer;font-weight:700">Account details</summary>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:12px">${oaFields(f, "oe_")}</div></details>
-    <div class="row" style="gap:10px;flex-wrap:wrap">${a ? `<button class="btn" type="button" id="oasave">Save my changes</button>` : ""}
-      <button class="btn ghost" type="button" id="oarerun">${a ? "Write it again" : "Run it again"}</button></div>
-    <div class="faint" style="font-size:13px">${a ? "The PDF is the team's form with these answers on it, one page. Save your changes before you download. " : ""}Writing it again replaces all seven answers.</div>`));
+    <div><h1 style="margin:0;font-size:28px;font-weight:800">${esc(v.company)}</h1>
+      <div class="muted" style="font-size:14px;margin-top:4px">${esc([v.contact, f.meeting, f.meeting_type === "virtual" ? "Virtual" : f.meeting_type === "in-person" ? "In-Person" : ""].filter(Boolean).join(" · ") || "Pre-call planning")}</div></div>
+    <div id="oamsg">${v.status === "failed" ? `<div class="err">${esc(v.error || "That run didn't finish.")}</div>` : ""}</div>
+    ${v.ready ? `<button class="btn" type="button" id="oapdf">Download the completed PDF</button>` : ""}
+    ${qs.length ? `<div class="card stack" style="gap:10px"><div class="eyebrow">Questions to ask</div>
+      ${qs.map((q, i) => `<div style="font-size:16px;line-height:1.45;display:grid;grid-template-columns:26px minmax(0,1fr);gap:6px"><strong>${i + 1}.</strong><span>${esc(q)}</span></div>`).join("")}
+      <div class="faint" style="font-size:13px">The first three are on the form.</div></div>` : ""}
+    <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn ghost" type="button" id="oarerun">Run it again</button></div>`));
   const msg = (t, bad) => { document.getElementById("oamsg").innerHTML = t ? `<div class="${bad ? "err" : "note"}">${esc(t)}</div>` : ""; };
-  const body = () => { const b = {fields: oaRead("oe_")};
-    if (a){ b.answers = Object.fromEntries(OA_BOXES.map(([k]) => [k, document.getElementById("oab_" + k).value]));
-      b.answers.questions = [0, 1, 2].map(i => document.getElementById("oaq" + i).value.trim()).filter(Boolean); }
-    return b; };
-  const save = async () => api("/api/oa/" + v.id, {method: "PUT", body: body()});
-  const sv = document.getElementById("oasave");
-  if (sv) sv.onclick = async () => { sv.disabled = true; try { oaDraw(pane, await save(), "Saved."); window.scrollTo({top: 0}); } catch(e){ if (e.message === "signed out") return; sv.disabled = false; msg(e.message, true); window.scrollTo({top: 0}); } };
   document.getElementById("oarerun").onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
-    try { await save(); await api(`/api/oa/${v.id}/rerun`, {method: "POST"}); oaDraw(pane, await api("/api/oa/" + v.id)); window.scrollTo({top: 0}); }
-    catch(e){ if (e.message === "signed out") return; b.disabled = false; msg(e.message, true); window.scrollTo({top: 0}); } };
+    try { await api(`/api/oa/${v.id}/rerun`, {method: "POST"}); oaDraw(pane, await api("/api/oa/" + v.id)); window.scrollTo({top: 0}); }
+    catch(e){ if (e.message === "signed out") return; b.disabled = false; msg(e.message, true); } };
   const pd = document.getElementById("oapdf");
   if (pd) pd.onclick = async () => { const was = pd.textContent; pd.disabled = true; pd.textContent = "Preparing…";
-    try { await save();
-      const res = await fetch(API + `/api/oa/${v.id}/pdf`, {headers: {"Authorization": "Bearer " + TOKEN}});
+    try { const res = await fetch(API + `/api/oa/${v.id}/pdf`, {headers: {"Authorization": "Bearer " + TOKEN}});
       if (!res.ok){ let d = null; try { d = await res.json(); } catch(e){} throw new Error((d && (d.error && d.error.message || d.error || d.detail)) || "Couldn't make the PDF."); }
       const url = URL.createObjectURL(await res.blob()), el = document.createElement("a"); el.href = url;
-      el.download = "Opportunity Assessment - " + (document.getElementById("oe_company").value.trim() || v.company).replace(/[^\w .&-]+/g, "").slice(0, 60) + ".pdf";
+      el.download = "Opportunity Assessment - " + v.company.replace(/[^\w .&-]+/g, "").slice(0, 60) + ".pdf";
       document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); msg(""); }
-    catch(e){ msg(e.message === "Failed to fetch" ? "Can't reach the practice server. It may be offline." : e.message, true); window.scrollTo({top: 0}); }
+    catch(e){ msg(e.message === "Failed to fetch" ? "Can't reach the practice server. It may be offline." : e.message, true); }
     finally { pd.disabled = false; pd.textContent = was; } };
 }
 // ======================================================================= Critical Needs Analysis (Bring Receipts)
