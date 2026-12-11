@@ -69,7 +69,7 @@ label{font-size:13px;font-weight:600;color:var(--text2);display:block;margin-bot
 .anav .ai > button:hover{background:var(--surface2)}
 .anav .ai > button[aria-current="page"]{background:var(--text);color:#fff}
 .anav .adot{width:9px;height:9px;border-radius:50%;background:var(--pink);flex-shrink:0}
-.anav .s-discover .adot{background:#00808B}.anav .s-value .adot{background:#FFB81C}.anav .s-close .adot{background:#6B3FBF}.anav .s-other .adot{background:var(--line2)}
+.anav .s-earn .adot{background:#1F51FF}.anav .s-discover .adot{background:#00808B}.anav .s-value .adot{background:#FFB81C}.anav .s-close .adot{background:#6B3FBF}.anav .s-other .adot{background:var(--line2)}
 .anav .acaret{font-size:11px;opacity:.75}.anav .ahere{font-weight:600;opacity:.9}
 .amenu{position:absolute;top:46px;left:0;z-index:60;min-width:100%;width:max-content;max-width:86vw;background:var(--surface);border:1px solid var(--line2);border-radius:12px;padding:5px;box-shadow:0 10px 28px rgba(11,42,59,.16);display:flex;flex-direction:column;gap:2px}
 .amenu button{height:42px;padding:0 14px;text-align:left;border:none;border-radius:8px;background:transparent;color:var(--text);font-weight:600;font-size:14px;white-space:nowrap}
@@ -206,6 +206,9 @@ html[data-stage="value"]{--pink:#FFB81C;--pink-t:#7A4700;--pink-bg:#FFF1C7}
 html[data-stage="value"] .btn:not(.ghost):not(.danger){color:#0B2A3B}
 html[data-stage="value"] .btn:not(.ghost):not(.danger):hover:not(:disabled){background:#E5A200}
 html[data-stage="close"]{--pink:#6B3FBF;--pink-t:#47268F;--pink-bg:#EDE5FB}
+.stage.s-earn{--stage:#1F51FF;--stage-t:#1238C9}
+html[data-stage="earn"]{--pink:#1F51FF;--pink-t:#1238C9;--pink-bg:#E3EAFF}
+html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 20%,var(--pink) 20% 40%,var(--aqua) 40% 60%,var(--sun) 60% 80%,var(--twilight) 80% 100%)}
 .stage.s-discover{--stage:#00808B;--stage-t:#005F68}
 .nrow{display:grid;grid-template-columns:minmax(0,1.6fr) 1fr 1fr auto;gap:16px;align-items:center;text-align:left;width:100%;border:1px solid var(--line);border-left:6px solid var(--sun);border-radius:12px;padding:14px 18px;background:var(--surface);color:var(--text)}
 .nrow:hover{border-color:var(--line2);border-left-color:var(--sun)}
@@ -530,7 +533,10 @@ async function fill(pane, fn){
 
 // ======================================================================= home: the four stages of a sale
 // Each stage lists its tools. Practices come from the server; Prospector and Plan Mapper are added to their stage when the rep has them.
+// "Earn the 305" is New BPA Training. It is switched on person by person (Coaching > People & teams), so it only shows
+// for people who have it; every other section is switched by team.
 const STAGES = [
+  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: []},
   {id: "prospect", tag: "Prospecting", title: "Cold Call. Hot City.", sub: "Prospecting · Find the right buyers, write outreach that gets replies, and book first meetings.", practices: ["cold_call", "networking"]},
   {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery", "objections_discovery"]},
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
@@ -539,7 +545,7 @@ const STAGES = [
 const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC"};
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
-  const right = !p.available ? `<span class="tool-note"></span><span class="pill">Coming soon</span>`
+  const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
     : p.graded_calls ? `<span class="tool-stats">
         <span><b>Level</b><span style="font-weight:800">${esc(p.level)}</span></span>
         <span><b>Last 7 days</b><span class="mono" style="color:${scoreColor(p.avg_7d)}">${p.avg_7d ?? "–"}</span><span class="muted" style="font-size:12px">${trend}</span></span>
@@ -573,12 +579,15 @@ async function renderHub(){
     const placed = new Set(STAGES.flatMap(s => s.practices));
     const shut = stagesShut();
     const inStage = s => list.filter(p => s.practices.includes(p.id) || (s.id === "prospect" && !placed.has(p.id)));
-    pane.replaceChildren(h(STAGES.map(s => `
+    const hasEarn = !!(ME && (ME.earn305 || ME.super_admin));
+    document.documentElement.classList.toggle("has-earn", hasEarn);
+    pane.replaceChildren(h(STAGES.filter(s => !s.person || hasEarn).map(s => `
       <section class="stage s-${s.id}${shut.includes(s.id) ? " shut" : ""}" id="stage-${s.id}">
         <div class="stage-panel"><h2><button type="button" aria-expanded="${!shut.includes(s.id)}" aria-controls="rows-${s.id}">${esc(s.title)}</button></h2><div class="stage-tag">${esc(s.tag)}</div>
           <div class="stage-sub">${esc(s.sub)}</div><div class="stage-tog" aria-hidden="true"></div></div>
         <div class="rows" id="rows-${s.id}">${inStage(s).map(toolRow).join("")}</div>
       </section>`).join("")));
+    if (ME && ME.in_new_training) pane.prepend(h(`<div class="note" style="margin-bottom:14px"><strong>You're in New BPA Training.</strong> Earn the 305 is yours to work through. The other sections stay locked until your manager opens them.</div>`).firstElementChild);
     pane.style.gap = "0";
     pane.querySelectorAll(".stage-panel").forEach(p => p.onclick = () => {
       const sec = p.parentElement, id = sec.id.slice(6), now = sec.classList.toggle("shut");
@@ -2287,6 +2296,7 @@ async function panePeople(pane){
         <td class="faint" style="font-size:13px">${esc(fmtDate(u.last_login_at)) || "never"}</td>
         <td><div class="row" style="gap:6px;justify-content:flex-end">
           ${u.status==="active" && u.role==="rep" && !u.super_admin ? `<button class="btn ghost small" type="button" data-pov="${u.id}" data-on="${u.prospector_override ? 1 : 0}" data-name="${esc(u.name)}" title="Opens Prospector for this rep without a practice run. Ends at midnight." style="${u.prospector_override ? "border-color:#E6217A;color:#E6217A;font-weight:800" : ""}">${u.prospector_override ? "Prospector open today · Undo" : "Open Prospector today"}</button>` : ""}
+          ${u.status==="active" && u.role==="rep" && !u.super_admin ? `<button class="btn ghost small" type="button" data-earn="${u.id}" data-on="${u.earn305 ? 1 : 0}" data-name="${esc(u.name)}" title="New BPA Training, switched on for this person only. Stays on until you switch it off." style="${u.earn305 ? "border-color:#1F51FF;color:#1F51FF;font-weight:800" : ""}">${u.earn305 ? "Earn the 305: on · rest locked" : "Earn the 305: off"}</button>` : ""}
           ${u.status==="active" && u.id!==ME.id ? `<button class="btn danger small" type="button" data-act="disable" data-id="${u.id}">Disable</button>` : ""}
           ${u.status!=="disabled" && u.id!==ME.id ? `<button class="btn ghost small" type="button" data-reset="${u.id}" data-name="${esc(u.name)}">Reset password</button>` : ""}
           ${SUPER && u.status==="disabled" ? `<button class="btn ghost small" type="button" data-act="enable" data-id="${u.id}">Enable</button>` : ""}
@@ -2346,6 +2356,15 @@ async function panePeople(pane){
     const out = document.getElementById("linkout");
     if (note && out) out.replaceChildren(h(`<div class="note">${esc(note)}</div>`));
   });
+  // "Earn the 305" (New BPA Training) for one person. Stays on until switched off.
+  pane.querySelectorAll("[data-earn]").forEach(b => b.onclick = async () => {
+    const on = b.dataset.on !== "1", out = document.getElementById("linkout");
+    b.disabled = true;
+    try { await api(`/api/admin/users/${b.dataset.earn}/earn305`, {method: "PUT", body: {on}});
+      await renderHome();
+      const o2 = document.getElementById("linkout");
+      if (o2) o2.replaceChildren(h(`<div class="note">${esc(b.dataset.name)}: Earn the 305 is ${on ? "on. They see it the next time they open the home screen, and every other section is locked for them until you switch this off." : "off. They are back to whatever their team has switched on."}</div>`)); }
+    catch(err){ b.disabled = false; if (out) out.replaceChildren(h(`<div class="err">${esc(err.message)}</div>`)); } });
   // Prospector for one rep, today only: skips the practice run. It ends by itself at midnight Eastern.
   pane.querySelectorAll("[data-pov]").forEach(b => b.onclick = async () => {
     const on = b.dataset.on !== "1", out = document.getElementById("linkout");
