@@ -2105,7 +2105,7 @@ async function paneTabDiscovery(pane, practice, choose){
     <div id="bmsg"></div>
     ${recent.length ? `<div><div class="eyebrow" style="margin-bottom:2px">${waiting.length ? "Ready to practice" : "Or practice one you've uploaded"}</div>
       ${recent.map(b => `<div class="list-item" style="gap:10px;${fresh(b) ? "background:#D8F5F7;border:1px solid #7FD3DA;border-left:6px solid #005F68;border-radius:12px;padding:12px 14px;margin:8px 0" : ""}" data-row="${b.id}"><button type="button" data-brief="${b.id}" style="flex:1;min-width:0;background:none;border:none;padding:0;text-align:left;color:var(--text)">
-        ${fresh(b) ? `<div style="font-size:12px;font-weight:800;color:#005F68;margin-bottom:3px">New from Opportunity Assessment · not practiced yet</div>` : ""}<div style="font-weight:700">${esc(b.who)}</div>
+        ${fresh(b) ? `<div style="font-size:12px;font-weight:800;color:#005F68;margin-bottom:3px">New from Opportunity Assessment · NOT PRACTICED YET</div>` : ""}<div style="font-weight:700">${esc(b.who)}</div>
         <div class="muted" style="font-size:13px;margin-top:2px">${esc(b.company || "")}${b.created_at ? (fromOA(b) ? " · from Opportunity Assessment " : " · uploaded ") + esc(fmtDate(b.created_at)) : ""}</div></button>
         <span class="row" style="gap:14px;align-items:center;flex-shrink:0"><button type="button" data-arch="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--muted);font-size:13px;font-weight:600;text-decoration:underline">Archive</button>
           <button type="button" data-brief="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--green-t);font-weight:700">Practice →</button></span></div>`).join("")}
