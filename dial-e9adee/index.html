@@ -322,7 +322,7 @@ const isQuiz = x => isTraits(x) || isWhy(x);     // typed or tapped trainings: n
 const isStory = x => ((x && x.practice) || x) === "story";
 const isGate = x => ((x && x.practice) || x) === "gatekeeper";
 const isDmCall = x => ((x && x.practice) || x) === "dm_call";
-const nounFor = x => isLesson(x) ? "answer" : isStory(x) ? "story" : isTraits(x) ? "try" : isWhy(x) ? "answers" : isPitch(x) ? "pitch" : isNet(x) ? "conversation" : isDisc(x) ? "meeting" : isObj(x) || isNeg(x) || isAsk(x) || isPrem(x) || isChamp(x) ? "session" : "call";
+const nounFor = x => ((x && x.practice) || x) === "abx_roe" ? "try" : isLesson(x) ? "answer" : isStory(x) ? "story" : isTraits(x) ? "try" : isWhy(x) ? "answers" : isPitch(x) ? "pitch" : isNet(x) ? "conversation" : isDisc(x) ? "meeting" : isObj(x) || isNeg(x) || isAsk(x) || isPrem(x) || isChamp(x) ? "session" : "call";
 // Cold calls: what the prospect's tone means, and a nudge that never gives away what's behind it.
 const PHONE_TIPS = {
   warm:       [7,   "Warming up",          "They're comfortable. Keep it short and keep asking about them."],
@@ -545,13 +545,13 @@ async function fill(pane, fn){
 // "Earn the 305" is New BPA Training. It is switched on person by person (Coaching > People & teams), so it only shows
 // for people who have it; every other section is switched by team.
 const STAGES = [
-  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch", "hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore", "traits", "whybuy", "story", "gatekeeper", "dm_call"]},
+  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch", "hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore", "traits", "whybuy", "story", "abx_roe", "gatekeeper", "dm_call"]},
   {id: "prospect", tag: "Prospecting", title: "Cold Call. Hot City.", sub: "Prospecting · Find the right buyers, write outreach that gets replies, and book first meetings.", practices: ["cold_call", "networking"]},
   {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery", "objections_discovery"]},
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
   {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: ["objections_close", "negotiation", "asking", "premium", "champion"]},
 ];
-const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", hrcore: "HC", whybuy: "WB", story: "OS", gatekeeper: "FD", dm_call: "DM"};
+const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", hrcore: "HC", whybuy: "WB", story: "OS", abx_roe: "AX", gatekeeper: "FD", dm_call: "DM"};
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
@@ -1479,8 +1479,9 @@ function whyPanel(r){
 // Built from the team's documents. Three steps in order: the training screens, a multiple-choice test, then a recorded
 // answer to one question. Only the recording is scored. The content comes from the practice server for people who have
 // the training; none of it ships in this page. To add a training, add its id here (and on the server).
-const LESSONS = new Set(["hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore"]);
+const LESSONS = new Set(["hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore", "abx_roe"]);
 const isLesson = x => LESSONS.has((x && x.practice) || x);
+const isLQuiz = a => !!(a && a.rep_card && a.rep_card.quiz_only);     // a lesson training scored on its quiz: nothing is recorded
 function mountRecorder(box, o){      // o: {S, cardId, practice, label, done}
   const S = o.S;
   let stream = null, rec = null, chunks = [], t0 = 0, tick = null, blob = null, url = null, secs = 0;
@@ -1531,12 +1532,13 @@ async function paneTabLesson(pane, practice){
   const [card, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const rc = card.rep_card, P = rc.progress || {}, screens = rc.lesson || [], S = rc.seconds || {low: 45, high: 90, cap: 120};
   let page = 0;
-  const steps = at => { const done = [P.lesson_done, P.test_done, false], names = ["Training", "Test", "Record"];
+  const Q = !!rc.quiz_only, qans = {}, qtotal = (rc.questions || []).length;     // quiz only: the quiz is the score
+  const steps = at => { const done = Q ? [P.lesson_done, false] : [P.lesson_done, P.test_done, false], names = Q ? ["Training", "Quiz"] : ["Training", "Test", "Record"];
     return `<div class="row" role="list" aria-label="Steps" style="gap:6px;flex-wrap:wrap">${names.map((n, i) => `<span role="listitem" class="pill" style="font-weight:800;${i === at ? "background:var(--stage, var(--pink));color:#fff" : done[i] ? "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)" : ""}">${done[i] && i !== at ? "✓ " : (i + 1) + " "}${n}</span>`).join("")}</div>`; };
   const CH = rc.chapter, chSteps = (rc.chapters || []).map(c => ({title: c.title, done: (rc.owned || []).includes(c.id)}));
   const where = CH ? `${rc.lesson_title} · chapter ${CH.number} of ${CH.of} · ${CH.title}` : rc.lesson_title;
   const head = at => `${CH ? `<div class="between" style="gap:10px;flex-wrap:wrap"><div class="muted" style="font-size:14px">${storyChecks(chSteps, false, "chapters passed")} <span style="margin-left:6px">${(rc.owned || []).length} of ${CH.of} chapters passed</span></div></div>` : ""}
-    <div class="between" style="gap:10px;flex-wrap:wrap">${steps(at)}<span class="pill">Pass at ${rc.pass_mark || 4}</span></div>`;
+    <div class="between" style="gap:10px;flex-wrap:wrap">${steps(at)}<span class="pill">${Q ? `Pass: all ${qtotal} right` : `Pass at ${rc.pass_mark || 4}`}</span></div>`;
   const dl = rc.sheet ? `<button type="button" class="btn ghost small" id="lsdl">${esc(rc.sheet.label)}</button><span class="faint" id="lsdlmsg" style="font-size:13px"></span>` : "";
   const wireDl = () => { const btn = document.getElementById("lsdl"); if (!btn) return;
     btn.onclick = async () => { const msg = document.getElementById("lsdlmsg"), was = btn.textContent; btn.disabled = true; btn.textContent = "Preparing…"; msg.textContent = "";
@@ -1561,7 +1563,7 @@ async function paneTabLesson(pane, practice){
       </div>
       <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
         ${page ? `<button class="btn ghost" type="button" id="lsback">Back</button>` : ""}
-        <button class="btn" type="button" id="lsnext">${last ? (review ? "Back to your recording" : P.lesson_done ? "Go to the test" : "I'm ready. Take the test") : "Next"}</button>
+        <button class="btn" type="button" id="lsnext">${last ? (review ? "Back to your recording" : Q ? (P.lesson_done ? "Go to the quiz" : "I'm ready. Take the quiz") : P.lesson_done ? "Go to the test" : "I'm ready. Take the test") : "Next"}</button>
         <span id="lsmsg" class="faint" style="font-size:13px"></span></div>
       ${page === 0 && dl ? `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">${dl}</div>` : ""}`));
     wireDl();
@@ -1570,8 +1572,36 @@ async function paneTabLesson(pane, practice){
       if (!last){ page++; training(review); return top(); }
       if (review){ record(); return top(); }
       const btn = document.getElementById("lsnext"); btn.disabled = true;
-      try { if (!P.lesson_done){ const r = await api(`/api/lesson/${card.id}/trained`, {method: "POST"}); Object.assign(P, r.progress); } test(); top(); }
+      try { if (!P.lesson_done){ const r = await api(`/api/lesson/${card.id}/trained`, {method: "POST"}); Object.assign(P, r.progress); } if (Q) quiz(0); else test(); top(); }
       catch(e){ if (e.message === "signed out") return; btn.disabled = false; document.getElementById("lsmsg").textContent = e.message; }
+    };
+  }
+
+  function quiz(pi){      // one page per part; answers are kept in qans while the rep moves around
+    const parts = (rc.parts || []).length ? rc.parts : [{name: rc.lesson_title, of: qtotal}];
+    let start = 0; for (let i = 0; i < pi; i++) start += parts[i].of;
+    const qs = (rc.questions || []).slice(start, start + parts[pi].of), lastP = pi === parts.length - 1;
+    pane.replaceChildren(h(`${head(1)}
+      <div><div class="eyebrow" style="color:var(--pink-t)">${esc(where)} · quiz · part ${pi + 1} of ${parts.length}</div>
+        <h2 style="margin:6px 0 2px;font-size:26px;font-weight:800;line-height:1.15">${esc(parts[pi].name)}</h2>
+        <div style="font-size:16px;color:var(--text2);line-height:1.45">${qs.length} questions. This is your score: passing takes all ${qtotal} right. You see what you missed after you send it.</div></div>
+      ${qs.map((q, i) => `<div class="card stack" style="gap:8px" role="group" aria-label="Question ${start + i + 1}">
+        <div style="font-size:17px;font-weight:800;line-height:1.35">${esc(q.q)}</div>
+        ${q.options.map((o, k) => `<button type="button" class="qopt" data-q="${esc(q.id)}" data-i="${k}" aria-pressed="${qans[q.id] === k}">${esc(o)}</button>`).join("")}</div>`).join("")}
+      <div id="lsmsg" class="faint" style="font-size:13px"></div>
+      <div class="row" style="gap:10px;flex-wrap:wrap">${pi ? `<button class="btn ghost" type="button" id="lsback">Back</button>` : ""}<button class="btn" type="button" id="lscheck">${lastP ? "Score my answers" : "Next: " + esc(parts[pi + 1].name)}</button><button class="btn ghost" type="button" id="lsreview">Back to the training</button></div>`));
+    const msg = (t, bad) => { const m = document.getElementById("lsmsg"); m.textContent = t; m.style.color = bad ? "var(--red-t)" : ""; };
+    pane.querySelectorAll(".qopt[data-q]").forEach(b => b.onclick = () => { qans[b.dataset.q] = +b.dataset.i;
+      pane.querySelectorAll(`.qopt[data-q="${b.dataset.q}"]`).forEach(x => x.setAttribute("aria-pressed", String(x === b))); msg(""); });
+    if (pi) document.getElementById("lsback").onclick = () => { quiz(pi - 1); top(); };
+    document.getElementById("lsreview").onclick = () => { page = 0; training(false); top(); };
+    document.getElementById("lscheck").onclick = async () => {
+      const left = qs.filter(q => qans[q.id] == null);
+      if (left.length){ const el = pane.querySelector(`.qopt[data-q="${left[0].id}"]`); if (el) el.closest(".card").scrollIntoView({behavior: "smooth", block: "center"}); return msg(`${left.length} still to answer on this page.`, true); }
+      if (!lastP){ quiz(pi + 1); return top(); }
+      const btn = document.getElementById("lscheck"); btn.disabled = true; msg("Checking your answers…");
+      try { await api(`/api/lesson/${card.id}/quiz`, {body: {answers: qans}}); renderDebrief(card.id); }
+      catch(e){ if (e.message === "signed out") return; btn.disabled = false; msg(e.message, true); }
     };
   }
 
@@ -1618,7 +1648,24 @@ async function paneTabLesson(pane, practice){
     document.getElementById("lsreview").onclick = () => { page = 0; training(true); top(); };
     mountRecorder(document.getElementById("recbox"), {S, cardId: card.id, practice, label: "Record your answer", done: "Finish your thought."});
   }
-  if (P.test_done) record(); else if (P.lesson_done) test(); else training(false);
+  if (Q){ if (P.lesson_done) quiz(0); else training(false); }
+  else if (P.test_done) record(); else if (P.lesson_done) test(); else training(false);
+}
+function quizPanel(r){      // a lesson training scored on its quiz (ABX & ROE)
+  const t = r.quiz; if (!t) return "";
+  const items = t.items || [], missed = items.filter(i => !i.correct), right = items.filter(i => i.correct);
+  const line = (label, text) => `<div style="font-size:14px;line-height:1.5"><span class="muted">${label}</span> ${esc(text)}</div>`;
+  const one = i => `<div style="padding-top:12px;border-top:1px solid var(--line)"><span style="display:inline-block" class="chip ${i.correct ? "fwd" : "back"}">${i.correct ? "Right" : "Missed"}</span>
+      <div class="stack" style="gap:4px;margin-top:6px"><div style="font-weight:800;font-size:16px;line-height:1.35">${esc(i.q)}</div>
+      ${i.correct ? "" : line("You picked:", i.you_said || "")}${line("The answer:", i.right || "")}${i.correct ? "" : line("", i.why || "")}</div></div>`;
+  return `
+    <div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
+      <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed" : "Not passed yet"} · ${t.right} of ${t.total} right</div>
+      <div style="font-size:14px;color:var(--text2)">${r.passed ? "Every answer right. This training is complete and locked." : `Passing takes all ${t.total}. Every try deals a different set of questions.`}</div></div>
+    <div class="card" style="display:grid;grid-template-columns:repeat(${(t.parts || []).length || 1},minmax(0,1fr));gap:12px">
+      ${(t.parts || []).map(p => `<div><div class="mono" style="font-size:24px;color:${p.right === p.of ? "var(--green-t)" : "var(--amber-t)"}">${p.right}/${p.of}</div><div class="muted" style="font-size:13px">${esc(p.name)}</div></div>`).join("")}</div>
+    ${missed.length ? `<div class="card stack" style="gap:14px"><div class="eyebrow" style="color:var(--amber-t)">What you missed</div>${missed.map(one).join("")}</div>` : ""}
+    ${right.length ? `<details class="card"><summary style="cursor:pointer;font-weight:700">The ${right.length} you got right</summary><div class="stack" style="gap:14px;margin-top:12px">${right.map(one).join("")}</div></details>` : ""}`;
 }
 function lessonPanel(r){
   const s = r.lesson; if (!s) return "";
@@ -4000,7 +4047,7 @@ async function renderDebrief(id, a){
     <div class="row" style="gap:16px">
       <div style="width:84px;height:84px;border-radius:50%;border:6px solid ${scoreColor(r.overall)};display:flex;align-items:center;justify-content:center;flex-shrink:0" class="mono"><span style="font-size:22px">${r.overall == null ? "–" : r.overall.toFixed(2)}</span></div>
       <div class="stack" style="gap:4px"><div style="font-size:20px;font-weight:800">${esc(r.band || "")}</div>
-        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : isAsk(a) ? "Five closing moments" : isPrem(a) ? "One question, five buyers" : isChamp(a) ? "Five decision makers you haven't met" : isLesson(a) ? (a.rep_card.chapter ? "Chapter " + a.rep_card.chapter.number + " of " + a.rep_card.chapter.of + " · " + esc(a.rep_card.chapter.title) : "Training, test and recorded answer") : isStory(a) ? "Client story " + (a.rep_card.number || "") + " of " + (a.rep_card.of || 3) + " · " + esc(a.rep_card.story_title || "") : isTraits(a) ? "Three rounds, no voice" : isWhy(a) ? "Three people, typed" : isGate(a) ? "Front desk · " + esc(a.rep_card.company || "") : isPitch(a) ? "Elevator pitch · " + esc(a.rep_card.target || "") + ", " + esc((a.rep_card.company || "").replace(/^A /, "a ")) : (net || disc || isNeg(a) ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
+        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : isAsk(a) ? "Five closing moments" : isPrem(a) ? "One question, five buyers" : isChamp(a) ? "Five decision makers you haven't met" : isLesson(a) ? (a.rep_card.chapter ? "Chapter " + a.rep_card.chapter.number + " of " + a.rep_card.chapter.of + " · " + esc(a.rep_card.chapter.title) : isLQuiz(a) ? "Training and a quiz, no voice" : "Training, test and recorded answer") : isStory(a) ? "Client story " + (a.rep_card.number || "") + " of " + (a.rep_card.of || 3) + " · " + esc(a.rep_card.story_title || "") : isTraits(a) ? "Three rounds, no voice" : isWhy(a) ? "Three people, typed" : isGate(a) ? "Front desk · " + esc(a.rep_card.company || "") : isPitch(a) ? "Elevator pitch · " + esc(a.rep_card.target || "") + ", " + esc((a.rep_card.company || "").replace(/^A /, "a ")) : (net || disc || isNeg(a) ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
         ${isQuiz(a) || isStory(a) || isLesson(a) ? "" : `<div style="font-size:14px;color:var(--text2)">Best possible outcome reached: ${esc(r.reached_best || "–")}</div>`}</div>
     </div>
     ${!isQuiz(a) && !isStory(a) && !isLesson(a) && (r.gap || r.strength) ? `<div class="card stack" style="gap:12px">
@@ -4019,13 +4066,14 @@ async function renderDebrief(id, a){
     ${whyPanel(r)}
     ${storyPanel(Object.assign(r, {_titles: (a.rep_card || {}).titles}))}
     ${lessonPanel(Object.assign(r, {_chapters: (a.rep_card || {}).chapters}))}
+    ${quizPanel(r)}
     ${r.training ? `<div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
       <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed" : "Not passed yet"}</div>
       <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall ${r.training.pass_mark} or better on a call that reached the decision maker.` : (r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div></div>${cuesCard(r.training.cues)}` : ""}
     ${isQuiz(a) || isStory(a) || isLesson(a) ? "" : callBlock(r.call_block, net ? "Take this to your next event" : disc ? "Take this to your next real meeting" : null)}
     ${(r.integrity_flags || []).length ? `<div class="row" style="align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;background:var(--amber-bg);border:1px solid var(--amber-line)">${ICON.warn}
       <div style="font-size:14px;line-height:1.45;color:var(--amber-t)"><strong>Integrity flag.</strong> ${esc((r.integrity_flags||[]).map(f => (f.t ? f.t + " " : "") + (f.quote || f.id || "")).join(" · "))}. Your score is capped at 2.5.</div></div>` : ""}
-    <div class="card stack" style="gap:11px"><div class="eyebrow">${isStory(a) || isLesson(a) ? "Scores by quality" : isTraits(a) ? "Scores by round" : isWhy(a) ? "Scores by skill" : isObj(a) ? "Scores by step, across all rounds" : isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) || isPitch(a) || isGate(a) ? "Scores by skill" : "Scores by phase"}</div>${phaseBars(r.phase_scores)}</div>
+    <div class="card stack" style="gap:11px"><div class="eyebrow">${isLQuiz(a) ? "Scores by part" : isStory(a) || isLesson(a) ? "Scores by quality" : isTraits(a) ? "Scores by round" : isWhy(a) ? "Scores by skill" : isObj(a) ? "Scores by step, across all rounds" : isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) || isPitch(a) || isGate(a) ? "Scores by skill" : "Scores by phase"}</div>${phaseBars(r.phase_scores)}</div>
     ${(net || disc) && r.metrics && r.metrics.eye_contact_pct != null ? `<div class="card stack" style="gap:12px">
       <div class="eyebrow">On camera</div>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
@@ -4039,7 +4087,7 @@ async function renderDebrief(id, a){
     ${isStory(a) || isLesson(a) ? "" : `<div class="md">${md(r.debrief)}</div>`}
     ${isQuiz(a) || isStory(a) || isLesson(a) ? "" : `<details class="card"><summary style="cursor:pointer;font-weight:700">Transcript</summary>
       <div class="stack" style="gap:8px;margin-top:12px">${(a.transcript||[]).map(t => `<div style="font-size:14px;line-height:1.45"><span class="mono faint">${fmtTime(t.start)}</span> <strong>${esc(t.speaker === "rep" ? "You" : t.speaker === "dm" ? (net || disc ? (a.rep_card.target || "Them").split(" ")[0] : "Prospect") : t.speaker === "gatekeeper" ? "Front desk" : "Voicemail")}${t.interrupted ? " (you cut in)" : t.cut_in ? " (cut you off)" : ""}:</strong> ${esc(t.text)}</div>`).join("")}</div></details>`}
-    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isLesson(a) ? (r.passed ? "Done" : r.lesson && r.lesson.take_passed ? "Next chapter" : "Record it again") : isStory(a) ? (r.story && r.story.all_owned ? "Done" : r.story && r.story.story_passed ? "Next story" : "Record it again") : isQuiz(a) ? (r.passed ? "Done" : "Try again") : isPitch(a) ? (r.passed ? "Done" : "Record another") : isGate(a) ? (r.passed ? "Done" : "Call again") : isDmCall(a) && r.passed ? "Done" : isObj(a) || isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Next session" : "Next dial"}</button>` : ""}
+    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isLQuiz(a) ? (r.passed ? "Done" : "Try again") : isLesson(a) ? (r.passed ? "Done" : r.lesson && r.lesson.take_passed ? "Next chapter" : "Record it again") : isStory(a) ? (r.story && r.story.all_owned ? "Done" : r.story && r.story.story_passed ? "Next story" : "Record it again") : isQuiz(a) ? (r.passed ? "Done" : "Try again") : isPitch(a) ? (r.passed ? "Done" : "Record another") : isGate(a) ? (r.passed ? "Done" : "Call again") : isDmCall(a) && r.passed ? "Done" : isObj(a) || isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Next session" : "Next dial"}</button>` : ""}
   </div>`));
   document.getElementById("back").onclick = renderHome;
   wireReview(a);
