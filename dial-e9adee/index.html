@@ -298,6 +298,7 @@ const OUTCOMES = {meeting_booked:"Meeting booked", callback_agreed:"Callback agr
   closed_full_price:"Closed at full price", closed_no_cost:"Closed, fees intact", closed_small_trade:"Closed with a small trade", closed_discounted:"Closed, discounted",
   gave_no_deal:"Gave ground, no deal", held_no_deal:"Held the price, no deal",
   passed:"Passed", close:"Close", not_yet:"Not yet", no_pitch:"Nothing to score",
+  put_through:"Put through", voicemail:"Sent to voicemail", route:"Left with a route", route_weak:"Left with a weak route", closed:"Front desk ended it", hung_up:"Hung up early",
   five_both:"Armed and asked, 5 of 5", four_both:"Armed and asked, 4 of 5", three_both:"Armed and asked, 3 of 5", two_both:"Armed and asked, 2 of 5", one_both:"Armed and asked, 1 of 5", none_both:"Never did both",
   five_landed:"Landed 5 of 5", four_landed:"Landed 4 of 5", three_landed:"Landed 3 of 5", two_landed:"Landed 2 of 5", one_landed:"Landed 1 of 5", none_landed:"None landed",
   five_of_five:"5 of 5 committed", four_of_five:"4 of 5 committed", three_of_five:"3 of 5 committed", two_of_five:"2 of 5 committed", one_of_five:"1 of 5 committed",
@@ -315,6 +316,7 @@ const isAsk = x => ((x && x.practice) || x) === "asking";
 const isPrem = x => ((x && x.practice) || x) === "premium";
 const isChamp = x => ((x && x.practice) || x) === "champion";
 const isPitch = x => ((x && x.practice) || x) === "pitch";
+const isGate = x => ((x && x.practice) || x) === "gatekeeper";
 const nounFor = x => isPitch(x) ? "pitch" : isNet(x) ? "conversation" : isDisc(x) ? "meeting" : isObj(x) || isNeg(x) || isAsk(x) || isPrem(x) || isChamp(x) ? "session" : "call";
 // Cold calls: what the prospect's tone means, and a nudge that never gives away what's behind it.
 const PHONE_TIPS = {
@@ -538,13 +540,13 @@ async function fill(pane, fn){
 // "Earn the 305" is New BPA Training. It is switched on person by person (Coaching > People & teams), so it only shows
 // for people who have it; every other section is switched by team.
 const STAGES = [
-  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch"]},
+  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch", "gatekeeper"]},
   {id: "prospect", tag: "Prospecting", title: "Cold Call. Hot City.", sub: "Prospecting · Find the right buyers, write outreach that gets replies, and book first meetings.", practices: ["cold_call", "networking"]},
   {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery", "objections_discovery"]},
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
   {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: ["objections_close", "negotiation", "asking", "premium", "champion"]},
 ];
-const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP"};
+const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", gatekeeper: "FD"};
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
@@ -860,8 +862,17 @@ async function paneTabPracticeOpen(pane, practice){
     <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div>
       <span class="pill">${lines.available ? `${free} of ${lines.total} line${lines.total===1?"":"s"} free` : "Lines paused"}</span></div>
     ${prog.focus ? `<div class="note"><strong>Your focus: ${esc(prog.focus.skill)}.</strong> Some of your calls will lean toward it.</div>` : ""}
+    ${isGate(practice) ? `<div class="card stack" style="gap:8px">
+      <div class="eyebrow">Front desk only · about a minute, ${rc.minutes || 4} at most</div>
+      <div style="font-size:15px;line-height:1.5">You're calling the main line. Whoever answers decides what happens to your call, and the practice ends when they do. The person you're calling for never picks up.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Say who you are.</strong> Name and company, before they ask. If they ask whether it's a sales call, say yes.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>One sentence on why.</strong> Plain enough that they know where to send you. No pitch.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Ask for their help.</strong> They know how this office works. You don't.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>One breath per answer.</strong> The longer you talk, the less likely you get through.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Leave with something.</strong> If you aren't put through, get the direct email and the best time to call.</div>
+      <div class="faint" style="font-size:13px">Pass at ${rc.pass_mark || 4}, with no skill under 3.</div></div>` : ""}
     <div>
-      <div class="eyebrow" style="color:var(--green-t)">Your next dial</div>
+      <div class="eyebrow" style="color:var(--green-t)">${isGate(practice) ? "You're calling for" : "Your next dial"}</div>
       <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">${esc(rc.target.split(",")[0])}</h2>
       <div style="font-size:16px;color:var(--text2)">${esc(rc.target.split(",").slice(1).join(",").trim())}, ${esc(rc.company)}</div>
     </div>
@@ -1133,6 +1144,32 @@ async function paneTabPitch(pane, practice){
       if (n >= S.cap && rec.state !== "inactive") rec.stop(); }, 250);
   }
   idle();
+}
+// Front desk only (Earn the 305): what the front desk did, against the best that was available.
+function gatePanel(r){
+  const g = r.gatekeeper; if (!g) return "";
+  const w = g.who || {}, good = g.reached_best === "yes";
+  const secs = g.seconds == null ? null : Math.round(g.seconds), tgt = g.target_seconds || 75;
+  const tile = (label, val, sub, color) => `<div><div class="mono" style="font-size:24px;color:${color || "inherit"}">${val ?? "–"}</div><div class="muted" style="font-size:13px">${label}</div>${sub ? `<div class="faint" style="font-size:12px">${sub}</div>` : ""}</div>`;
+  return `
+    <div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
+      <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed" : "Not passed yet"}</div>
+      <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall ${g.pass_mark} or better${g.floor ? ", no skill under " + g.floor : ""}, and nothing flagged.` : (r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div></div>
+    <div class="card stack" style="gap:10px"><div class="eyebrow">What the front desk did</div>
+      <div><span class="chip ${good ? "fwd" : g.reached_best === "close" ? "miss" : "back"}">${esc(OUTCOMES[g.outcome] || g.outcome || "")}</span></div>
+      <div style="font-size:15px;line-height:1.5">${esc(g.outcome_text || "")}</div>
+      <div style="font-size:14px;color:var(--text2);line-height:1.5"><span class="muted">The best available on this call:</span> ${esc(g.best_text || "")} ${good ? "<strong style='color:var(--green-t)'>You got it.</strong>" : ""}</div>
+      ${g.how_it_landed ? `<div style="font-size:14px;color:var(--text2);line-height:1.5"><span class="muted">How it sounded to ${esc((w.name || "them").split(" ")[0])}:</span> ${esc(g.how_it_landed)}</div>` : ""}
+      ${(g.left_with || []).length ? `<div style="font-size:14px;line-height:1.5"><span class="muted">You left with:</span> ${esc(g.left_with.join(", "))}</div>` : ""}</div>
+    <div class="card stack" style="gap:12px"><div class="eyebrow">Your time at the front desk</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px">
+        ${tile("seconds on the call", secs, `aim for under ${tgt}`, secs == null ? "" : secs <= tgt ? "var(--green-t)" : secs <= tgt * 2 ? "var(--amber-t)" : "var(--red-t)")}
+        ${tile("your longest answer", g.longest_answer == null ? null : Math.round(g.longest_answer) + "s", "one breath: under 10", g.longest_answer == null ? "" : g.longest_answer <= 10 ? "var(--green-t)" : g.longest_answer <= 15 ? "var(--amber-t)" : "var(--red-t)")}</div>
+      ${g.your_reason ? `<div style="font-size:14px;line-height:1.5"><span class="muted">Your reason for calling:</span> ${esc(g.your_reason)}${g.ran_long ? " It ran long, which made it sound like a pitch." : ""}</div>` : ""}</div>
+    ${g.better_opener || g.better_last_line ? `<div class="card stack" style="gap:10px"><div class="eyebrow">Say it this way next time</div>
+      ${g.better_opener ? `<div><div class="muted" style="font-size:13px">When they pick up</div><div style="font-size:15px;line-height:1.5">“${esc(g.better_opener)}”</div></div>` : ""}
+      ${g.better_last_line ? `<div><div class="muted" style="font-size:13px">When they give you their answer</div><div style="font-size:15px;line-height:1.5">“${esc(g.better_last_line)}”</div></div>` : ""}
+      <div class="faint" style="font-size:12px">Use it for the shape, then say it your way.</div></div>` : ""}`;
 }
 function pitchPanel(r){
   const p = r.pitch; if (!p) return "";
@@ -2744,7 +2781,7 @@ function pickedUp(){
 function serverMessage(m){
   const d = (m && (m.data || m)) || {};
   if (d.type === "connection"){ connWarn(d.state === "weak"); return; }
-  if (d.type === "hangup"){ prospectHungUp(); return; }
+  if (d.type === "hangup"){ prospectHungUp(d.reason); return; }
   if (d.type === "mood"){ if (MOODS.includes(d.mood)){ setMood(d.mood); if (CALL.face) drawFace(); } return; }
   if (d.type === "coach"){ CALL.coach = {reasons: +d.reasons || 0, at: Date.now()}; updateGuide(); return; }
   if (d.type === "extension"){ CALL.ext = {minutes: +d.minutes || 0, at: Date.now()}; updateGuide(); return; }
@@ -3026,12 +3063,13 @@ function addLine(l){ CALL.lines.push(l); const caps = document.getElementById("c
 function wave(kind){ const w = document.getElementById("wave"); if (w) w.className = "wave" + (kind ? " " + kind : ""); if (CALL.face && kind !== "on" && CALL.talking){ CALL.talking = false; drawFace(); } }
 function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
 
-function prospectHungUp(){
+function prospectHungUp(reason){
   if (CALL.ended || CALL.hungUp) return;
   CALL.hungUp = true;
-  if (!CALL.face) try { tones().hangup(); } catch(e){}
+  const through = reason === "put_through";     // front desk practice: being put through is the end of the call, and the win
+  if (!CALL.face && !through) try { tones().hangup(); } catch(e){}
   wave("");
-  const ended = CALL.net ? "Conversation over" : CALL.disc ? "Meeting ended" : "Call ended";
+  const ended = through ? "You're being put through" : reason === "sent_to_voicemail" ? "Sent to voicemail" : CALL.net ? "Conversation over" : CALL.disc ? "Meeting ended" : "Call ended";
   const st = document.querySelector("#call [role=status]");
   if (st) st.textContent = ended;
   else { const c = document.getElementById("clock"); if (c) c.insertAdjacentHTML("afterend", `<div class="pill" style="font-size:13px" role="status">${ended}</div>`); }
@@ -3370,7 +3408,7 @@ async function renderDebrief(id, a){
     <div class="row" style="gap:16px">
       <div style="width:84px;height:84px;border-radius:50%;border:6px solid ${scoreColor(r.overall)};display:flex;align-items:center;justify-content:center;flex-shrink:0" class="mono"><span style="font-size:22px">${r.overall == null ? "–" : r.overall.toFixed(2)}</span></div>
       <div class="stack" style="gap:4px"><div style="font-size:20px;font-weight:800">${esc(r.band || "")}</div>
-        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : isAsk(a) ? "Five closing moments" : isPrem(a) ? "One question, five buyers" : isChamp(a) ? "Five decision makers you haven't met" : isPitch(a) ? "Elevator pitch · " + esc(a.rep_card.target || "") + ", " + esc((a.rep_card.company || "").replace(/^A /, "a ")) : (net || disc || isNeg(a) ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
+        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : isAsk(a) ? "Five closing moments" : isPrem(a) ? "One question, five buyers" : isChamp(a) ? "Five decision makers you haven't met" : isGate(a) ? "Front desk · " + esc(a.rep_card.company || "") : isPitch(a) ? "Elevator pitch · " + esc(a.rep_card.target || "") + ", " + esc((a.rep_card.company || "").replace(/^A /, "a ")) : (net || disc || isNeg(a) ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
         <div style="font-size:14px;color:var(--text2)">Best possible outcome reached: ${esc(r.reached_best || "–")}</div></div>
     </div>
     ${r.gap || r.strength ? `<div class="card stack" style="gap:12px">
@@ -3384,10 +3422,11 @@ async function renderDebrief(id, a){
     ${premPanel(r)}
     ${champPanel(r)}
     ${pitchPanel(r)}
+    ${gatePanel(r)}
     ${callBlock(r.call_block, net ? "Take this to your next event" : disc ? "Take this to your next real meeting" : null)}
     ${(r.integrity_flags || []).length ? `<div class="row" style="align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;background:var(--amber-bg);border:1px solid var(--amber-line)">${ICON.warn}
       <div style="font-size:14px;line-height:1.45;color:var(--amber-t)"><strong>Integrity flag.</strong> ${esc((r.integrity_flags||[]).map(f => (f.t ? f.t + " " : "") + (f.quote || f.id || "")).join(" · "))}. Your score is capped at 2.5.</div></div>` : ""}
-    <div class="card stack" style="gap:11px"><div class="eyebrow">${isObj(a) ? "Scores by step, across all rounds" : isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) || isPitch(a) ? "Scores by skill" : "Scores by phase"}</div>${phaseBars(r.phase_scores)}</div>
+    <div class="card stack" style="gap:11px"><div class="eyebrow">${isObj(a) ? "Scores by step, across all rounds" : isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) || isPitch(a) || isGate(a) ? "Scores by skill" : "Scores by phase"}</div>${phaseBars(r.phase_scores)}</div>
     ${(net || disc) && r.metrics && r.metrics.eye_contact_pct != null ? `<div class="card stack" style="gap:12px">
       <div class="eyebrow">On camera</div>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
@@ -3401,7 +3440,7 @@ async function renderDebrief(id, a){
     <div class="md">${md(r.debrief)}</div>
     <details class="card"><summary style="cursor:pointer;font-weight:700">Transcript</summary>
       <div class="stack" style="gap:8px;margin-top:12px">${(a.transcript||[]).map(t => `<div style="font-size:14px;line-height:1.45"><span class="mono faint">${fmtTime(t.start)}</span> <strong>${esc(t.speaker === "rep" ? "You" : t.speaker === "dm" ? (net || disc ? (a.rep_card.target || "Them").split(" ")[0] : "Prospect") : t.speaker === "gatekeeper" ? "Front desk" : "Voicemail")}${t.interrupted ? " (you cut in)" : t.cut_in ? " (cut you off)" : ""}:</strong> ${esc(t.text)}</div>`).join("")}</div></details>
-    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isPitch(a) ? (r.passed ? "Done" : "Record another") : isObj(a) || isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Next session" : "Next dial"}</button>` : ""}
+    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isPitch(a) ? (r.passed ? "Done" : "Record another") : isGate(a) ? (r.passed ? "Done" : "Call again") : isObj(a) || isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Next session" : "Next dial"}</button>` : ""}
   </div>`));
   document.getElementById("back").onclick = renderHome;
   wireReview(a);
