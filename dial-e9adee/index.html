@@ -704,7 +704,8 @@ function oaDraw(pane, v){
     <div id="oamsg">${v.status === "failed" ? `<div class="err">${esc(v.error || "That run didn't finish.")}</div>` : ""}</div>
     ${v.ready ? `<button class="btn" type="button" id="oapdf">Download the completed PDF</button>` : ""}
     ${qs.length ? `<div class="card stack" style="gap:10px"><div class="eyebrow">Questions to ask</div>
-      ${qs.map((q, i) => `<div style="font-size:16px;line-height:1.45;display:grid;grid-template-columns:26px minmax(0,1fr);gap:6px"><strong>${i + 1}.</strong><span>${esc(q)}</span></div>`).join("")}
+      ${qs.map((x, i) => { const q = typeof x === "string" ? {q: x} : x, why = [q.from ? "Built on: " + q.from : "", q.leads_to ? "Leads to: " + q.leads_to : ""].filter(Boolean).join(" · ");
+        return `<div style="font-size:16px;line-height:1.45;display:grid;grid-template-columns:26px minmax(0,1fr);gap:6px"><strong>${i + 1}.</strong><span>${esc(q.q)}${why ? `<span class="faint" style="display:block;font-size:13px;line-height:1.4;margin-top:2px">${esc(why)}</span>` : ""}</span></div>`; }).join("")}
       <div class="faint" style="font-size:13px">The first three are on the form.</div></div>` : ""}
     <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn ghost" type="button" id="oarerun">Run it again</button></div>`));
   const msg = (t, bad) => { document.getElementById("oamsg").innerHTML = t ? `<div class="${bad ? "err" : "note"}">${esc(t)}</div>` : ""; };
