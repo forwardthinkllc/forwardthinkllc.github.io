@@ -316,9 +316,10 @@ const isAsk = x => ((x && x.practice) || x) === "asking";
 const isPrem = x => ((x && x.practice) || x) === "premium";
 const isChamp = x => ((x && x.practice) || x) === "champion";
 const isPitch = x => ((x && x.practice) || x) === "pitch";
+const isTraits = x => ((x && x.practice) || x) === "traits";
 const isGate = x => ((x && x.practice) || x) === "gatekeeper";
 const isDmCall = x => ((x && x.practice) || x) === "dm_call";
-const nounFor = x => isPitch(x) ? "pitch" : isNet(x) ? "conversation" : isDisc(x) ? "meeting" : isObj(x) || isNeg(x) || isAsk(x) || isPrem(x) || isChamp(x) ? "session" : "call";
+const nounFor = x => isTraits(x) ? "try" : isPitch(x) ? "pitch" : isNet(x) ? "conversation" : isDisc(x) ? "meeting" : isObj(x) || isNeg(x) || isAsk(x) || isPrem(x) || isChamp(x) ? "session" : "call";
 // Cold calls: what the prospect's tone means, and a nudge that never gives away what's behind it.
 const PHONE_TIPS = {
   warm:       [7,   "Warming up",          "They're comfortable. Keep it short and keep asking about them."],
@@ -541,17 +542,17 @@ async function fill(pane, fn){
 // "Earn the 305" is New BPA Training. It is switched on person by person (Coaching > People & teams), so it only shows
 // for people who have it; every other section is switched by team.
 const STAGES = [
-  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch", "gatekeeper", "dm_call"]},
+  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch", "traits", "gatekeeper", "dm_call"]},
   {id: "prospect", tag: "Prospecting", title: "Cold Call. Hot City.", sub: "Prospecting · Find the right buyers, write outreach that gets replies, and book first meetings.", practices: ["cold_call", "networking"]},
   {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery", "objections_discovery"]},
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
   {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: ["objections_close", "negotiation", "asking", "premium", "champion"]},
 ];
-const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", gatekeeper: "FD", dm_call: "DM"};
+const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", gatekeeper: "FD", dm_call: "DM"};
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
-    : p.passed ? `<span class="tool-note">Complete. Your takes are in History.</span><span class="pill" style="background:var(--green-bg);color:var(--green-t);font-weight:800;border:1px solid var(--green-line)"><span aria-hidden="true">✓</span> Passed</span>`
+    : p.passed ? `<span class="tool-note">Complete. Your results are in History.</span><span class="pill" style="background:var(--green-bg);color:var(--green-t);font-weight:800;border:1px solid var(--green-line)"><span aria-hidden="true">✓</span> Passed</span>`
     : p.graded_calls ? `<span class="tool-stats">
         <span><b>Level</b><span style="font-weight:800">${esc(p.level)}</span></span>
         <span><b>Last 7 days</b><span class="mono" style="color:${scoreColor(p.avg_7d)}">${p.avg_7d ?? "–"}</span><span class="muted" style="font-size:12px">${trend}</span></span>
@@ -832,8 +833,8 @@ async function paneTabPractice(pane, practice){
     if (e.code === "training_passed"){   // an Earn the 305 training: the first pass completes it and locks it
       pane.replaceChildren(h(`<div class="card stack" style="gap:12px;align-items:flex-start;border-color:var(--green-line);background:var(--green-bg)">
         <div style="font-size:22px;font-weight:800;color:var(--green-t)"><span aria-hidden="true">✓</span> Passed</div>
-        <div style="font-size:16px;line-height:1.5">${esc(practiceName(practice))} is complete and locked. Your takes and scores are on the History tab.</div>
-        <div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="capgo">Back to your trainings</button><button type="button" class="btn ghost" id="caphist">See your takes</button></div></div>`));
+        <div style="font-size:16px;line-height:1.5">${esc(practiceName(practice))} is complete and locked. Your results are on the History tab.</div>
+        <div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="capgo">Back to your trainings</button><button type="button" class="btn ghost" id="caphist">See your results</button></div></div>`));
       document.getElementById("capgo").onclick = () => go("#/");
       document.getElementById("caphist").onclick = () => go(`#/p/${practice}/history`);
       return;
@@ -856,6 +857,7 @@ async function paneTabPracticeOpen(pane, practice){
   if (isPrem(practice)) return paneTabPremium(pane, practice);
   if (isChamp(practice)) return paneTabChampion(pane, practice);
   if (isPitch(practice)) return paneTabPitch(pane, practice);
+  if (isTraits(practice)) return paneTabTraits(pane, practice);
   const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines?practice=" + encodeURIComponent(practice)), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const free = Math.max(0, lines.total - lines.busy);
   const rc = card.rep_card;
@@ -1260,6 +1262,84 @@ function gatePanel(r){
       ${g.your_reason ? `<div style="font-size:14px;line-height:1.5"><span class="muted">Your reason for calling:</span> ${esc(g.your_reason)}${g.ran_long ? " It ran long, which made it sound like a pitch." : ""}</div>` : ""}</div>
     ${cuesCard(g.cues)}
 `;
+}
+// ----------------------------------------------------------------------- what a good prospect looks like (Earn the 305)
+// No voice. Three short rounds built on the practice server from the team's list of traits. The page gets the questions
+// for one try; the answers are checked on the server, and the recap shows the right answers for those questions only.
+async function paneTabTraits(pane, practice){
+  const [card, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/progress?practice=" + encodeURIComponent(practice))]);
+  const rc = card.rep_card, cf = rc.company_file || {clues: [], checklist: []}, total = rc.questions || 20;
+  const picks = (rc.why || []).concat(rc.where || []);
+  const round = (n, title, ask, qs) => `<div class="stack" style="gap:14px">
+      <div><div class="eyebrow" style="color:var(--pink-t)">Round ${n} · ${title}</div><div class="muted" style="font-size:14px;margin-top:2px">${ask}</div></div>
+      ${qs.map(q => `<div class="card stack" style="gap:8px" role="group" aria-label="${esc(q.trait)}">
+        <div style="font-size:18px;font-weight:800;line-height:1.3">${esc(q.trait)}</div>
+        ${q.options.map((o, i) => `<button type="button" class="qopt" data-q="${esc(q.id)}" data-i="${i}" aria-pressed="false">${esc(o)}</button>`).join("")}</div>`).join("")}</div>`;
+  pane.replaceChildren(h(`
+    <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div><span class="pill">Pass: all ${total} right</span></div>
+    <div>
+      <div class="eyebrow" style="color:var(--pink-t)">What a good prospect looks like · no voice</div>
+      <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">Who is worth your call?</h2>
+      <div style="font-size:16px;color:var(--text2);line-height:1.45">The team looks for 25 traits. They all count the same, and none is required: plenty of clients don't match the whole list. Know why each one matters and where to find it. Three rounds, ${total} answers. Every try deals a different set.</div>
+    </div>
+    ${round(1, "Why it matters", "Pick the team's reason.", rc.why || [])}
+    ${round(2, "Where to look", "Pick the place on the team's list.", rc.where || [])}
+    <div class="stack" style="gap:14px">
+      <div><div class="eyebrow" style="color:var(--pink-t)">Round 3 · Read the company</div><div class="muted" style="font-size:14px;margin-top:2px">A made-up company, and what ten minutes of research turned up.</div></div>
+      <div class="card stack" style="gap:10px">
+        <div style="font-size:20px;font-weight:800">${esc(cf.name || "")}<span style="font-weight:500;color:var(--text2)"> · ${esc(cf.city || "")}</span></div>
+        ${cf.clues.map(c => `<div style="font-size:15px;line-height:1.5"><strong>${esc(c.source)}:</strong> ${esc(c.text)}</div>`).join("")}
+      </div>
+      <div class="card stack" style="gap:8px" role="group" aria-label="Traits the research shows">
+        <div style="font-size:16px;font-weight:800;line-height:1.35">Tap every trait the research shows. Leave the rest.</div>
+        <div class="faint" style="font-size:13px">Only what you can point to. If no line shows it, it doesn't count yet.</div>
+        ${cf.checklist.map(c => `<button type="button" class="qopt" data-c="${esc(c.id)}" aria-pressed="false">${esc(c.trait)}</button>`).join("")}
+      </div>
+    </div>
+    <div id="trmsg" class="faint" style="font-size:13px"></div>
+    <button class="btn" type="button" id="trsend">Score my answers</button>`));
+  const ans = {}, msg = (t, bad) => { const m = document.getElementById("trmsg"); if (m){ m.textContent = t; m.style.color = bad ? "var(--red-t)" : ""; } };
+  const left = () => picks.filter(q => ans[q.id] == null).length;
+  const say = () => msg(left() ? `${left()} of ${picks.length} still to answer in rounds 1 and 2.` : "Rounds 1 and 2 answered. Check round 3, then score it.");
+  pane.querySelectorAll(".qopt[data-q]").forEach(b => b.onclick = () => {
+    ans[b.dataset.q] = +b.dataset.i;
+    pane.querySelectorAll(`.qopt[data-q="${b.dataset.q}"]`).forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    say(); });
+  pane.querySelectorAll(".qopt[data-c]").forEach(b => b.onclick = () => b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")));
+  say();
+  document.getElementById("trsend").onclick = async () => {
+    if (left()){ const first = picks.find(q => ans[q.id] == null), el = pane.querySelector(`.qopt[data-q="${first.id}"]`);
+      if (el) el.closest(".card").scrollIntoView({behavior: "smooth", block: "center"});
+      return msg(`${left()} still to answer. The first one is "${first.trait}".`, true); }
+    const answers = Object.assign({}, ans);
+    pane.querySelectorAll(".qopt[data-c]").forEach(b => { answers[b.dataset.c] = b.getAttribute("aria-pressed") === "true"; });
+    const btn = document.getElementById("trsend"); btn.disabled = true; msg("Checking your answers…");
+    try { await api(`/api/traits/${card.id}/answers`, {body: {answers}}); renderDebrief(card.id); }
+    catch(e){ if (e.message === "signed out") return; btn.disabled = false; msg(e.message, true); }
+  };
+}
+function traitsPanel(r){
+  const t = r.traits; if (!t) return "";
+  const items = t.items || [], missed = items.filter(i => !i.correct), right = items.filter(i => i.correct);
+  const kind = {why: "Why it matters", where: "Where to look", company: "Read the company"};
+  const line = (label, text) => `<div style="font-size:14px;line-height:1.5"><span class="muted">${label}</span> ${esc(text)}</div>`;
+  const one = i => `<div style="padding-top:12px;border-top:1px solid var(--line)"><span style="display:inline-block" class="chip ${i.correct ? "fwd" : "back"}">${i.correct ? "Right" : "Missed"}</span>
+      <div class="stack" style="gap:4px;margin-top:6px"><div style="font-weight:800;font-size:16px">${esc(i.trait)}<span class="faint" style="font-weight:500;font-size:13px"> · ${kind[i.kind] || ""}</span></div>
+      ${i.kind === "company"
+        ? (i.shown
+            ? (i.correct ? "" : line("You left it, but it was there.", "")) + (i.clue ? line(esc(i.clue.source) + ":", i.clue.text) : "")
+            : (i.correct ? "" : line("You tapped it, but nothing showed it.", "")) + (i.clue ? line(esc(i.clue.source) + ":", i.clue.text) : line("Not in the research. To find out, the team looks at:", (i.where_to_check || []).join(", "))))
+          + line("Why it matters:", i.why || "")
+        : (i.correct ? "" : line("You picked:", i.you_said || "")) + line(i.kind === "why" ? "The team's reason:" : "On the team's list:", i.kind === "where" ? (i.all_places || [i.right]).join(", ") : i.right || "")}
+      </div></div>`;
+  return `
+    <div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
+      <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed" : "Not passed yet"} · ${t.right} of ${t.total} right</div>
+      <div style="font-size:14px;color:var(--text2)">${r.passed ? "Every answer right. This training is complete and locked." : `Passing takes all ${t.total}. Every try deals a different set of traits and a different company.`}</div></div>
+    <div class="card" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+      ${(t.parts || []).map(p => `<div><div class="mono" style="font-size:24px;color:${p.right === p.of ? "var(--green-t)" : "var(--amber-t)"}">${p.right}/${p.of}</div><div class="muted" style="font-size:13px">${esc(p.name)}</div></div>`).join("")}</div>
+    ${missed.length ? `<div class="card stack" style="gap:14px"><div class="eyebrow" style="color:var(--amber-t)">What you missed</div>${missed.map(one).join("")}</div>` : ""}
+    ${right.length ? `<details class="card"><summary style="cursor:pointer;font-weight:700">The ${right.length} you got right</summary><div class="stack" style="gap:14px;margin-top:12px">${right.map(one).join("")}</div></details>` : ""}`;
 }
 function pitchPanel(r){
   const p = r.pitch; if (!p) return "";
@@ -3493,15 +3573,15 @@ async function renderDebrief(id, a){
   const r = a.result;
   const dur = a.transcript && a.transcript.length ? a.transcript[a.transcript.length-1].end : 0;
   $app.replaceChildren(h(`<div class="stack" style="gap:22px">
-    <div class="between"><button class="btn ghost small" type="button" id="back">Back</button><div class="mono muted" style="font-size:14px">${esc(fmtDate(a.date))} · ${fmtTime(dur)}</div></div>
+    <div class="between"><button class="btn ghost small" type="button" id="back">Back</button><div class="mono muted" style="font-size:14px">${esc(fmtDate(a.date))}${isTraits(a) ? "" : " · " + fmtTime(dur)}</div></div>
     <div id="revbar">${reviewBar(a)}</div>
     <div class="row" style="gap:16px">
       <div style="width:84px;height:84px;border-radius:50%;border:6px solid ${scoreColor(r.overall)};display:flex;align-items:center;justify-content:center;flex-shrink:0" class="mono"><span style="font-size:22px">${r.overall == null ? "–" : r.overall.toFixed(2)}</span></div>
       <div class="stack" style="gap:4px"><div style="font-size:20px;font-weight:800">${esc(r.band || "")}</div>
-        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : isAsk(a) ? "Five closing moments" : isPrem(a) ? "One question, five buyers" : isChamp(a) ? "Five decision makers you haven't met" : isGate(a) ? "Front desk · " + esc(a.rep_card.company || "") : isPitch(a) ? "Elevator pitch · " + esc(a.rep_card.target || "") + ", " + esc((a.rep_card.company || "").replace(/^A /, "a ")) : (net || disc || isNeg(a) ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
-        <div style="font-size:14px;color:var(--text2)">Best possible outcome reached: ${esc(r.reached_best || "–")}</div></div>
+        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : isAsk(a) ? "Five closing moments" : isPrem(a) ? "One question, five buyers" : isChamp(a) ? "Five decision makers you haven't met" : isTraits(a) ? "Three rounds, no voice" : isGate(a) ? "Front desk · " + esc(a.rep_card.company || "") : isPitch(a) ? "Elevator pitch · " + esc(a.rep_card.target || "") + ", " + esc((a.rep_card.company || "").replace(/^A /, "a ")) : (net || disc || isNeg(a) ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
+        ${isTraits(a) ? "" : `<div style="font-size:14px;color:var(--text2)">Best possible outcome reached: ${esc(r.reached_best || "–")}</div>`}</div>
     </div>
-    ${r.gap || r.strength ? `<div class="card stack" style="gap:12px">
+    ${!isTraits(a) && (r.gap || r.strength) ? `<div class="card stack" style="gap:12px">
       ${r.gap ? `<div class="stack" style="gap:3px"><div class="eyebrow" style="color:var(--amber-t)">Biggest gap · ${esc(r.gap.phase)}</div><div style="font-size:16px;line-height:1.45">${esc(r.gap.text || "")}</div></div>` : ""}
       ${r.strength ? `<div class="stack" style="gap:3px"><div class="eyebrow" style="color:var(--green-t)">Strongest · ${esc(r.strength.phase)}</div><div style="font-size:16px;line-height:1.45">${esc(r.strength.text || "")}</div></div>` : ""}
     </div>` : ""}
@@ -3513,13 +3593,14 @@ async function renderDebrief(id, a){
     ${champPanel(r)}
     ${pitchPanel(r)}
     ${gatePanel(r)}
+    ${traitsPanel(r)}
     ${r.training ? `<div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
       <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed" : "Not passed yet"}</div>
       <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall ${r.training.pass_mark} or better on a call that reached the decision maker.` : (r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div></div>${cuesCard(r.training.cues)}` : ""}
-    ${callBlock(r.call_block, net ? "Take this to your next event" : disc ? "Take this to your next real meeting" : null)}
+    ${isTraits(a) ? "" : callBlock(r.call_block, net ? "Take this to your next event" : disc ? "Take this to your next real meeting" : null)}
     ${(r.integrity_flags || []).length ? `<div class="row" style="align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;background:var(--amber-bg);border:1px solid var(--amber-line)">${ICON.warn}
       <div style="font-size:14px;line-height:1.45;color:var(--amber-t)"><strong>Integrity flag.</strong> ${esc((r.integrity_flags||[]).map(f => (f.t ? f.t + " " : "") + (f.quote || f.id || "")).join(" · "))}. Your score is capped at 2.5.</div></div>` : ""}
-    <div class="card stack" style="gap:11px"><div class="eyebrow">${isObj(a) ? "Scores by step, across all rounds" : isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) || isPitch(a) || isGate(a) ? "Scores by skill" : "Scores by phase"}</div>${phaseBars(r.phase_scores)}</div>
+    <div class="card stack" style="gap:11px"><div class="eyebrow">${isTraits(a) ? "Scores by round" : isObj(a) ? "Scores by step, across all rounds" : isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) || isPitch(a) || isGate(a) ? "Scores by skill" : "Scores by phase"}</div>${phaseBars(r.phase_scores)}</div>
     ${(net || disc) && r.metrics && r.metrics.eye_contact_pct != null ? `<div class="card stack" style="gap:12px">
       <div class="eyebrow">On camera</div>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
@@ -3531,9 +3612,9 @@ async function renderDebrief(id, a){
       </div>
       <div class="faint" style="font-size:12px">Measured in your browser. Nothing was recorded. Not counted in your score yet.</div></div>` : ""}
     <div class="md">${md(r.debrief)}</div>
-    <details class="card"><summary style="cursor:pointer;font-weight:700">Transcript</summary>
-      <div class="stack" style="gap:8px;margin-top:12px">${(a.transcript||[]).map(t => `<div style="font-size:14px;line-height:1.45"><span class="mono faint">${fmtTime(t.start)}</span> <strong>${esc(t.speaker === "rep" ? "You" : t.speaker === "dm" ? (net || disc ? (a.rep_card.target || "Them").split(" ")[0] : "Prospect") : t.speaker === "gatekeeper" ? "Front desk" : "Voicemail")}${t.interrupted ? " (you cut in)" : t.cut_in ? " (cut you off)" : ""}:</strong> ${esc(t.text)}</div>`).join("")}</div></details>
-    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isPitch(a) ? (r.passed ? "Done" : "Record another") : isGate(a) ? (r.passed ? "Done" : "Call again") : isDmCall(a) && r.passed ? "Done" : isObj(a) || isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Next session" : "Next dial"}</button>` : ""}
+    ${isTraits(a) ? "" : `<details class="card"><summary style="cursor:pointer;font-weight:700">Transcript</summary>
+      <div class="stack" style="gap:8px;margin-top:12px">${(a.transcript||[]).map(t => `<div style="font-size:14px;line-height:1.45"><span class="mono faint">${fmtTime(t.start)}</span> <strong>${esc(t.speaker === "rep" ? "You" : t.speaker === "dm" ? (net || disc ? (a.rep_card.target || "Them").split(" ")[0] : "Prospect") : t.speaker === "gatekeeper" ? "Front desk" : "Voicemail")}${t.interrupted ? " (you cut in)" : t.cut_in ? " (cut you off)" : ""}:</strong> ${esc(t.text)}</div>`).join("")}</div></details>`}
+    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isTraits(a) ? (r.passed ? "Done" : "Try again") : isPitch(a) ? (r.passed ? "Done" : "Record another") : isGate(a) ? (r.passed ? "Done" : "Call again") : isDmCall(a) && r.passed ? "Done" : isObj(a) || isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Next session" : "Next dial"}</button>` : ""}
   </div>`));
   document.getElementById("back").onclick = renderHome;
   wireReview(a);
