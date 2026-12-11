@@ -707,10 +707,11 @@ function oaDraw(pane, v){
       ${qs.map((x, i) => { const q = typeof x === "string" ? {q: x} : x, why = [q.from ? "Built on: " + q.from : "", q.leads_to ? "Leads to: " + q.leads_to : ""].filter(Boolean).join(" · ");
         return `<div style="font-size:16px;line-height:1.45;display:grid;grid-template-columns:26px minmax(0,1fr);gap:6px"><strong>${i + 1}.</strong><span>${esc(q.q)}${why ? `<span class="faint" style="display:block;font-size:13px;line-height:1.4;margin-top:2px">${esc(why)}</span>` : ""}</span></div>`; }).join("")}
       <div class="faint" style="font-size:13px">The first three are on the form.</div></div>` : ""}
-    ${v.in_discovery ? `<div class="card stack" style="gap:8px"><div style="font-size:15px;line-height:1.45">This assessment is in Discovery Call Practice, ready to rehearse the meeting. Archive it there when you're done and it leaves this list too.</div>
-      <div><button class="btn ghost small" type="button" id="oaprac">Practice this meeting</button></div></div>` : ""}
+    ${v.in_discovery ? `<div class="card stack" style="gap:8px"><div style="font-size:15px;line-height:1.45">This company is in Discovery Call Practice, ready to rehearse the meeting${v.in_needs ? ", and loaded in Critical Needs Analysis, waiting for your notes" : ""}. Archive it in either place and it leaves this list too.</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost small" type="button" id="oaprac">Practice this meeting</button>${v.in_needs ? `<button class="btn ghost small" type="button" id="oaneeds">Critical Needs Analysis</button>` : ""}</div></div>` : ""}
     <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn ghost" type="button" id="oarerun">Run it again</button></div>`));
   const pr = document.getElementById("oaprac"); if (pr) pr.onclick = () => go("#/p/discovery/practice");
+  const nd = document.getElementById("oaneeds"); if (nd) nd.onclick = () => go("#/needs");
   const msg = (t, bad) => { document.getElementById("oamsg").innerHTML = t ? `<div class="${bad ? "err" : "note"}">${esc(t)}</div>` : ""; };
   document.getElementById("oarerun").onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
     try { await api(`/api/oa/${v.id}/rerun`, {method: "POST"}); oaDraw(pane, await api("/api/oa/" + v.id)); window.scrollTo({top: 0}); }
@@ -755,15 +756,15 @@ async function renderNeedsList(){
         <button class="btn small" type="submit" style="height:48px">Create</button></form>
       <div id="nperr"></div>
       <div class="stack" style="gap:10px">${list.length ? list.map(x => `
-        <button type="button" class="nrow" data-id="${x.id}">
-          <span><span style="display:block;font-size:18px;font-weight:800">${esc(x.company)}</span><span class="muted" style="font-size:13px">${esc(x.primary_contact || "Contact not in the notes yet")}</span></span>
+        <button type="button" class="nrow" data-id="${x.id}"${x.from_oa && x.waiting ? ` style="background:#FFF3CC;border-color:#FFB81C"` : ""}>
+          <span>${x.from_oa && x.waiting ? `<span style="display:block;font-size:12px;font-weight:800;color:#7A5200;margin-bottom:3px">From Opportunity Assessment · WAITING FOR NOTES</span>` : ""}<span style="display:block;font-size:18px;font-weight:800">${esc(x.company)}</span><span class="muted" style="font-size:13px">${esc(x.primary_contact || "Contact not in the notes yet")}</span></span>
           <span><span class="eyebrow" style="display:block">Notes on file</span><span class="ndots">${NEED_KINDS.map(k => `<i class="${x.kinds.includes(k[0]) ? "on" : ""}"></i>`).join("")}</span>
             <span class="faint" style="display:block;font-size:12px;margin-top:4px">${x.kinds.length ? NEED_KINDS.filter(k => x.kinds.includes(k[0])).map(k => k[2].replace(/ Notes$/, "").replace("Post-", "")).join(" · ") : "None yet"}</span></span>
           <span><span class="eyebrow" style="display:block">Critical needs filled</span><span class="mono" style="font-size:18px">${x.needs_filled} of 4</span>
             ${x.total_dollars ? `<span class="faint" style="display:block;font-size:12px">${money(x.total_dollars)} a year</span>` : ""}</span>
           <span style="font-weight:800;color:var(--pink-t)">Open</span></button>`).join("")
         : `<div class="note">No open prospects. Start one after a discovery meeting and upload your call notes.</div>`}</div>
-      <div class="faint" style="font-size:13px">A prospect leaves this list when you mark it Proposal Complete. Its notes and saved details are deleted with it.</div>`));
+      <div class="faint" style="font-size:13px">A prospect leaves this list when you mark it Proposal Complete or DC Canceled. Its notes and saved details are deleted with it. If it came from an Opportunity Assessment, the assessment and its Discovery Call Practice meeting are archived too.</div>`));
     const form = document.getElementById("npform");
     document.getElementById("npnew").onclick = () => { form.classList.toggle("hidden"); document.getElementById("npname").focus(); };
     form.onsubmit = async ev => { ev.preventDefault(); const name = document.getElementById("npname").value.trim(); if (!name) return;
@@ -795,7 +796,8 @@ function needsDraw(pane, v, msg){
   pane.replaceChildren(h(`
     <div class="between" style="align-items:flex-start;gap:16px;flex-wrap:wrap"><div><h1 style="margin:0;font-size:30px;font-weight:800;line-height:1.1">${esc(v.company)}</h1>
       <div class="muted" style="font-size:15px;margin-top:4px">${esc(acct.primary_contact || "Contact not in the notes yet")} · opened ${esc(fmtDate(v.created_at))}</div></div>
-      <button class="btn small" type="button" id="ndone" style="background:var(--green);color:#fff">✓ Proposal Complete</button></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost small" type="button" id="ncancel">DC Canceled</button>
+        <button class="btn small" type="button" id="ndone" style="background:var(--green);color:#fff">✓ Proposal Complete</button></div></div>
     <div id="nmsg">${msg || (v.warning ? `<div class="err">${esc(v.warning)}</div>` : "")}</div>
     <div class="ngrid">
       <div class="stack" style="gap:10px"><div class="eyebrow">Notes on file</div>${NEED_KINDS.map(slot).join("")}
@@ -855,18 +857,22 @@ function needsDraw(pane, v, msg){
   // the form as a PDF, filled in the browser from the template kept on the practice server
   document.getElementById("npdf").onclick = async () => { const msg = document.getElementById("npdfmsg"); msg.textContent = "Building the PDF…";
     try { const fresh = await saveAcct(); await needsPdf(fresh, tot()); msg.textContent = "Downloaded."; } catch(e){ msg.textContent = "Couldn't build the PDF: " + e.message; } };
-  // Proposal Complete: one confirmation, then everything is deleted
-  document.getElementById("ndone").onclick = () => {
+  // Proposal Complete or DC Canceled: one confirmation, then everything here is deleted. A prospect that came from an
+  // Opportunity Assessment takes the rest of its thread with it (the assessment, and its Discovery Call Practice meeting).
+  const closeAs = (reason, label, yes) => () => {
     const box = h(`<div class="nmodal" role="dialog" aria-modal="true" aria-labelledby="nmt"><div class="card stack" style="gap:12px;max-width:460px;padding:22px">
-      <div id="nmt" style="font-size:20px;font-weight:800">Mark ${esc(v.company)} as Proposal Complete?</div>
+      <div id="nmt" style="font-size:20px;font-weight:800">Mark ${esc(v.company)} as ${label}?</div>
       <div style="font-size:15px;line-height:1.5;color:var(--text2)">This removes the prospect from your list and deletes its uploaded notes and everything saved from them. It can't be undone.</div>
-      <div class="note" style="font-size:13px">Download the Critical Needs Analysis first if you want to keep a copy.</div>
-      <div class="row" style="gap:10px"><button class="btn ghost" type="button" id="nmno" style="flex:1">Cancel</button><button class="btn" type="button" id="nmyes" style="flex:1;background:var(--green);color:#fff">Yes, it's complete</button></div></div></div>`).firstElementChild;
+      ${v.from_oa ? `<div style="font-size:15px;line-height:1.5;color:var(--text2)">It also archives the rest of this company's thread: its Opportunity Assessment leaves that list, and its Discovery Call Practice meeting moves to the team pool with the person and company removed.</div>` : ""}
+      ${reason === "proposal_complete" ? `<div class="note" style="font-size:13px">Download the Critical Needs Analysis first if you want to keep a copy.</div>` : ""}
+      <div class="row" style="gap:10px"><button class="btn ghost" type="button" id="nmno" style="flex:1">Cancel</button><button class="btn" type="button" id="nmyes" style="flex:1;${reason === "proposal_complete" ? "background:var(--green);color:#fff" : ""}">${yes}</button></div></div></div>`).firstElementChild;
     document.body.appendChild(box);
     document.getElementById("nmno").onclick = () => box.remove();
-    document.getElementById("nmyes").onclick = async () => { try { await api(`/api/needs/prospects/${v.id}/complete`, {method: "POST"}); box.remove(); go("#/needs"); }
+    document.getElementById("nmyes").onclick = async () => { try { await api(`/api/needs/prospects/${v.id}/complete`, {body: {reason}}); box.remove(); go("#/needs"); }
       catch(e){ box.remove(); say(`<div class="err">${esc(e.message)}</div>`); } };
   };
+  document.getElementById("ndone").onclick = closeAs("proposal_complete", "Proposal Complete", "Yes, it's complete");
+  document.getElementById("ncancel").onclick = closeAs("dc_canceled", "DC Canceled", "Yes, it was canceled");
 }
 // Fill the Critical Needs Analysis form. The blank form comes from the practice server (signed-in users only); the text
 // is drawn into its boxes here. Coordinates are points on the 612 x 792 page, measured from the form.
