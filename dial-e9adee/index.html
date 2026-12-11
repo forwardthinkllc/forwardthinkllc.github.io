@@ -2087,8 +2087,13 @@ function discSteps(n){
 }
 async function paneTabDiscovery(pane, practice, choose){
   const home = await api("/api/discovery");
+  // The button at the top goes back one step: from a loaded assessment to the list of assessments, and from the list to All tools.
+  const backBtn = document.getElementById("back");
+  const backTo = list => { if (!backBtn) return; backBtn.textContent = list ? "← Your assessments" : "← All tools";
+    backBtn.onclick = list ? () => { window.scrollTo({top: 0}); fill(pane, () => paneTabDiscovery(pane, practice, true)); } : () => go("#/"); };
   // A meeting that's already set up opens straight to Prepare, unless the rep asked to pick a different assessment.
-  if (home.ready && !choose) return preStart(pane, home.ready, home);
+  if (home.ready && !choose){ backTo(true); return preStart(pane, home.ready, home); }
+  backTo(false);
   // An assessment made in the Opportunity Assessment tool arrives here on its own. Until a meeting has been set up
   // from it, it is marked and kept at the top of the list.
   const fromOA = b => /^Opportunity Assessment - /.test(b.filename || "") && !/\.(docx|pdf|txt|md)$/i.test(b.filename || ""), fresh = b => fromOA(b) && !b.uses;
@@ -2121,7 +2126,7 @@ async function paneTabDiscovery(pane, practice, choose){
       <div class="muted" style="font-size:14px">This takes a few seconds.</div></div>`));
   const build = async (body, label) => {
     building(label || (body.pool ? "Picking a meeting from the pool…" : "Setting up your meeting…"));
-    try { preStart(pane, await api("/api/calls", {body: Object.assign({mode: "voice", practice}, body)}), home); }
+    try { const made = await api("/api/calls", {body: Object.assign({mode: "voice", practice}, body)}); backTo(true); preStart(pane, made, home); }
     catch(e){ await paneTabDiscovery(pane, practice, true); err(e.message); }
   };
   document.getElementById("bfile").onchange = async e => {
