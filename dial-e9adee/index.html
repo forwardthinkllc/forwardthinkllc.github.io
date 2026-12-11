@@ -863,20 +863,7 @@ async function paneTabPracticeOpen(pane, practice){
     <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div>
       <span class="pill">${lines.available ? `${free} of ${lines.total} line${lines.total===1?"":"s"} free` : "Lines paused"}</span></div>
     ${prog.focus ? `<div class="note"><strong>Your focus: ${esc(prog.focus.skill)}.</strong> Some of your calls will lean toward it.</div>` : ""}
-    ${isGate(practice) ? `<div class="card stack" style="gap:8px">
-      <div class="eyebrow">Front desk only · about a minute, ${rc.minutes || 4} at most</div>
-      <div style="font-size:15px;line-height:1.5">You're calling the main line. Whoever answers decides what happens to your call, and the practice ends when they do. The person you're calling for never picks up.</div>
-      <div style="font-size:15px;line-height:1.5"><strong>Say who you are.</strong> Name and company, before they ask. If they ask whether it's a sales call, say yes.</div>
-      <div style="font-size:15px;line-height:1.5"><strong>One sentence on why.</strong> Plain enough that they know where to send you. No pitch.</div>
-      <div style="font-size:15px;line-height:1.5"><strong>Ask for their help.</strong> They know how this office works. You don't.</div>
-      <div style="font-size:15px;line-height:1.5"><strong>One breath per answer.</strong> The longer you talk, the less likely you get through.</div>
-      <div style="font-size:15px;line-height:1.5"><strong>Leave with something.</strong> If you aren't put through, get the direct email and the best time to call.</div>
-      <div class="faint" style="font-size:13px">Pass at ${rc.pass_mark || 4}, with no skill under 3.</div></div>` : ""}
-    ${isDmCall(practice) ? `<div class="card stack" style="gap:8px">
-      <div class="eyebrow">The whole cold call · front desk first</div>
-      <div style="font-size:15px;line-height:1.5">The front desk answers. The person you want is at their desk today, and this office puts good calls through, so getting through is up to you. Be honest, give one plain reason, keep it short.</div>
-      <div style="font-size:15px;line-height:1.5"><strong>Then it's the real call.</strong> Earn thirty seconds, say why you called in their terms, ask about their world, listen, handle the pushback, and ask for the meeting.</div>
-      <div class="faint" style="font-size:13px">Pass at ${rc.pass_mark || 3.6} on a call that reaches the decision maker.</div></div>` : ""}
+    ${FIELD_GUIDE[practice] ? fieldGuide(practice, rc) : ""}
     <div>
       <div class="eyebrow" style="color:var(--green-t)">${isGate(practice) ? "You're calling for" : "Your next dial"}</div>
       <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">${esc(rc.target.split(",")[0])}</h2>
@@ -1151,6 +1138,105 @@ async function paneTabPitch(pane, practice){
   }
   idle();
 }
+// ----------------------------------------------------------------------- field guides (Earn the 305 cold call layers)
+// Guidance for a learning rep: what to have ready, how to sound, what they'll hear and what it means, when to change
+// gears. Topics and tips only. Nothing here is a line to recite: a script is the thing these calls punish.
+const FIELD_GUIDE = {
+  gatekeeper: {
+    kicker: rc => `Front desk only · about a minute, ${rc.minutes || 4} at most`,
+    intro: "You're calling the main line. Whoever answers decides what happens to your call, and the practice ends when they do. The person you're calling for never picks up.",
+    pass: rc => `Pass at ${rc.pass_mark || 4}, with no skill under 3.`,
+    sections: [
+      ["Have these ready before you dial", [
+        "Your name and your company, said first, before they have to ask.",
+        "One reason for the call that fits this kind of business. Look at the industry and size on the card and think about what an owner like that deals with.",
+        "A straight answer to \"is this a sales call?\" and \"is she expecting you?\" The honest answer is the one that works.",
+        "A plain answer to \"what does your company do?\" One or two sentences a stranger could repeat.",
+        "What you'll ask for if you aren't put through: the direct email, and the best time of day."]],
+      ["How to sound", [
+        "Like someone who makes this call every day. Unhurried, level, no apology in your voice.",
+        "Lower your voice at the end of a sentence. A rising tone sounds like asking permission.",
+        "Friendly, not charming. They hear charm all day and it reads as a tactic.",
+        "Slower than feels natural. Nerves speed you up, and speed sounds like a pitch."]],
+      ["What you'll hear, and what it means", [
+        "\"What's this regarding?\" They're deciding where to send you. This is your one sentence.",
+        "\"Is he expecting your call?\" A test of honesty. They already know the answer.",
+        "\"What does your company do?\" They're interested enough to ask. Keep it plain and short.",
+        "\"Can you send an email?\" You've been routed. Arguing ends it; improving the route is still open.",
+        "A pause, or typing. They're deciding. Let the silence sit.",
+        "A second question in a row. Your last answer was too long or too vague."]],
+      ["When to change gears", [
+        "They sound rushed: cut whatever you were going to say in half.",
+        "They warm up or use your name: that's the moment to ask what they'd suggest.",
+        "They repeat a question: answer it more plainly, not more fully.",
+        "They give you their answer: you get one reply. Use it to lock in something useful."]],
+      ["What ends the call", [
+        "Pitching the front desk. They can't buy, and it tells them what the call will be like.",
+        "Sounding like you know the executive when you don't.",
+        "Pushing again after they've given their answer.",
+        "Taking too long. The odds drop the longer you're on."]],
+    ]},
+  dm_call: {
+    kicker: () => "The whole cold call · front desk first",
+    intro: "The front desk answers. The person you want is at their desk today and this office puts good calls through, so getting through is up to you. Then it's the real call.",
+    pass: rc => `Pass at ${rc.pass_mark || 3.6} on a call that reaches the decision maker.`,
+    sections: [
+      ["Have these ready before you dial", [
+        "For the front desk: your name, your company, one plain reason, and an honest answer about why you're calling.",
+        "A guess at what's on this owner's plate. Use the card: the industry, the size, the location. Hiring, keeping people, the owner's own time, rules across state lines, benefits costs.",
+        "Two or three questions about their world that you're actually curious about. Questions about them, not about HR products.",
+        "What you're asking for at the end: a specific meeting, with a day and a time in mind."]],
+      ["The first twenty seconds with the decision maker", [
+        "They didn't expect you. Say so. Owning that it's a cold call buys more patience than hiding it.",
+        "Slow down. The first thing they judge is whether you sound like every other caller.",
+        "Ask for a short amount of time, and then keep to it.",
+        "Say why you called in their terms: something about businesses like theirs, not something about Insperity."]],
+      ["What you should be listening for", [
+        "Something that changed or is about to: growth, a new location, a person who left, a renewal.",
+        "What it's costing them, in their words: time, money, a person, sleep.",
+        "Who else is involved in a decision like this.",
+        "\"We're fine\" or \"we have that handled.\" That's the first answer, not the last. Ask about a specific moment instead of arguing.",
+        "\"Honestly...\" or a sigh or a longer answer. Something real is coming. Stop talking.",
+        "A question about you or how it works. That's interest. Answer briefly and hand it back.",
+        "\"Just send me something.\" Usually a polite exit. What they'd want to see is worth asking."]],
+      ["When to change gears", [
+        "Short answers: ask something easier to answer, closer to their day.",
+        "They open up: follow that thread. Don't go back to your list.",
+        "They push back: acknowledge it and ask about it before you answer it.",
+        "You've been talking a while: stop and ask them something.",
+        "They sound warmer than when they picked up: that's the time to name a next step.",
+        "They say they have to go: ask for the meeting now, with a day and a time."]],
+      ["What costs you", [
+        "Explaining what Insperity does before you know what they care about.",
+        "Listing services.",
+        "Answering an objection without asking about it first.",
+        "Ending without asking for anything specific.",
+        "Any number or promise you can't back up."]],
+    ]},
+};
+function fieldGuide(practice, rc){
+  const G = FIELD_GUIDE[practice];
+  return `<div class="card stack" style="gap:10px">
+    <div class="eyebrow">${esc(G.kicker(rc))}</div>
+    <div style="font-size:15px;line-height:1.5">${esc(G.intro)}</div>
+    <div style="font-weight:800;font-size:15px;margin-top:2px">Field guide</div>
+    <div class="faint" style="font-size:13px;margin-top:-6px">Things to think about, not lines to say. A script is what gets you hung up on.</div>
+    ${G.sections.map(([title, items], i) => `<details class="fg"${i === 0 ? " open" : ""} style="border-top:1px solid var(--line);padding-top:8px">
+      <summary style="cursor:pointer;font-weight:700;font-size:15px">${esc(title)}</summary>
+      <ul style="margin:8px 0 2px;padding-left:20px;display:grid;gap:6px">${items.map(x => `<li style="font-size:15px;line-height:1.45">${esc(x)}</li>`).join("")}</ul></details>`).join("")}
+    <div class="faint" style="font-size:13px">${esc(G.pass(rc))} During the call, the bar under the timer shows how they're reacting.</div></div>`;
+}
+// "What you should have heard": the moments the other person signaled the next move, and whether the rep caught them.
+function cuesCard(cues){
+  if (!Array.isArray(cues) || !cues.length) return "";
+  return `<div class="card stack" style="gap:10px"><div class="eyebrow">What you should have heard</div>
+    ${cues.map(c => `<div style="border-top:1px solid var(--line);padding-top:8px">
+      <div class="between" style="align-items:flex-start;gap:10px"><div style="font-size:15px;line-height:1.45;min-width:0">${c.t ? `<span class="mono faint">${esc(c.t)}</span> ` : ""}“${esc(c.they_said)}”</div>
+        <span class="chip ${c.caught ? "fwd" : "miss"}" style="white-space:nowrap">${c.caught ? "You caught it" : "You missed it"}</span></div>
+      ${c.it_meant ? `<div style="font-size:14px;color:var(--text2);line-height:1.45;margin-top:3px"><span class="muted">What it meant:</span> ${esc(c.it_meant)}</div>` : ""}
+      ${c.move ? `<div style="font-size:14px;color:var(--text2);line-height:1.45"><span class="muted">${c.caught ? "What you did with it" : "The move"}:</span> ${esc(c.move)}</div>` : ""}</div>`).join("")}</div>`;
+}
+
 // Front desk only (Earn the 305): what the front desk did, against the best that was available.
 function gatePanel(r){
   const g = r.gatekeeper; if (!g) return "";
@@ -1172,10 +1258,8 @@ function gatePanel(r){
         ${tile("seconds on the call", secs, `aim for under ${tgt}`, secs == null ? "" : secs <= tgt ? "var(--green-t)" : secs <= tgt * 2 ? "var(--amber-t)" : "var(--red-t)")}
         ${tile("your longest answer", g.longest_answer == null ? null : Math.round(g.longest_answer) + "s", "one breath: under 10", g.longest_answer == null ? "" : g.longest_answer <= 10 ? "var(--green-t)" : g.longest_answer <= 15 ? "var(--amber-t)" : "var(--red-t)")}</div>
       ${g.your_reason ? `<div style="font-size:14px;line-height:1.5"><span class="muted">Your reason for calling:</span> ${esc(g.your_reason)}${g.ran_long ? " It ran long, which made it sound like a pitch." : ""}</div>` : ""}</div>
-    ${g.better_opener || g.better_last_line ? `<div class="card stack" style="gap:10px"><div class="eyebrow">Say it this way next time</div>
-      ${g.better_opener ? `<div><div class="muted" style="font-size:13px">When they pick up</div><div style="font-size:15px;line-height:1.5">“${esc(g.better_opener)}”</div></div>` : ""}
-      ${g.better_last_line ? `<div><div class="muted" style="font-size:13px">When they give you their answer</div><div style="font-size:15px;line-height:1.5">“${esc(g.better_last_line)}”</div></div>` : ""}
-      <div class="faint" style="font-size:12px">Use it for the shape, then say it your way.</div></div>` : ""}`;
+    ${cuesCard(g.cues)}
+`;
 }
 function pitchPanel(r){
   const p = r.pitch; if (!p) return "";
@@ -3431,7 +3515,7 @@ async function renderDebrief(id, a){
     ${gatePanel(r)}
     ${r.training ? `<div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
       <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed" : "Not passed yet"}</div>
-      <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall ${r.training.pass_mark} or better on a call that reached the decision maker.` : (r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div></div>` : ""}
+      <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall ${r.training.pass_mark} or better on a call that reached the decision maker.` : (r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div></div>${cuesCard(r.training.cues)}` : ""}
     ${callBlock(r.call_block, net ? "Take this to your next event" : disc ? "Take this to your next real meeting" : null)}
     ${(r.integrity_flags || []).length ? `<div class="row" style="align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;background:var(--amber-bg);border:1px solid var(--amber-line)">${ICON.warn}
       <div style="font-size:14px;line-height:1.45;color:var(--amber-t)"><strong>Integrity flag.</strong> ${esc((r.integrity_flags||[]).map(f => (f.t ? f.t + " " : "") + (f.quote || f.id || "")).join(" · "))}. Your score is capped at 2.5.</div></div>` : ""}
