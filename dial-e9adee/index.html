@@ -1061,7 +1061,7 @@ async function paneTabPitch(pane, practice){
   const [card, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const rc = card.rep_card, S = rc.seconds || {low: 25, high: 45, cap: 60};
   pane.replaceChildren(h(`
-    <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div><span class="pill">Pass at ${rc.pass_mark || 4.5}</span></div>
+    <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div><span class="pill">Pass at ${rc.pass_mark || 4}</span></div>
     <div>
       <div class="eyebrow" style="color:var(--pink-t)">Elevator pitch · ${S.low} to ${S.high} seconds</div>
       <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">"${esc(rc.ask)}"</h2>
@@ -1084,10 +1084,11 @@ async function paneTabPitch(pane, practice){
       <div style="font-size:15px;line-height:1.5"><strong>Yours.</strong> How you'd actually say it. No script, no buzzwords.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Felt.</strong> Something an owner feels, not a list of services.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Paced.</strong> ${S.low} to ${S.high} seconds, unhurried.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Alive.</strong> Say it to a person, not the screen. A flat, read-aloud voice costs you.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Handed back.</strong> End with a question about their business.</div>
     </div>
     <div id="recbox" class="card stack" style="gap:12px;align-items:center;text-align:center"></div>
-    <p class="faint" style="font-size:13px;margin:0">Your recording is turned into text and scored, then discarded. The scoring reads your words and your timing; it can't hear your tone.</p>`));
+    <p class="faint" style="font-size:13px;margin:0">Your recording is turned into text, measured and scored, then discarded. Passing takes ${rc.pass_mark || 4} overall with no skill under 3. The voice score measures how much your voice moves (flat or varied); it doesn't judge warmth.</p>`));
   const box = document.getElementById("recbox");
   let stream = null, rec = null, chunks = [], t0 = 0, tick = null, blob = null, url = null, secs = 0;
   const stopTracks = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
@@ -1143,7 +1144,7 @@ function pitchPanel(r){
   return `
     <div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
       <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed" : "Not passed yet"}</div>
-      <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall ${p.pass_mark} or better, and nothing stated that isn't approved.` : (r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div></div>
+      <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall ${p.pass_mark} or better${p.floor ? ", no skill under " + p.floor : ""}, and nothing stated that isn't approved.` : (r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div></div>
     <div class="card stack" style="gap:8px"><div class="eyebrow">Who you were talking to</div>
       <div style="font-size:15px;line-height:1.5"><strong>${esc(w.name || "")}</strong>, ${esc((w.title || "").toLowerCase())} of ${esc(w.company || "")}. ${esc(w.know || "")}</div>
       <div style="font-size:14px;color:var(--text2)">What would have made them lean in: ${esc(w.lean_in || "")}. ${p.used_what_they_knew ? "<strong style='color:var(--green-t)'>You used what they told you.</strong>" : "<strong style='color:var(--amber-t)'>You didn't use what they told you.</strong>"}</div>
@@ -1153,8 +1154,9 @@ function pitchPanel(r){
         ${tile("seconds", d.seconds == null ? null : Math.round(d.seconds), `target ${ts[0]}–${ts[1]}`, inr(d.seconds, ts[0], ts[1]))}
         ${tile("words a minute", d.wpm, `target ${tw[0]}–${tw[1]}`, inr(d.wpm, tw[0], tw[1]))}
         ${tile("filler words", d.fillers, "um, uh", d.fillers == null ? "" : d.fillers <= 2 ? "var(--green-t)" : "var(--amber-t)")}
-        ${tile("longest pause", d.longest_pause == null ? null : d.longest_pause + "s", "", d.longest_pause == null ? "" : d.longest_pause <= 2 ? "var(--green-t)" : "var(--amber-t)")}</div>
-      <div class="faint" style="font-size:12px">Measured from your recording. The scoring can't hear tone of voice.</div></div>
+        ${tile("longest pause", d.longest_pause == null ? null : d.longest_pause + "s", "", d.longest_pause == null ? "" : d.longest_pause <= 2 ? "var(--green-t)" : "var(--amber-t)")}
+        ${p.voice ? tile("voice", esc((p.voice.label || "").replace(/^./, c => c.toUpperCase())), p.voice.pitch_range == null ? "" : `pitch moved ${p.voice.pitch_range} semitones`, p.voice.score == null ? "" : p.voice.score >= 4 ? "var(--green-t)" : p.voice.score >= 3 ? "var(--amber-t)" : "var(--red-t)") : tile("voice", "–", "couldn't be measured", "")}</div>
+      <div class="faint" style="font-size:12px">Measured from your recording. The voice number is how far your pitch travels between its low and high: under 3 semitones sounds read, 6 or more sounds like conversation. It measures movement, not warmth.</div></div>
     ${(p.best_line && p.best_line.quote) || (p.cut_this && p.cut_this.quote) ? `<div class="card stack" style="gap:10px">
       ${p.best_line && p.best_line.quote ? `<div><div class="eyebrow" style="color:var(--green-t)">Your best line</div><div style="font-size:15px;line-height:1.5;margin-top:3px">“${esc(p.best_line.quote)}”</div>${p.best_line.why ? `<div class="faint" style="font-size:13px">${esc(p.best_line.why)}</div>` : ""}</div>` : ""}
       ${p.cut_this && p.cut_this.quote ? `<div><div class="eyebrow" style="color:var(--amber-t)">Cut this</div><div style="font-size:15px;line-height:1.5;margin-top:3px">“${esc(p.cut_this.quote)}”</div>${p.cut_this.why ? `<div class="faint" style="font-size:13px">${esc(p.cut_this.why)}</div>` : ""}</div>` : ""}</div>` : ""}
