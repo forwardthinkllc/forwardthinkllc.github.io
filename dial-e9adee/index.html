@@ -297,6 +297,7 @@ const OUTCOMES = {meeting_booked:"Meeting booked", callback_agreed:"Callback agr
   graceful_exit:"Clean exit", they_moved_on:"They moved on", rep_ended_abruptly:"Ended abruptly",
   closed_full_price:"Closed at full price", closed_no_cost:"Closed, fees intact", closed_small_trade:"Closed with a small trade", closed_discounted:"Closed, discounted",
   gave_no_deal:"Gave ground, no deal", held_no_deal:"Held the price, no deal",
+  passed:"Passed", close:"Close", not_yet:"Not yet", no_pitch:"Nothing to score",
   five_both:"Armed and asked, 5 of 5", four_both:"Armed and asked, 4 of 5", three_both:"Armed and asked, 3 of 5", two_both:"Armed and asked, 2 of 5", one_both:"Armed and asked, 1 of 5", none_both:"Never did both",
   five_landed:"Landed 5 of 5", four_landed:"Landed 4 of 5", three_landed:"Landed 3 of 5", two_landed:"Landed 2 of 5", one_landed:"Landed 1 of 5", none_landed:"None landed",
   five_of_five:"5 of 5 committed", four_of_five:"4 of 5 committed", three_of_five:"3 of 5 committed", two_of_five:"2 of 5 committed", one_of_five:"1 of 5 committed",
@@ -313,7 +314,8 @@ const isNeg = x => ((x && x.practice) || x) === "negotiation";
 const isAsk = x => ((x && x.practice) || x) === "asking";
 const isPrem = x => ((x && x.practice) || x) === "premium";
 const isChamp = x => ((x && x.practice) || x) === "champion";
-const nounFor = x => isNet(x) ? "conversation" : isDisc(x) ? "meeting" : isObj(x) || isNeg(x) || isAsk(x) || isPrem(x) || isChamp(x) ? "session" : "call";
+const isPitch = x => ((x && x.practice) || x) === "pitch";
+const nounFor = x => isPitch(x) ? "pitch" : isNet(x) ? "conversation" : isDisc(x) ? "meeting" : isObj(x) || isNeg(x) || isAsk(x) || isPrem(x) || isChamp(x) ? "session" : "call";
 // Cold calls: what the prospect's tone means, and a nudge that never gives away what's behind it.
 const PHONE_TIPS = {
   warm:       [7,   "Warming up",          "They're comfortable. Keep it short and keep asking about them."],
@@ -536,13 +538,13 @@ async function fill(pane, fn){
 // "Earn the 305" is New BPA Training. It is switched on person by person (Coaching > People & teams), so it only shows
 // for people who have it; every other section is switched by team.
 const STAGES = [
-  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: []},
+  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch"]},
   {id: "prospect", tag: "Prospecting", title: "Cold Call. Hot City.", sub: "Prospecting · Find the right buyers, write outreach that gets replies, and book first meetings.", practices: ["cold_call", "networking"]},
   {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery", "objections_discovery"]},
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
   {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: ["objections_close", "negotiation", "asking", "premium", "champion"]},
 ];
-const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC"};
+const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP"};
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
@@ -840,6 +842,7 @@ async function paneTabPracticeOpen(pane, practice){
   if (isAsk(practice)) return paneTabAsking(pane, practice);
   if (isPrem(practice)) return paneTabPremium(pane, practice);
   if (isChamp(practice)) return paneTabChampion(pane, practice);
+  if (isPitch(practice)) return paneTabPitch(pane, practice);
   const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines?practice=" + encodeURIComponent(practice)), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const free = Math.max(0, lines.total - lines.busy);
   const rc = card.rep_card;
@@ -1040,6 +1043,117 @@ function champPanel(r){
         ${x.lines_to_use ? `<div style="font-size:14px;line-height:1.5"><span class="muted">Two lines for this business:</span> "${esc(x.lines_to_use)}"</div>` : ""}
         ${x.access_to_try ? `<div style="font-size:14px;line-height:1.5"><span class="muted">The ask to try:</span> "${esc(x.access_to_try)}"</div>` : ""}` : `<div class="faint" style="font-size:13px">Not played.</div>`}
     </div>`).join("")}`;
+}
+// ----------------------------------------------------------------------- elevator pitch (Earn the 305: New BPA Training)
+// A text scenario. The rep records their answer; nothing speaks back. The recording goes to the practice server, which
+// transcribes it, measures the delivery and scores it. The audio is not kept.
+async function paneTabPitch(pane, practice){
+  const [card, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/progress?practice=" + encodeURIComponent(practice))]);
+  const rc = card.rep_card, S = rc.seconds || {low: 25, high: 45, cap: 60};
+  pane.replaceChildren(h(`
+    <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div><span class="pill">Pass at 3.5</span></div>
+    <div>
+      <div class="eyebrow" style="color:var(--pink-t)">Elevator pitch · ${S.low} to ${S.high} seconds</div>
+      <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">"${esc(rc.ask)}"</h2>
+      <div style="font-size:16px;color:var(--text2);line-height:1.45">Read who you just met, then record your answer the way you'd say it out loud. Nobody answers back. You're scored on what you say and how you pace it.</div>
+    </div>
+    <div class="card stack" style="gap:10px">
+      <div class="eyebrow">Where you are</div>
+      <div style="font-size:16px;line-height:1.5">${esc(rc.setting)}</div>
+      <div class="eyebrow" style="margin-top:4px">Who you just met</div>
+      <div style="font-size:18px;font-weight:800">${esc(rc.target)}<span style="font-weight:500;color:var(--text2)"> · ${esc(rc.title)}, ${esc((rc.company || "").replace(/^A /, "a "))}</span></div>
+      <div class="eyebrow" style="margin-top:4px">What you know</div>
+      <div style="font-size:16px;line-height:1.5">${esc(rc.know)}</div>
+      <div class="eyebrow" style="margin-top:4px">Then they ask</div>
+      <div style="font-size:18px;font-weight:700">"${esc(rc.ask)}"</div>
+    </div>
+    <div class="card stack" style="gap:8px">
+      <div class="eyebrow">What a good answer does</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Plain.</strong> What we do, in words a stranger could repeat.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>About them.</strong> Built on the one thing they told you.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Yours.</strong> How you'd actually say it. No script, no buzzwords.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Felt.</strong> Something an owner feels, not a list of services.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Paced.</strong> ${S.low} to ${S.high} seconds, unhurried.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Handed back.</strong> End with a question about their business.</div>
+    </div>
+    <div id="recbox" class="card stack" style="gap:12px;align-items:center;text-align:center"></div>
+    <p class="faint" style="font-size:13px;margin:0">Your recording is turned into text and scored, then discarded. The scoring reads your words and your timing; it can't hear your tone.</p>`));
+  const box = document.getElementById("recbox");
+  let stream = null, rec = null, chunks = [], t0 = 0, tick = null, blob = null, url = null, secs = 0;
+  const stopTracks = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
+  const idle = msg => { clearInterval(tick); stopTracks(); if (url) URL.revokeObjectURL(url); url = null; blob = null;
+    box.replaceChildren(h(`${msg ? `<div class="err" style="width:100%;text-align:left">${esc(msg)}</div>` : ""}
+      <button id="recgo" class="dialbtn" type="button" aria-label="Start recording"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/></svg></button>
+      <div style="font-size:14px;font-weight:600;color:var(--text2)">Record your answer</div>`));
+    document.getElementById("recgo").onclick = start; };
+  const review = () => { box.replaceChildren(h(`<div style="font-weight:800;font-size:18px">${fmtTime(secs)} recorded</div>
+      <audio controls src="${url}" style="width:100%;max-width:420px"></audio>
+      <div class="row" style="gap:10px;flex-wrap:wrap;justify-content:center"><button class="btn" type="button" id="recsend">Score this take</button><button class="btn ghost" type="button" id="recagain">Record again</button></div>`));
+    document.getElementById("recagain").onclick = () => idle();
+    document.getElementById("recsend").onclick = send; };
+  const send = async () => { const b = blob, n = secs;
+    box.replaceChildren(h(`<div class="row muted"><div class="spin"></div> Sending your recording…</div>`));
+    try { const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(new Error("Couldn't read the recording.")); fr.readAsDataURL(b); });
+      await api(`/api/pitch/${card.id}/recording`, {body: {data, mime: b.type || "audio/webm"}});
+      if (url) URL.revokeObjectURL(url);
+      renderScoring(card.id, n, practice); }
+    catch(e){ if (e.message === "signed out") return; idle(e.message); } };
+  async function start(){
+    if (!navigator.mediaDevices || !window.MediaRecorder) return idle("This browser can't record audio. Use a current version of Chrome, Edge or Safari.");
+    try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); }
+    catch(e){ return idle(micMsg(e)); }
+    const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+    try { rec = new MediaRecorder(stream, type ? {mimeType: type, audioBitsPerSecond: 64000} : undefined); }
+    catch(e){ return idle("The recorder wouldn't start. Try again."); }
+    chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => { clearInterval(tick); stopTracks(); secs = Math.round((Date.now() - t0) / 1000);
+      blob = new Blob(chunks, {type: rec.mimeType || type || "audio/webm"});
+      if (secs < 3 || blob.size < 2000) return idle("That was too short to score. Record your full answer.");
+      url = URL.createObjectURL(blob); review(); };
+    rec.start(); t0 = Date.now();
+    box.replaceChildren(h(`<div class="mono" id="rectime" style="font-size:40px;font-weight:700">00:00</div>
+      <div class="muted" id="rechint" style="font-size:14px">Recording. Aim for ${S.low} to ${S.high} seconds.</div>
+      <button class="btn danger" type="button" id="recstop">Stop</button>`));
+    document.getElementById("recstop").onclick = () => { if (rec && rec.state !== "inactive") rec.stop(); };
+    tick = setInterval(() => { const n = Math.floor((Date.now() - t0) / 1000), el = document.getElementById("rectime"), hint = document.getElementById("rechint");
+      if (!el){ clearInterval(tick); if (rec && rec.state !== "inactive"){ rec.onstop = null; rec.stop(); } stopTracks(); return; }   // they left the page
+      el.textContent = fmtTime(n); el.style.color = n > S.high ? "var(--amber-t)" : n >= S.low ? "var(--green-t)" : "";
+      if (hint) hint.textContent = n > S.high ? "Wrap it up with your question." : n >= S.low ? "Good length. Land your question." : `Recording. Aim for ${S.low} to ${S.high} seconds.`;
+      if (n >= S.cap && rec.state !== "inactive") rec.stop(); }, 250);
+  }
+  idle();
+}
+function pitchPanel(r){
+  const p = r.pitch; if (!p) return "";
+  const d = p.delivery || {}, w = p.who || {}, k = p.keep_talking || {};
+  const inr = (v, lo, hi) => v == null ? "var(--muted)" : v >= lo && v <= hi ? "var(--green-t)" : "var(--amber-t)";
+  const tile = (label, val, sub, color) => `<div><div class="mono" style="font-size:24px;color:${color || "inherit"}">${val ?? "–"}</div><div class="muted" style="font-size:13px">${label}</div>${sub ? `<div class="faint" style="font-size:12px">${sub}</div>` : ""}</div>`;
+  const ts = d.target_seconds || [25, 45], tw = d.target_wpm || [130, 170];
+  const kt = {yes: ["fwd", "They'd keep talking"], maybe: ["miss", "They might keep talking"], no: ["back", "They'd move on"]}[k.answer];
+  return `
+    <div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
+      <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed" : "Not passed yet"}</div>
+      <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall ${p.pass_mark} or better, and nothing stated that isn't approved.` : (r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div></div>
+    <div class="card stack" style="gap:8px"><div class="eyebrow">Who you were talking to</div>
+      <div style="font-size:15px;line-height:1.5"><strong>${esc(w.name || "")}</strong>, ${esc((w.title || "").toLowerCase())} of ${esc(w.company || "")}. ${esc(w.know || "")}</div>
+      <div style="font-size:14px;color:var(--text2)">What would have made them lean in: ${esc(w.lean_in || "")}. ${p.used_what_they_knew ? "<strong style='color:var(--green-t)'>You used what they told you.</strong>" : "<strong style='color:var(--amber-t)'>You didn't use what they told you.</strong>"}</div>
+      ${kt ? `<div><span class="chip ${kt[0]}">${kt[1]}</span>${k.why ? `<span style="font-size:14px;color:var(--text2);margin-left:8px">${esc(k.why)}</span>` : ""}</div>` : ""}</div>
+    <div class="card stack" style="gap:12px"><div class="eyebrow">Your delivery</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px">
+        ${tile("seconds", d.seconds == null ? null : Math.round(d.seconds), `target ${ts[0]}–${ts[1]}`, inr(d.seconds, ts[0], ts[1]))}
+        ${tile("words a minute", d.wpm, `target ${tw[0]}–${tw[1]}`, inr(d.wpm, tw[0], tw[1]))}
+        ${tile("filler words", d.fillers, "um, uh", d.fillers == null ? "" : d.fillers <= 2 ? "var(--green-t)" : "var(--amber-t)")}
+        ${tile("longest pause", d.longest_pause == null ? null : d.longest_pause + "s", "", d.longest_pause == null ? "" : d.longest_pause <= 2 ? "var(--green-t)" : "var(--amber-t)")}</div>
+      <div class="faint" style="font-size:12px">Measured from your recording. The scoring can't hear tone of voice.</div></div>
+    ${(p.best_line && p.best_line.quote) || (p.cut_this && p.cut_this.quote) ? `<div class="card stack" style="gap:10px">
+      ${p.best_line && p.best_line.quote ? `<div><div class="eyebrow" style="color:var(--green-t)">Your best line</div><div style="font-size:15px;line-height:1.5;margin-top:3px">“${esc(p.best_line.quote)}”</div>${p.best_line.why ? `<div class="faint" style="font-size:13px">${esc(p.best_line.why)}</div>` : ""}</div>` : ""}
+      ${p.cut_this && p.cut_this.quote ? `<div><div class="eyebrow" style="color:var(--amber-t)">Cut this</div><div style="font-size:15px;line-height:1.5;margin-top:3px">“${esc(p.cut_this.quote)}”</div>${p.cut_this.why ? `<div class="faint" style="font-size:13px">${esc(p.cut_this.why)}</div>` : ""}</div>` : ""}</div>` : ""}
+    ${(p.facts || []).some(f => !f.approved) ? `<div class="card stack" style="gap:6px;border-color:var(--red-line)"><div class="eyebrow" style="color:var(--red-t)">Not on the approved list</div>
+      ${p.facts.filter(f => !f.approved).map(f => `<div style="font-size:14px;line-height:1.45">“${esc(f.quote)}”</div>`).join("")}
+      <div class="faint" style="font-size:13px">Only state numbers and claims about Insperity that are approved. This keeps the pitch from passing.</div></div>` : ""}
+    ${p.stronger_version ? `<div class="card stack" style="gap:6px"><div class="eyebrow">A stronger version of your pitch, for ${esc(w.name || "this person")}</div>
+      <div style="font-size:15px;line-height:1.55">${esc(p.stronger_version)}</div>
+      <div class="faint" style="font-size:12px">Use it for the shape, then say it your way.</div></div>` : ""}`;
 }
 function premPanel(r){
   const rounds = r.premium_rounds, sum = r.premium_summary;
@@ -2297,6 +2411,7 @@ async function panePeople(pane){
         <td><div class="row" style="gap:6px;justify-content:flex-end">
           ${u.status==="active" && u.role==="rep" && !u.super_admin && !u.earn305 ? `<button class="btn ghost small" type="button" data-pov="${u.id}" data-on="${u.prospector_override ? 1 : 0}" data-name="${esc(u.name)}" title="Opens Prospector for this rep without a practice run. Ends at midnight." style="${u.prospector_override ? "border-color:#E6217A;color:#E6217A;font-weight:800" : ""}">${u.prospector_override ? "Prospector open today · Undo" : "Open Prospector today"}</button>` : ""}
           ${u.status==="active" && u.role==="rep" && !u.super_admin ? `<button class="btn ghost small" type="button" data-earn="${u.id}" data-on="${u.earn305 ? 1 : 0}" data-name="${esc(u.name)}" title="New BPA Training, switched on for this person only. Stays on until you switch it off." style="${u.earn305 ? "border-color:#1F51FF;color:#1F51FF;font-weight:800" : ""}">${u.earn305 ? "Earn the 305: on · rest locked" : "Earn the 305: off"}</button>` : ""}
+          ${u.training ? Object.values(u.training).map(t => `<span class="chip ${t.passed ? "fwd" : t.tries ? "miss" : "on"}" title="${t.tries} scored, best ${t.best ?? "–"}" style="white-space:nowrap">${esc(t.name)}: ${t.passed ? "passed" : t.tries ? "best " + t.best : "not started"}</span>`).join("") : ""}
           ${u.status==="active" && u.id!==ME.id ? `<button class="btn danger small" type="button" data-act="disable" data-id="${u.id}">Disable</button>` : ""}
           ${u.status!=="disabled" && u.id!==ME.id ? `<button class="btn ghost small" type="button" data-reset="${u.id}" data-name="${esc(u.name)}">Reset password</button>` : ""}
           ${SUPER && u.status==="disabled" ? `<button class="btn ghost small" type="button" data-act="enable" data-id="${u.id}">Enable</button>` : ""}
@@ -3239,7 +3354,7 @@ async function renderDebrief(id, a){
     <div class="row" style="gap:16px">
       <div style="width:84px;height:84px;border-radius:50%;border:6px solid ${scoreColor(r.overall)};display:flex;align-items:center;justify-content:center;flex-shrink:0" class="mono"><span style="font-size:22px">${r.overall == null ? "–" : r.overall.toFixed(2)}</span></div>
       <div class="stack" style="gap:4px"><div style="font-size:20px;font-weight:800">${esc(r.band || "")}</div>
-        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : isAsk(a) ? "Five closing moments" : isPrem(a) ? "One question, five buyers" : isChamp(a) ? "Five decision makers you haven't met" : (net || disc || isNeg(a) ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
+        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : isAsk(a) ? "Five closing moments" : isPrem(a) ? "One question, five buyers" : isChamp(a) ? "Five decision makers you haven't met" : isPitch(a) ? "Elevator pitch · " + esc(a.rep_card.target || "") + ", " + esc((a.rep_card.company || "").replace(/^A /, "a ")) : (net || disc || isNeg(a) ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
         <div style="font-size:14px;color:var(--text2)">Best possible outcome reached: ${esc(r.reached_best || "–")}</div></div>
     </div>
     ${r.gap || r.strength ? `<div class="card stack" style="gap:12px">
@@ -3252,10 +3367,11 @@ async function renderDebrief(id, a){
     ${askPanel(r)}
     ${premPanel(r)}
     ${champPanel(r)}
+    ${pitchPanel(r)}
     ${callBlock(r.call_block, net ? "Take this to your next event" : disc ? "Take this to your next real meeting" : null)}
     ${(r.integrity_flags || []).length ? `<div class="row" style="align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;background:var(--amber-bg);border:1px solid var(--amber-line)">${ICON.warn}
       <div style="font-size:14px;line-height:1.45;color:var(--amber-t)"><strong>Integrity flag.</strong> ${esc((r.integrity_flags||[]).map(f => (f.t ? f.t + " " : "") + (f.quote || f.id || "")).join(" · "))}. Your score is capped at 2.5.</div></div>` : ""}
-    <div class="card stack" style="gap:11px"><div class="eyebrow">${isObj(a) ? "Scores by step, across all rounds" : isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Scores by skill" : "Scores by phase"}</div>${phaseBars(r.phase_scores)}</div>
+    <div class="card stack" style="gap:11px"><div class="eyebrow">${isObj(a) ? "Scores by step, across all rounds" : isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) || isPitch(a) ? "Scores by skill" : "Scores by phase"}</div>${phaseBars(r.phase_scores)}</div>
     ${(net || disc) && r.metrics && r.metrics.eye_contact_pct != null ? `<div class="card stack" style="gap:12px">
       <div class="eyebrow">On camera</div>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
@@ -3269,7 +3385,7 @@ async function renderDebrief(id, a){
     <div class="md">${md(r.debrief)}</div>
     <details class="card"><summary style="cursor:pointer;font-weight:700">Transcript</summary>
       <div class="stack" style="gap:8px;margin-top:12px">${(a.transcript||[]).map(t => `<div style="font-size:14px;line-height:1.45"><span class="mono faint">${fmtTime(t.start)}</span> <strong>${esc(t.speaker === "rep" ? "You" : t.speaker === "dm" ? (net || disc ? (a.rep_card.target || "Them").split(" ")[0] : "Prospect") : t.speaker === "gatekeeper" ? "Front desk" : "Voicemail")}${t.interrupted ? " (you cut in)" : t.cut_in ? " (cut you off)" : ""}:</strong> ${esc(t.text)}</div>`).join("")}</div></details>
-    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isObj(a) || isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Next session" : "Next dial"}</button>` : ""}
+    ${a.mine !== false && parseRoute().page !== "admin" ? `<button class="btn" type="button" id="next">${net ? "Next conversation" : disc ? "Next meeting" : isPitch(a) ? "Record another" : isObj(a) || isNeg(a) || isAsk(a) || isPrem(a) || isChamp(a) ? "Next session" : "Next dial"}</button>` : ""}
   </div>`));
   document.getElementById("back").onclick = renderHome;
   wireReview(a);
