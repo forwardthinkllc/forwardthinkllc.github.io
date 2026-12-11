@@ -545,13 +545,13 @@ async function fill(pane, fn){
 // "Earn the 305" is New BPA Training. It is switched on person by person (Coaching > People & teams), so it only shows
 // for people who have it; every other section is switched by team.
 const STAGES = [
-  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch", "hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "traits", "whybuy", "story", "gatekeeper", "dm_call"]},
+  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch", "hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore", "traits", "whybuy", "story", "gatekeeper", "dm_call"]},
   {id: "prospect", tag: "Prospecting", title: "Cold Call. Hot City.", sub: "Prospecting · Find the right buyers, write outreach that gets replies, and book first meetings.", practices: ["cold_call", "networking"]},
   {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery", "objections_discovery"]},
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
   {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: ["objections_close", "negotiation", "asking", "premium", "champion"]},
 ];
-const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", whybuy: "WB", story: "OS", gatekeeper: "FD", dm_call: "DM"};
+const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", hrcore: "HC", whybuy: "WB", story: "OS", gatekeeper: "FD", dm_call: "DM"};
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
@@ -1324,7 +1324,7 @@ async function paneTabTraits(pane, practice){
   pane.replaceChildren(h(`
     <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div><span class="pill">Pass: all ${total} right</span></div>
     <div>
-      <div class="eyebrow" style="color:var(--pink-t)">What a good prospect looks like · no voice</div>
+      <div class="eyebrow" style="color:var(--pink-t)">Good prospect fits · no voice</div>
       <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">Who is worth your call?</h2>
       <div style="font-size:16px;color:var(--text2);line-height:1.45">The team looks for 25 traits. They all count the same, and none is required: plenty of clients don't match the whole list. Know why each one matters and where to find it. Three rounds, ${total} answers. Every try deals a different set.</div>
     </div>
@@ -1397,7 +1397,7 @@ async function paneTabWhy(pane, practice){
   pane.replaceChildren(h(`
     <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div><span class="pill">Pass at ${rc.pass_mark || 4}</span></div>
     <div>
-      <div class="eyebrow" style="color:var(--pink-t)">Why our clients become clients · typed, no voice</div>
+      <div class="eyebrow" style="color:var(--pink-t)">Why clients become clients · typed, no voice</div>
       <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">Why would they sign?</h2>
       <div style="font-size:16px;color:var(--text2);line-height:1.45">Three people, three companies. For each one, give three reasons their company would become a client, in your own words. Make at least one about the seat that person sits in.</div>
     </div>
@@ -1456,7 +1456,7 @@ function whyPanel(r){
 // Built from the team's documents. Three steps in order: the training screens, a multiple-choice test, then a recorded
 // answer to one question. Only the recording is scored. The content comes from the practice server for people who have
 // the training; none of it ships in this page. To add a training, add its id here (and on the server).
-const LESSONS = new Set(["hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale"]);
+const LESSONS = new Set(["hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore"]);
 const isLesson = x => LESSONS.has((x && x.practice) || x);
 function mountRecorder(box, o){      // o: {S, cardId, practice, label, done}
   const S = o.S;
