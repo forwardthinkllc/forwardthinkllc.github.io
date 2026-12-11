@@ -707,7 +707,10 @@ function oaDraw(pane, v){
       ${qs.map((x, i) => { const q = typeof x === "string" ? {q: x} : x, why = [q.from ? "Built on: " + q.from : "", q.leads_to ? "Leads to: " + q.leads_to : ""].filter(Boolean).join(" · ");
         return `<div style="font-size:16px;line-height:1.45;display:grid;grid-template-columns:26px minmax(0,1fr);gap:6px"><strong>${i + 1}.</strong><span>${esc(q.q)}${why ? `<span class="faint" style="display:block;font-size:13px;line-height:1.4;margin-top:2px">${esc(why)}</span>` : ""}</span></div>`; }).join("")}
       <div class="faint" style="font-size:13px">The first three are on the form.</div></div>` : ""}
+    ${v.in_discovery ? `<div class="card stack" style="gap:8px"><div style="font-size:15px;line-height:1.45">This assessment is in Discovery Call Practice, ready to rehearse the meeting. Archive it there when you're done and it leaves this list too.</div>
+      <div><button class="btn ghost small" type="button" id="oaprac">Practice this meeting</button></div></div>` : ""}
     <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn ghost" type="button" id="oarerun">Run it again</button></div>`));
+  const pr = document.getElementById("oaprac"); if (pr) pr.onclick = () => go("#/p/discovery/practice");
   const msg = (t, bad) => { document.getElementById("oamsg").innerHTML = t ? `<div class="${bad ? "err" : "note"}">${esc(t)}</div>` : ""; };
   document.getElementById("oarerun").onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
     try { await api(`/api/oa/${v.id}/rerun`, {method: "POST"}); oaDraw(pane, await api("/api/oa/" + v.id)); window.scrollTo({top: 0}); }
