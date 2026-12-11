@@ -463,6 +463,7 @@ function parseRoute(){
   if (p[0] === "p" && p[1]) return {page:"p", practice:p[1], tab:["practice","progress","history"].includes(p[2]) ? p[2] : "practice"};
   if (p[0] === "admin") return {page:"admin", section:p[1] || "", tab:p[2] === "history" ? "history" : "progress"};
   if (p[0] === "needs") return {page:"needs", id: /^\d+$/.test(p[1] || "") ? +p[1] : null};
+  if (p[0] === "research") return {page:"research", id: /^\d+$/.test(p[1] || "") ? +p[1] : null};
   if (p[0] === "oa") return {page:"oa", id: /^\d+$/.test(p[1] || "") ? +p[1] : null, fresh: p[1] === "new"};
   if (p[0] === "prospector") return {page:"prospector", tab:["mine","pool","expired","archived","all"].includes(p[1]) ? p[1] : "mine"};
   return {page:"home"};
@@ -496,6 +497,7 @@ async function renderHome(){
     if (r.page === "p") return await renderPracticePage(r.practice, r.tab);
     if (r.page === "prospector" && PROS_API) return await renderProspector(r.tab);
     if (r.page === "needs") return r.id ? await renderNeedsProspect(r.id) : await renderNeedsList();
+    if (r.page === "research") return r.id ? await renderResearch(r.id) : await renderResearchList();
     if (r.page === "oa") return r.id ? await renderOa(r.id) : r.fresh ? await renderOaNew() : await renderOaList();
     return await renderHub();
   } catch(err){
@@ -616,12 +618,96 @@ async function renderHub(){
     if (PROS_API) prosHubCard(pane);
     needsHubCard(pane);
     oaHubCard(pane);
+    researchHubCard(pane);
     if (ME && ME.role === "admin") voiceNotice(pane);
     stageTidy();
     pane.querySelectorAll("[data-p]").forEach(b => b.onclick = () => go(`#/p/${b.dataset.p}/practice`));
   });
 }
 
+// ======================================================================= Account Researcher (Cold Call. Hot City.)
+// A company name and its website in; a summary, a fit score against the team's good-fit criteria, and a block of
+// plain text to paste into Salesforce out. The research is done on the practice server. The queue clears itself at
+// the end of each day.
+let OA_PREFILL = null;
+function researchHubCard(pane){
+  const rows = pane.querySelector("#rows-prospect"); if (!rows) return;
+  api("/api/research/access").then(a => {
+    if (!a || !a.ok || document.getElementById("researchrow")) return;
+    const card = h(`<button type="button" class="tool" id="researchrow">
+      <span class="tool-ic">AR</span>
+      <span><span class="tool-name">Account Researcher</span><span class="tool-blurb">Enter a company and its website. Get a summary and a good-fit score, ready to paste into Salesforce.</span></span>
+      <span class="tool-note"></span><span class="tool-go">Open</span></button>`).firstElementChild;
+    rows.prepend(card);
+    card.onclick = () => go("#/research");
+    stageTidy();
+  }).catch(() => {});
+}
+async function renderResearchList(){
+  const pane = pageShell({brand: "Account Researcher", back: {label: "All tools", hash: "#/"}});
+  await fill(pane, async () => {
+    const q = await api("/api/research"), list = q.items || [];
+    const st = x => x.status === "ready" ? `${x.matched} of ${x.of} matched` : x.status === "working" ? "Researching…" : "Didn't finish";
+    pane.replaceChildren(h(`
+      <div><h1 style="margin:0;font-size:28px;font-weight:800">Research an account</h1>
+        <div class="muted" style="font-size:15px;line-height:1.45;margin-top:4px">Checks the company against the ${q.criteria} good-fit criteria that can be researched online, and writes it up for Salesforce.</div></div>
+      <form id="rsform" class="card stack" style="gap:14px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">
+          <div><label for="rs_company">Company name</label><input id="rs_company" maxlength="140" autocomplete="off" required></div>
+          <div><label for="rs_website">Company website</label><input id="rs_website" maxlength="200" placeholder="example.com" autocomplete="off" inputmode="url" autocapitalize="none" spellcheck="false" required></div></div>
+        <div id="rserr"></div>
+        <div><button class="btn" type="submit" id="rsgo">Research this account</button></div></form>
+      <div class="stack" style="gap:10px"><div class="eyebrow">Today's queue</div>${list.length ? list.map(x => `
+        <button type="button" class="nrow" data-id="${x.id}" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto">
+          <span><span style="display:block;font-size:18px;font-weight:800">${esc(x.company)}</span><span class="muted" style="font-size:13px">${esc((x.website || "").replace(/^https?:\/\//, "").replace(/\/$/, ""))}</span></span>
+          <span style="font-weight:700">${st(x)}</span>
+          <span style="font-weight:800;color:var(--pink-t)">Open</span></button>`).join("")
+        : `<div class="note">Nothing researched yet today.</div>`}
+        <div class="faint" style="font-size:13px">The queue clears at the end of each day. Copy what you need into Salesforce before then.</div></div>`));
+    document.getElementById("rsform").onsubmit = async ev => { ev.preventDefault();
+      const btn = document.getElementById("rsgo"); btn.disabled = true;
+      try { const r = await api("/api/research", {body: {company: document.getElementById("rs_company").value.trim(), website: document.getElementById("rs_website").value.trim()}}); go("#/research/" + r.id); }
+      catch(e){ if (e.message === "signed out") return; btn.disabled = false; document.getElementById("rserr").innerHTML = `<div class="err">${esc(e.message)}</div>`; } };
+    pane.querySelectorAll(".nrow").forEach(b => b.onclick = () => go("#/research/" + b.dataset.id));
+  });
+}
+async function renderResearch(id){
+  const pane = pageShell({wide: true, brand: "Account Researcher", back: {label: "Today's queue", hash: "#/research"}});
+  await fill(pane, async () => researchDraw(pane, await api("/api/research/" + id)));
+}
+function researchDraw(pane, v){
+  const here = () => { const r = parseRoute(); return r.page === "research" && r.id === v.id; };
+  if (v.status === "working"){
+    pane.replaceChildren(h(`<div class="card stack" style="gap:10px;align-items:center;text-align:center;padding:36px 20px">
+      <div style="font-size:20px;font-weight:800">Researching ${esc(v.company)}</div>
+      <div class="muted" style="font-size:15px;line-height:1.45">This takes about a minute. You can leave this page; it will be in today's queue when you come back.</div></div>`));
+    setTimeout(async () => { if (!here()) return; try { const n = await api("/api/research/" + v.id); if (here()) researchDraw(pane, n); } catch(e){} }, 3000);
+    return;
+  }
+  const r = v.result;
+  pane.replaceChildren(h(`
+    <div><h1 style="margin:0;font-size:28px;font-weight:800">${esc(v.company)}</h1>
+      ${r ? `<div style="font-size:18px;font-weight:800;margin-top:6px;color:var(--pink-t)">${r.matched} of ${r.of} good-fit criteria matched</div>` : ""}</div>
+    <div id="rsmsg">${v.status === "failed" ? `<div class="err">${esc(v.error || "That run didn't finish.")}</div>` : ""}</div>
+    <div class="hl" style="padding:14px 16px;font-size:16px;line-height:1.45;font-weight:800;color:var(--text)">Check the current provider. Look this company up on the
+      <a href="${esc(v.lookup)}" target="_blank" rel="noopener" style="color:var(--pink-t)">Florida proof-of-coverage lookup</a> to see whether they are with a PEO today, then update the Current Provider field in Salesforce.</div>
+    ${r ? `<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn" type="button" id="rscopy">Copy for Salesforce</button><button class="btn ghost" type="button" id="rsoa">Start an Opportunity Assessment</button></div>
+      <pre id="rstext" class="card" style="margin:0;white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:15px;line-height:1.5">${esc(r.text)}</pre>` : ""}
+    <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn ghost" type="button" id="rsrerun">Run it again</button></div>
+    <div class="faint" style="font-size:13px">This stays in today's queue and is cleared at the end of the day.</div>`));
+  const msg = (t, bad) => { document.getElementById("rsmsg").innerHTML = t ? `<div class="${bad ? "err" : "note"}">${esc(t)}</div>` : ""; };
+  document.getElementById("rsrerun").onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
+    try { await api(`/api/research/${v.id}/rerun`, {method: "POST"}); researchDraw(pane, await api("/api/research/" + v.id)); window.scrollTo({top: 0}); }
+    catch(e){ if (e.message === "signed out") return; b.disabled = false; msg(e.message, true); } };
+  const cp = document.getElementById("rscopy");
+  if (cp) cp.onclick = async () => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(r.text); ok = true; }
+    catch(e){ const t = document.createElement("textarea"); t.value = r.text; t.style.position = "fixed"; t.style.opacity = "0"; document.body.appendChild(t); t.select();
+      try { ok = document.execCommand("copy"); } catch(x){} t.remove(); }
+    cp.textContent = ok ? "Copied" : "Couldn't copy. Select the text below."; setTimeout(() => { if (cp.isConnected) cp.textContent = "Copy for Salesforce"; }, 2500); };
+  const oa = document.getElementById("rsoa");
+  if (oa) oa.onclick = () => { OA_PREFILL = {company: v.company, website: (v.website || "").replace(/^https?:\/\//, "").replace(/\/$/, ""), employees: r.employees ? String(r.employees) : ""}; go("#/oa/new"); };
+}
 // ======================================================================= Opportunity Assessment (Skip the Small Talk)
 // The pre-call planning form, filled in before a Discovery Call. The rep gives the account details and the company's
 // website; the practice server writes the seven answers and puts them on the team's own one-page form. Everything
@@ -678,10 +764,11 @@ async function renderOaNew(){
   pane.replaceChildren(h(`
     <div><h1 style="margin:0;font-size:28px;font-weight:800">New assessment</h1>
       <div class="muted" style="font-size:15px;line-height:1.45;margin-top:4px">The top of the form, plus the company's website. The website makes sure the right company is described.</div></div>
-    <form id="oaform" class="card stack" style="gap:14px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">${oaFields(null, "oa_")}</div>
+    <form id="oaform" class="card stack" style="gap:14px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px">${oaFields(OA_PREFILL, "oa_")}</div>
       <div id="oaerr"></div>
       <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn" type="submit" id="oago">Fill in the form</button></div>
       <div class="faint" style="font-size:13px">Takes about a minute. You get the completed form as a one-page PDF.</div></form>`));
+  OA_PREFILL = null;      // used once: an account sent over from Account Researcher
   document.getElementById("oaform").onsubmit = async ev => { ev.preventDefault();
     const btn = document.getElementById("oago"); btn.disabled = true;
     try { const r = await api("/api/oa", {body: oaRead("oa_")}); go("#/oa/" + r.id); }
