@@ -1315,23 +1315,57 @@ function addStudy(pane, practice, open, before){
 async function paneTabTraits(pane, practice){
   const [card, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const rc = card.rep_card, cf = rc.company_file || {clues: [], checklist: []}, total = rc.questions || 20;
-  const picks = (rc.why || []).concat(rc.where || []);
-  const round = (n, title, ask, qs) => `<div class="stack" style="gap:14px">
-      <div><div class="eyebrow" style="color:var(--pink-t)">Round ${n} · ${title}</div><div class="muted" style="font-size:14px;margin-top:2px">${ask}</div></div>
-      ${qs.map(q => `<div class="card stack" style="gap:8px" role="group" aria-label="${esc(q.trait)}">
-        <div style="font-size:18px;font-weight:800;line-height:1.3">${esc(q.trait)}</div>
-        ${q.options.map((o, i) => `<button type="button" class="qopt" data-q="${esc(q.id)}" data-i="${i}" aria-pressed="false">${esc(o)}</button>`).join("")}</div>`).join("")}</div>`;
-  pane.replaceChildren(h(`
-    <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div><span class="pill">Pass: all ${total} right</span></div>
-    <div>
-      <div class="eyebrow" style="color:var(--pink-t)">Good prospect fits · no voice</div>
-      <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">Who is worth your call?</h2>
-      <div style="font-size:16px;color:var(--text2);line-height:1.45">The team looks for 25 traits. They all count the same, and none is required: plenty of clients don't match the whole list. Know why each one matters and where to find it. Three rounds, ${total} answers. Every try deals a different set.</div>
-    </div>
-    ${round(1, "Why it matters", "Pick the team's reason.", rc.why || [])}
-    ${round(2, "Where to look", "Pick the place on the team's list.", rc.where || [])}
-    <div class="stack" style="gap:14px">
-      <div><div class="eyebrow" style="color:var(--pink-t)">Round 3 · Read the company</div><div class="muted" style="font-size:14px;margin-top:2px">A made-up company, and what ten minutes of research turned up.</div></div>
+  const ROUNDS = [{title: "Why it matters", ask: "Pick the team's reason.", qs: rc.why || []},
+                  {title: "Where to look", ask: "Pick the place on the team's list.", qs: rc.where || []}];
+  const ans = {}, ticks = {};        // kept while the rep moves between pages
+  let page = 0;                      // 0: start, 1 and 2: the two question rounds, 3: read the company
+  const top = () => window.scrollTo({top: 0});
+  const steps = () => `<div class="row" role="list" aria-label="Steps" style="gap:6px;flex-wrap:wrap">${["Study", "Round 1", "Round 2", "Round 3"].map((n, i) =>
+      `<span role="listitem" class="pill" style="font-weight:800;${i === page ? "background:var(--stage, var(--pink));color:#fff" : i < page ? "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)" : ""}">${i < page ? "✓ " : ""}${n}</span>`).join("")}</div>`;
+  const head = () => `<div class="between" style="gap:10px;flex-wrap:wrap">${steps()}<span class="pill">Pass: all ${total} right</span></div>`;
+  const msg = (t, bad) => { const m = document.getElementById("trmsg"); if (m){ m.textContent = t; m.style.color = bad ? "var(--red-t)" : ""; } };
+  const nav = (next, label) => { const row = h(`<div class="stack" style="gap:8px"><div id="trmsg" class="faint" style="font-size:13px"></div>
+      <div class="row" style="gap:10px;flex-wrap:wrap">${page ? `<button class="btn ghost" type="button" id="trback">Back</button>` : ""}<button class="btn" type="button" id="trnext">${label}</button></div></div>`);
+    pane.appendChild(row);
+    if (page) document.getElementById("trback").onclick = () => { page--; show(); top(); };
+    document.getElementById("trnext").onclick = next; };
+
+  function show(){
+    if (page === 0){
+      pane.replaceChildren(h(`${head()}
+        <div>
+          <div class="eyebrow" style="color:var(--pink-t)">Good prospect fits · no voice</div>
+          <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">Who is worth your call?</h2>
+          <div style="font-size:16px;color:var(--text2);line-height:1.45">The team looks for 25 traits. They all count the same, and none is required: plenty of clients don't match the whole list. Know why each one matters and where to find it.</div>
+        </div>
+        <div class="card stack" style="gap:6px">
+          <div class="eyebrow">How this try works</div>
+          <div style="font-size:15px;line-height:1.5"><strong>Round 1.</strong> Five traits. Pick why each one matters.</div>
+          <div style="font-size:15px;line-height:1.5"><strong>Round 2.</strong> Five more. Pick where you'd find each one.</div>
+          <div style="font-size:15px;line-height:1.5"><strong>Round 3.</strong> A made-up company and what ten minutes of research turned up. Tap the traits it shows.</div>
+          <div class="faint" style="font-size:13px">${total} answers, scored at the end. Every try deals a different set. ${prog.scored_7d} scored this week.</div>
+        </div>`));
+      addStudy(pane, practice, !prog.scored_7d);
+      return nav(() => { page = 1; show(); top(); }, "Start round 1");
+    }
+    if (page <= 2){
+      const R = ROUNDS[page - 1];
+      pane.replaceChildren(h(`${head()}
+        <div><div class="eyebrow" style="color:var(--pink-t)">Round ${page} of 3 · ${R.title}</div>
+          <div style="font-size:16px;color:var(--text2);line-height:1.45;margin-top:4px">${R.ask}</div></div>
+        ${R.qs.map(q => `<div class="card stack" style="gap:8px" role="group" aria-label="${esc(q.trait)}">
+          <div style="font-size:18px;font-weight:800;line-height:1.3">${esc(q.trait)}</div>
+          ${q.options.map((o, i) => `<button type="button" class="qopt" data-q="${esc(q.id)}" data-i="${i}" aria-pressed="${ans[q.id] === i}">${esc(o)}</button>`).join("")}</div>`).join("")}`));
+      pane.querySelectorAll(".qopt[data-q]").forEach(b => b.onclick = () => { ans[b.dataset.q] = +b.dataset.i;
+        pane.querySelectorAll(`.qopt[data-q="${b.dataset.q}"]`).forEach(x => x.setAttribute("aria-pressed", String(x === b))); msg(""); });
+      return nav(() => { const left = R.qs.filter(q => ans[q.id] == null);
+        if (left.length){ const el = pane.querySelector(`.qopt[data-q="${left[0].id}"]`); if (el) el.closest(".card").scrollIntoView({behavior: "smooth", block: "center"});
+          return msg(`${left.length} still to answer on this page. The first one is "${left[0].trait}".`, true); }
+        page++; show(); top(); }, page === 1 ? "Next: round 2" : "Next: round 3");
+    }
+    pane.replaceChildren(h(`${head()}
+      <div><div class="eyebrow" style="color:var(--pink-t)">Round 3 of 3 · Read the company</div>
+        <div style="font-size:16px;color:var(--text2);line-height:1.45;margin-top:4px">A made-up company, and what ten minutes of research turned up.</div></div>
       <div class="card stack" style="gap:10px">
         <div style="font-size:20px;font-weight:800">${esc(cf.name || "")}<span style="font-weight:500;color:var(--text2)"> · ${esc(cf.city || "")}</span></div>
         ${cf.clues.map(c => `<div style="font-size:15px;line-height:1.5"><strong>${esc(c.source)}:</strong> ${esc(c.text)}</div>`).join("")}
@@ -1339,31 +1373,20 @@ async function paneTabTraits(pane, practice){
       <div class="card stack" style="gap:8px" role="group" aria-label="Traits the research shows">
         <div style="font-size:16px;font-weight:800;line-height:1.35">Tap every trait the research shows. Leave the rest.</div>
         <div class="faint" style="font-size:13px">Only what you can point to. If no line shows it, it doesn't count yet.</div>
-        ${cf.checklist.map(c => `<button type="button" class="qopt" data-c="${esc(c.id)}" aria-pressed="false">${esc(c.trait)}</button>`).join("")}
-      </div>
-    </div>
-    <div id="trmsg" class="faint" style="font-size:13px"></div>
-    <button class="btn" type="button" id="trsend">Score my answers</button>`));
-  addStudy(pane, practice, !prog.scored_7d, pane.children[2]);
-  const ans = {}, msg = (t, bad) => { const m = document.getElementById("trmsg"); if (m){ m.textContent = t; m.style.color = bad ? "var(--red-t)" : ""; } };
-  const left = () => picks.filter(q => ans[q.id] == null).length;
-  const say = () => msg(left() ? `${left()} of ${picks.length} still to answer in rounds 1 and 2.` : "Rounds 1 and 2 answered. Check round 3, then score it.");
-  pane.querySelectorAll(".qopt[data-q]").forEach(b => b.onclick = () => {
-    ans[b.dataset.q] = +b.dataset.i;
-    pane.querySelectorAll(`.qopt[data-q="${b.dataset.q}"]`).forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-    say(); });
-  pane.querySelectorAll(".qopt[data-c]").forEach(b => b.onclick = () => b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")));
-  say();
-  document.getElementById("trsend").onclick = async () => {
-    if (left()){ const first = picks.find(q => ans[q.id] == null), el = pane.querySelector(`.qopt[data-q="${first.id}"]`);
-      if (el) el.closest(".card").scrollIntoView({behavior: "smooth", block: "center"});
-      return msg(`${left()} still to answer. The first one is "${first.trait}".`, true); }
-    const answers = Object.assign({}, ans);
-    pane.querySelectorAll(".qopt[data-c]").forEach(b => { answers[b.dataset.c] = b.getAttribute("aria-pressed") === "true"; });
-    const btn = document.getElementById("trsend"); btn.disabled = true; msg("Checking your answers…");
-    try { await api(`/api/traits/${card.id}/answers`, {body: {answers}}); renderDebrief(card.id); }
-    catch(e){ if (e.message === "signed out") return; btn.disabled = false; msg(e.message, true); }
-  };
+        ${cf.checklist.map(c => `<button type="button" class="qopt" data-c="${esc(c.id)}" aria-pressed="${!!ticks[c.id]}">${esc(c.trait)}</button>`).join("")}
+      </div>`));
+    pane.querySelectorAll(".qopt[data-c]").forEach(b => b.onclick = () => { ticks[b.dataset.c] = !ticks[b.dataset.c]; b.setAttribute("aria-pressed", String(!!ticks[b.dataset.c])); });
+    nav(async () => {
+      const open = ROUNDS.flatMap(R => R.qs).filter(q => ans[q.id] == null);
+      if (open.length){ page = (rc.why || []).some(q => q.id === open[0].id) ? 1 : 2; show(); top(); return msg(`${open.length} still to answer.`, true); }
+      const answers = Object.assign({}, ans);
+      cf.checklist.forEach(c => { answers[c.id] = !!ticks[c.id]; });
+      const btn = document.getElementById("trnext"); btn.disabled = true; msg("Checking your answers…");
+      try { await api(`/api/traits/${card.id}/answers`, {body: {answers}}); renderDebrief(card.id); }
+      catch(e){ if (e.message === "signed out") return; btn.disabled = false; msg(e.message, true); }
+    }, "Score my answers");
+  }
+  show();
 }
 function traitsPanel(r){
   const t = r.traits; if (!t) return "";
