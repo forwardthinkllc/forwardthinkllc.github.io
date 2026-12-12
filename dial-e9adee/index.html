@@ -758,7 +758,7 @@ function oaFields(f, idp){
     ${inp("website", "Company website", "example.com", 'maxlength="200" required inputmode="url" autocapitalize="none" spellcheck="false"')}
     ${inp("contact", "Contact", "Name", 'maxlength="100"')}
     ${inp("role", "Role", "Title", 'maxlength="80"')}
-    <div><label for="${idp}booked_how">How did you book this DC</label><select id="${idp}booked_how">${["", "Cold call", "Referral", "Drop", "Networking"].map(o => `<option${(f && f.booked_how) === o ? " selected" : ""}>${o}</option>`).join("")}</select></div>
+    <div><label for="${idp}booked_how">How did you book this DC</label><select id="${idp}booked_how">${["", "Cold call", "Referral", "Drop", "Networking", "Inbound lead"].map(o => `<option${(f && f.booked_how) === o ? " selected" : ""}>${o}</option>`).join("")}</select></div>
     ${inp("employees", "# of EEs", "", 'maxlength="30" inputmode="numeric"')}
     ${inp("revenue", "Revenue", "", 'maxlength="40"')}
     ${inp("meeting", "Meeting date and time", "Tue Dec 15, 10:00 AM", 'maxlength="60"')}
@@ -2204,11 +2204,12 @@ async function paneTabDiscovery(pane, practice, choose){
   const done = b => b.scored != null ? b.scored > 0 : !!b.uses;
   const showAll = !!paneTabDiscovery.showAll, waiting = home.mine.filter(b => !done(b)), again = home.mine.filter(done);
   const shown = showAll ? again : again.slice(0, 3);
-  const acts = b => `<span class="row" style="gap:14px;align-items:center;flex-shrink:0"><button type="button" data-arch="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--muted);font-size:13px;font-weight:600;text-decoration:underline">Archive</button>
-          <button type="button" data-brief="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--green-t);font-weight:700">Practice →</button></span>`;
+  const acts = b => `<span class="row" style="gap:14px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">${b.needs_sdr_notes && b.has_sdr_notes ? `<button type="button" data-sdr="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--muted);font-size:13px;font-weight:600;text-decoration:underline">Notes</button>` : ""}<button type="button" data-arch="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--muted);font-size:13px;font-weight:600;text-decoration:underline">Archive</button>
+          <button type="button" data-brief="${b.id}" style="background:none;border:none;padding:6px 0;color:var(--green-t);font-weight:700">${wantsNotes(b) ? "Add notes →" : "Practice →"}</button></span>`;
+  const wantsNotes = b => b.needs_sdr_notes && !b.has_sdr_notes;
   const sub = b => `${esc(b.company || "")}${b.created_at ? (fromOA(b) ? " · from Opportunity Assessment " : " · uploaded ") + esc(fmtDate(b.created_at)) : ""}`;
   const rowNew = b => `<div class="list-item hl" style="gap:10px;padding:12px 14px;margin:8px 0" data-row="${b.id}"><button type="button" data-brief="${b.id}" style="flex:1;min-width:0;background:none;border:none;padding:0;text-align:left;color:var(--text)">
-        <div class="hl-tag">${fromOA(b) ? "New from Opportunity Assessment · " : ""}NOT PRACTICED YET</div><div style="font-weight:700">${esc(b.who)}</div>
+        <div class="hl-tag">${fromOA(b) ? "New from Opportunity Assessment · " : ""}NOT PRACTICED YET${b.needs_sdr_notes ? (b.has_sdr_notes ? " · inbound lead, SDR/BDR notes on file" : " · INBOUND LEAD: SDR/BDR NOTES NEEDED") : ""}</div><div style="font-weight:700">${esc(b.who)}</div>
         <div class="muted" style="font-size:13px;margin-top:2px">${sub(b)}</div></button>${acts(b)}</div>`;
   const rowDone = b => `<div class="list-item" style="gap:10px" data-row="${b.id}"><button type="button" data-brief="${b.id}" style="flex:1;min-width:0;background:none;border:none;padding:0;text-align:left;color:var(--text)"><div style="font-weight:700">${esc(b.who)}</div>
         <div class="muted" style="font-size:13px;margin-top:2px">${sub(b)}</div>
@@ -2249,7 +2250,30 @@ async function paneTabDiscovery(pane, practice, choose){
     const who = (up.summary && up.summary.who || "").split(",")[0];
     await build({brief_id: up.id}, who && who !== "Role not found" ? `Building ${who}…` : null);
   };
-  pane.querySelectorAll("[data-brief]").forEach(b => b.onclick = () => build({brief_id: +b.dataset.brief}));
+  // An inbound lead can't be practiced until the SDR or BDR notes are pasted in: they help build the person in the meeting.
+  const notesStep = (b, edit) => {
+    backTo(true);
+    pane.replaceChildren(h(`${discSteps(1)}
+      <div><div class="eyebrow" style="color:var(--pink-t)">Inbound lead · ${esc(b.company || "")}</div>
+        <h2 style="margin:6px 0 6px;font-size:26px;font-weight:800;line-height:1.15">Paste the SDR or BDR notes</h2>
+        <div style="font-size:15px;color:var(--text2);line-height:1.5">${esc(b.who)} reached out to us first. Paste what the SDR or BDR wrote down from that first contact. It's used with the assessment to build the person you'll meet, so they remember what they already told us.${edit ? " Notes are already on file; pasting here replaces them." : ""}</div></div>
+      <div class="card stack" style="gap:10px"><label for="sdrnotes">SDR or BDR notes</label>
+        <textarea id="sdrnotes" maxlength="8000" style="min-height:220px;font-size:15px" placeholder="Paste the notes here"></textarea>
+        <div id="sdrmsg" class="faint" style="font-size:13px">Required for an inbound lead. The notes stay on the practice server.</div>
+        <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn" type="button" id="sdrgo">Save notes and set up the meeting</button></div></div>`));
+    window.scrollTo({top: 0});
+    document.getElementById("sdrgo").onclick = async () => {
+      const t = document.getElementById("sdrnotes").value.trim(), m = document.getElementById("sdrmsg"), btn = document.getElementById("sdrgo");
+      if (t.length < 40){ m.textContent = "Paste the notes first. A line or two isn't enough to build from."; m.style.color = "var(--red-t)"; return; }
+      btn.disabled = true; m.style.color = ""; m.textContent = "Reading the notes…";
+      try { await api(`/api/discovery/briefs/${b.id}/notes`, {body: {text: t}}); }
+      catch(e){ if (e.message === "signed out") return; btn.disabled = false; m.textContent = e.message; m.style.color = "var(--red-t)"; return; }
+      build({brief_id: b.id});
+    };
+  };
+  pane.querySelectorAll("[data-brief]").forEach(b => b.onclick = () => { const it = home.mine.find(x => x.id === +b.dataset.brief);
+    if (it && wantsNotes(it)) return notesStep(it); build({brief_id: +b.dataset.brief}); });
+  pane.querySelectorAll("[data-sdr]").forEach(b => b.onclick = () => { const it = home.mine.find(x => x.id === +b.dataset.sdr); if (it) notesStep(it, true); });
   const all = document.getElementById("ball");
   if (all) all.onclick = () => { paneTabDiscovery.showAll = !showAll; paneTabDiscovery(pane, practice, true); };
   // Archive: ask once in place, then take it off the list (the server keeps the record, hidden)
