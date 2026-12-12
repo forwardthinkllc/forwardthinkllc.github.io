@@ -208,6 +208,7 @@ html[data-stage="value"] .btn:not(.ghost):not(.danger):hover:not(:disabled){back
 html[data-stage="close"]{--pink:#6B3FBF;--pink-t:#47268F;--pink-bg:#EDE5FB}
 /* A highlighted row (something new, or waiting on the rep) always wears the color of the section it is in. */
 .hl{background:var(--pink-bg) !important;border:1px solid var(--pink) !important;border-left:6px solid var(--pink-t) !important;border-radius:12px}
+.rsnotes p{margin:0 0 6px}.rsnotes p:empty{margin:0;height:8px}.rsnotes div{margin:0 0 3px}.rsnotes a{color:var(--pink-t);font-weight:700}
 .hl-tag{display:block;font-size:12px;font-weight:800;color:var(--pink-t);margin-bottom:3px}
 .stage.s-earn{--stage:#1F51FF;--stage-t:#1238C9}
 html[data-stage="earn"]{--pink:#1F51FF;--pink-t:#1238C9;--pink-bg:#E3EAFF}
@@ -691,9 +692,12 @@ function researchDraw(pane, v){
     <div class="hl" style="padding:14px 16px;font-size:16px;line-height:1.45;font-weight:800;color:var(--text)">Check the current provider. Look this company up on the
       <a href="${esc(v.lookup)}" target="_blank" rel="noopener" style="color:var(--pink-t)">Florida proof-of-coverage lookup</a> to see whether they are with a PEO today, then update the Current Provider field in Salesforce.</div>
     ${r ? `<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn" type="button" id="rscopy">Copy for Salesforce</button><button class="btn ghost" type="button" id="rsoa">Start an Opportunity Assessment</button></div>
-      <pre id="rstext" class="card" style="margin:0;white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:15px;line-height:1.5">${esc(r.text)}</pre>` : ""}
+      ${r.html ? `<div id="rstext" class="card rsnotes" style="font-size:15px;line-height:1.5;word-break:break-word"></div>`
+        : `<pre id="rstext" class="card" style="margin:0;white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:15px;line-height:1.5">${esc(r.text)}</pre>`}` : ""}
     <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn ghost" type="button" id="rsrerun">Run it again</button></div>
     <div class="faint" style="font-size:13px">This stays in today's queue and is cleared at the end of the day.</div>`));
+  // The notes arrive from the practice server already made safe, with each source a link to where it was found.
+  if (r && r.html) document.getElementById("rstext").innerHTML = r.html;
   const msg = (t, bad) => { document.getElementById("rsmsg").innerHTML = t ? `<div class="${bad ? "err" : "note"}">${esc(t)}</div>` : ""; };
   document.getElementById("rsrerun").onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
     try { await api(`/api/research/${v.id}/rerun`, {method: "POST"}); researchDraw(pane, await api("/api/research/" + v.id)); window.scrollTo({top: 0}); }
@@ -701,9 +705,11 @@ function researchDraw(pane, v){
   const cp = document.getElementById("rscopy");
   if (cp) cp.onclick = async () => {
     let ok = false;
-    try { await navigator.clipboard.writeText(r.text); ok = true; }
-    catch(e){ const t = document.createElement("textarea"); t.value = r.text; t.style.position = "fixed"; t.style.opacity = "0"; document.body.appendChild(t); t.select();
-      try { ok = document.execCommand("copy"); } catch(x){} t.remove(); }
+    // Both forms go on the clipboard: a rich text field in Salesforce keeps the links, a plain one gets the text with the addresses written out.
+    try { if (r.html && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({"text/html": new Blob([r.html], {type: "text/html"}), "text/plain": new Blob([r.text], {type: "text/plain"})})]);
+      else await navigator.clipboard.writeText(r.text); ok = true; }
+    catch(e0){ try { await navigator.clipboard.writeText(r.text); ok = true; } catch(e){ const t = document.createElement("textarea"); t.value = r.text; t.style.position = "fixed"; t.style.opacity = "0"; document.body.appendChild(t); t.select();
+      try { ok = document.execCommand("copy"); } catch(x){} t.remove(); } }
     cp.textContent = ok ? "Copied" : "Couldn't copy. Select the text below."; setTimeout(() => { if (cp.isConnected) cp.textContent = "Copy for Salesforce"; }, 2500); };
   const oa = document.getElementById("rsoa");
   if (oa) oa.onclick = () => { OA_PREFILL = {company: v.company, website: (v.website || "").replace(/^https?:\/\//, "").replace(/\/$/, ""), employees: r.employees ? String(r.employees) : ""}; go("#/oa/new"); };
