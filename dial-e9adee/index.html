@@ -1004,6 +1004,33 @@ async function needsPdf(v, total){
   document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
+// Super admin: the cloud voice's credits used this billing cycle, on every Coaching page. An estimate from what the
+// practice server sent it; the detail opens on a tap.
+async function voiceUsageBar(before){
+  let v; try { v = await api("/api/admin/voice-usage"); } catch(e){ return; }
+  const old = document.getElementById("voiceuse"); if (old) old.remove();
+  if (!v || !v.configured || !v.plan_credits || !before || !before.isConnected) return;
+  const num = n => Number(n || 0).toLocaleString(), big = n => n >= 1e6 ? (n / 1e6).toFixed(2).replace(/0$/, "") + "M" : num(n);
+  const day = iso => new Date(iso + "T12:00:00").toLocaleDateString(undefined, {month: "short", day: "numeric"});
+  const tone = v.pct >= 90 ? "red" : (v.pct >= 70 || v.projected_pct >= 100) ? "amber" : "green";
+  const pace = v.projected_pct >= 100 ? `On pace to run over before ${day(v.renews)}` : `On pace for ${v.projected_pct}% by ${day(v.renews)}`;
+  const table = (title, rows) => rows.length ? `<div style="flex:1;min-width:220px"><div style="font-size:13px;font-weight:700;margin-bottom:4px">${title}</div>
+      ${rows.map(r => `<div class="row" style="justify-content:space-between;gap:12px;font-size:13px;padding:3px 0;border-top:1px solid var(--line)"><span>${esc(r.name)} <span class="muted">(${r.sessions})</span></span><span class="mono">${num(r.credits)}</span></div>`).join("")}</div>` : "";
+  const el = h(`<details id="voiceuse" class="card" style="margin-bottom:12px;padding:10px 14px">
+    <summary style="cursor:pointer;list-style:none">
+      <div class="row" style="justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap">
+        <div style="font-size:14px"><strong>Cloud voice credits</strong> <span class="muted">estimate</span></div>
+        <div style="font-size:14px"><strong class="mono" style="font-size:18px;color:var(--${tone}-t)">${v.pct}%</strong> <span class="muted">used · ${num(v.used)} of ${big(v.plan_credits)} · renews ${day(v.renews)}</span></div>
+      </div>
+      <div role="progressbar" aria-label="Cloud voice credits used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, v.pct)}" style="height:8px;border-radius:4px;background:var(--surface2);margin-top:8px;overflow:hidden"><div style="height:100%;width:${Math.max(v.used ? 1 : 0, Math.min(100, v.pct))}%;background:var(--${tone})"></div></div>
+      <div class="muted" style="font-size:12px;margin-top:6px">${v.used ? pace : "Nothing used yet this cycle"} · day ${v.day} of ${v.days} · tap for detail</div>
+    </summary>
+    <div class="row" style="gap:24px;flex-wrap:wrap;align-items:flex-start;margin-top:12px">${table("By practice", v.by_practice)}${table("By rep", v.by_rep)}</div>
+    <div class="muted" style="font-size:12px;line-height:1.5;margin-top:10px">Counted from what the practice server sent the cloud voice, at about one credit per character${v.sessions_estimated ? ` (${v.sessions_estimated} older session${v.sessions_estimated === 1 ? "" : "s"} estimated from the transcript)` : ""}. Not counted: anything used on Cartesia's own site, and a session cut off by a server restart. Cartesia's dashboard has the billed figure.</div>
+  </details>`);
+  before.before(el);
+}
+
 // Managers: a notice when the cloud voice (used by discovery and objection practice) is out of credits or unreachable.
 async function voiceNotice(pane){
   let v; try { v = await api("/api/voice/status"); } catch(e){ return; }
@@ -3030,6 +3057,7 @@ async function renderAdminPage(section, tab){
   const pane = pageShell({wide: true, title: "Coaching", sub: ME.super_admin ? "Every team" : (ME.team_code || "")});
   pane.before(adminNav([{id: "usage", label: "Usage"}].concat(groups, [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]),
     section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
+  if (ME.super_admin) voiceUsageBar(pane.previousElementSibling);
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "people") return fill(pane, () => panePeople(pane));
   if (section === "reports") return fill(pane, () => paneReports(pane));
