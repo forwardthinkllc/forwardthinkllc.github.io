@@ -2223,6 +2223,7 @@ async function paneTabDiscovery(pane, practice, choose){
     <label class="btn" for="bfile" style="display:flex;align-items:center;justify-content:center;cursor:pointer">
       <input id="bfile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden">Upload assessment</label>
     <div id="bmsg"></div>
+    ${home.cycle ? `<div class="muted" style="font-size:14px;font-weight:700">${home.cycle.lifted ? "Your manager approved extra practice. No limit today." : `${Math.min(home.cycle.used, home.cycle.limit)} of ${home.cycle.limit} discovery practices used this cycle. ${home.cycle.used >= home.cycle.limit ? "More on" : "Renews"} ${esc(new Date(home.cycle.renews + "T12:00:00").toLocaleDateString(undefined, {month: "short", day: "numeric"}))}.`}</div>` : ""}
     ${waiting.length ? `<div><div class="eyebrow" style="margin-bottom:2px">Ready to practice</div>${waiting.map(rowNew).join("")}</div>` : ""}
     ${again.length ? `<div><div class="eyebrow" style="margin-bottom:2px">Practice again</div>${shown.map(rowDone).join("")}
       ${again.length > 3 ? `<button type="button" id="ball" style="background:none;border:none;padding:10px 0 0;color:var(--muted);font-size:14px;font-weight:600;text-decoration:underline">${showAll ? "Show fewer" : `Show all ${again.length}`}</button>` : ""}</div>` : ""}
