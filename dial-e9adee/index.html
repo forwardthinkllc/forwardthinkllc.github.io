@@ -2740,8 +2740,8 @@ function prosCard(i, pane, tab){
     </div>
     ${i.industry || i.job_title ? `<div class="faint" style="font-size:13px">${[i.industry, i.job_title ? "Posted: " + i.job_title : ""].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
     <div class="links">
-      ${i.zoominfo_url ? `<a href="${esc(i.zoominfo_url)}" target="_blank" rel="noopener">ZoomInfo company page</a>` : `<span>${i.zoominfo_id === "not found" ? "Not in ZoomInfo" : "ZoomInfo link pending"}</span>`}
-      ${i.contact_linkedin ? `<a href="${esc(i.contact_linkedin)}" target="_blank" rel="noopener">LinkedIn</a>` : ""}
+      ${i.zoominfo_url ? `<a href="${esc(i.zoominfo_url)}" target="_blank" rel="noopener" data-click="zoominfo">ZoomInfo company page</a>` : `<span>${i.zoominfo_id === "not found" ? "Not in ZoomInfo" : "ZoomInfo link pending"}</span>`}
+      ${i.contact_linkedin ? `<a href="${esc(i.contact_linkedin)}" target="_blank" rel="noopener" data-click="linkedin">LinkedIn</a>` : ""}
       ${i.domain && !/^name:/.test(i.domain) ? `<a href="https://${esc(i.domain)}" target="_blank" rel="noopener">${esc(i.domain)}</a>` : ""}
     </div>
     ${mgr && !archived ? `<div style="max-width:300px"><label>Assigned to</label><select data-f="assign"><option value="">Open pool</option>${PROS.team.map(n => `<option${n === i.owner ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></div>` : ""}
@@ -2794,6 +2794,9 @@ function prosCard(i, pane, tab){
     clearTimeout(prosTimers[i.id + k]);
     prosTimers[i.id + k] = setTimeout(() => save({[k]: f.value}), 900);
   }));
+  // Which links the rep opened, and when, for the Coaching page. The link opens as usual; the note is sent alongside.
+  const noteClick = kind => papi("update", {id: i.id, patch: {click: kind}}).then(d => Object.assign(i, d.item)).catch(() => {});
+  el.querySelectorAll("a[data-click]").forEach(a => a.addEventListener("click", () => noteClick(a.dataset.click)));
   const assign = q('[data-f="assign"]');
   if (assign) assign.onchange = () => save({assign: assign.value}, () => rerender(assign.value ? "Assigned to " + assign.value : "Moved to the open pool"));
   const oc = q('[data-f="outcome"]');
@@ -2809,7 +2812,7 @@ function prosCard(i, pane, tab){
   });
   const liText = () => { const t = q("[data-li]"); return t ? t.value.trim() : ""; };
   on("copyli", () => prosCopy(liText()).then(() => prosToast("Comment copied. Paste it under the post.")));
-  on("copyopen", () => prosCopy(liText()).then(() => { window.open(prosComment(i.linkedin_angle).url, "_blank", "noopener"); prosToast("Comment copied. Paste it under the post."); }));
+  on("copyopen", () => prosCopy(liText()).then(() => { window.open(prosComment(i.linkedin_angle).url, "_blank", "noopener"); noteClick("linkedin"); prosToast("Comment copied. Paste it under the post."); }));
   on("newli", () => {
     const b = q('[data-a="newli"]'); b.disabled = true; b.textContent = "Writing...";
     papi("comment", {id: i.id})
@@ -2874,14 +2877,14 @@ async function paneProspectorAdmin(pane){
     </div>
     <div class="card"><div class="between" style="margin-bottom:8px"><div class="eyebrow">By rep</div><button class="btn ghost small" type="button" id="openpros">Open Prospector</button></div>
       <div class="scroll-x"><table>
-      <thead><tr><th>Rep</th><th>Practiced today</th><th>Active</th><th>Archived</th><th>Not a fit</th><th>Owned elsewhere</th><th>Expired</th><th>Last activity</th><th>Days idle</th></tr></thead>
+      <thead><tr><th>Rep</th><th>Practiced today</th><th>Active</th><th>Archived</th><th>Not a fit</th><th>Owned elsewhere</th><th>Expired</th><th>Emails opened</th><th>ZoomInfo clicks</th><th>LinkedIn clicks</th><th>Last rep action</th><th>Days idle</th></tr></thead>
       <tbody>${reps.map(r => `<tr><td style="font-weight:700;color:var(--green-t)">${esc(r.rep)}</td>
         <td>${r.practiced_today == null ? "" : r.practiced_today ? `<span class="chip fwd">Yes</span>` : `<span class="chip miss">Not yet</span>`}</td>
-        ${["active", "worked", "not_fit", "owned", "expired"].map(k => `<td class="mono">${r[k] || 0}</td>`).join("")}
-        <td class="faint" style="font-size:13px;white-space:nowrap">${r.last ? esc(fmtDate(r.last)) : ""}</td>
+        ${["active", "worked", "not_fit", "owned", "expired", "opened", "zi_clicks", "li_clicks"].map(k => `<td class="mono">${r[k] || 0}</td>`).join("")}
+        <td class="faint" style="font-size:13px;white-space:nowrap">${r.last ? esc(fmtDate(r.last)) : "None yet"}</td>
         <td style="white-space:nowrap">${idle(r)}</td></tr>`).join("")}</tbody></table></div></div>
     <div id="sellers"></div>
-    <div class="faint" style="font-size:12px">Live from the Signal Engine sheet. Practiced today counts any finished ${esc(GATE_PRACTICES.map(practiceName).join(" or "))} run since midnight Eastern. Days idle is how long the oldest untouched active lead has been sitting since it was assigned or last changed. Expired leads are more than 15 days old and never archived; they are out of the active and idle counts.</div>`));
+    <div class="faint" style="font-size:12px">Live from the Signal Engine sheet. Practiced today counts any finished ${esc(GATE_PRACTICES.map(practiceName).join(" or "))} run since midnight Eastern. Days idle is how long the oldest untouched active lead has been sitting since it was assigned or last changed. Expired leads are more than 15 days old and never archived; they are out of the active and idle counts. Last rep action is the rep's own last step on any lead: opening the email, a ZoomInfo or LinkedIn click, an edit, or archiving. New leads arriving and a manager's reassignment don't count. Clicks are recorded from Dec 16, 2026 on.</div>`));
   document.getElementById("openpros").onclick = () => go("#/prospector/all");
   if (qd && qd.items) sellerList(document.getElementById("sellers"), qd);
   pane.querySelectorAll("tbody tr").forEach((tr, n) => {
@@ -2945,7 +2948,9 @@ function sellerList(box, qd){
       </summary>
       <div class="stack" style="gap:8px;margin-top:10px;font-size:14px">
         <div class="muted">${esc(i.contact_name || "Contact not confirmed")}${i.contact_title ? ", " + esc(i.contact_title) : ""}${i.tier ? " · Tier " + esc(i.tier) : ""}</div>
-        <div class="faint" style="font-size:13px">Added ${esc(fmtDate(i.created))} · Last change ${esc(fmtDate(i.updated || i.created))} · ${esc(state)}</div>
+        <div class="faint" style="font-size:13px">Added ${esc(fmtDate(i.created))} · ${i.rep_action_at ? "Last rep action " + esc(fmtDate(i.rep_action_at)) : arch && i.disposition !== "Expired" && i.archived_at ? "Last rep action " + esc(fmtDate(i.archived_at)) : "No rep action yet"} · ${esc(state)}</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">${[["Email", i.email_opened_at, i.step_email === "Y", "opened"], ["ZoomInfo", i.zi_clicked_at, false, "clicked"], ["LinkedIn", i.li_clicked_at, false, "clicked"]].map(([l, at, old, verb]) =>
+          at ? `<span class="chip fwd">${l} ${verb} ${esc(fmtDate(at))}</span>` : old ? `<span class="chip fwd">${l} ${verb}</span>` : `<span class="chip">${l} not ${verb}</span>`).join("")}</div>
         ${i.why_now ? `<div class="note why">${esc(i.why_now)}</div>` : ""}
         ${i.subject && !arch ? `<div><span class="eyebrow">Email subject</span> ${esc(i.subject)}</div>` : ""}
         ${arch && i.disposition_reason ? `<div class="faint">${esc(i.disposition_reason)}${i.disposition_note ? " (" + esc(i.disposition_note) + ")" : ""}</div>` : ""}
@@ -3044,7 +3049,7 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const FLAT = ["usage", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : []);
+  const FLAT = ["usage", "assessments", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : []);
   if (!section || (!FLAT.includes(section) && !avail.find(p => p.id === section))) return go("#/admin/usage");
   // The menu follows the four sections on the home page: one dropdown per section, holding that section's practices
   // (and Prospector under Prospecting). Usage, Reports and People & teams stay as plain buttons. It wraps on small
@@ -3055,11 +3060,12 @@ async function renderAdminPage(section, tab){
   const loose = PRACTICES.filter(p => !STAGES.some(st => st.practices.includes(p.id))).map(item);
   if (loose.length) groups.push({id: "other", label: "Other", items: loose});
   const pane = pageShell({wide: true, title: "Coaching", sub: ME.super_admin ? "Every team" : (ME.team_code || "")});
-  pane.before(adminNav([{id: "usage", label: "Usage"}].concat(groups, [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]),
+  pane.before(adminNav([{id: "usage", label: "Usage"}].concat(groups, [{id: "assessments", label: "Assessments"}, {id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]),
     section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   if (ME.super_admin) voiceUsageBar(pane.previousElementSibling);
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "people") return fill(pane, () => panePeople(pane));
+  if (section === "assessments") return fill(pane, () => paneAssessments(pane));
   if (section === "reports") return fill(pane, () => paneReports(pane));
   if (section === "prospector") return fill(pane, () => paneProspectorAdmin(pane));
   const sub = tabBar([["progress","Team progress"],["history","Team history"]], tab, t => `#/admin/${section}/${t}`);
@@ -3221,6 +3227,44 @@ async function paneUsage(pane){
 function isoDay(d){ return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
 function daysAgo(n){ const d = new Date(); d.setDate(d.getDate() - n); return isoDay(d); }
 const RPT = {start: null, end: null, practice: "all", team: null};
+
+// Managers: the Opportunity Assessments their reps have made. Read-only: a list and the finished form.
+async function paneAssessments(pane){
+  const rows = await api("/api/oa/team");
+  const reps = [...new Set(rows.map(r => r.rep))].sort();
+  let who = "";
+  pane.replaceChildren(h(`<div class="card stack" style="gap:12px">
+    <div class="between" style="gap:12px;flex-wrap:wrap"><div class="eyebrow">Opportunity Assessments</div>
+      <div style="min-width:200px;max-width:260px"><select id="oatwho" aria-label="Show one rep">${[`<option value="">Everyone (${rows.length})</option>`].concat(reps.map(n => `<option value="${esc(n)}">${esc(n)} (${rows.filter(r => r.rep === n).length})</option>`)).join("")}</select></div></div>
+    <div id="oatmsg"></div><div id="oatlist"></div>
+    <div class="faint" style="font-size:12px">Every assessment your reps have run, newest first. Archived ones were closed with their Discovery Call Practice meeting or their Critical Needs Analysis. The form downloads exactly as the rep's does; nothing here changes an assessment.</div></div>`));
+  const list = document.getElementById("oatlist"), msg = (t) => { document.getElementById("oatmsg").innerHTML = t ? `<div class="err">${esc(t)}</div>` : ""; };
+  const draw = () => {
+    const shown = rows.filter(r => !who || r.rep === who);
+    if (!shown.length){ list.innerHTML = `<div class="muted" style="font-size:14px;padding:8px 0">No assessments yet.</div>`; return; }
+    list.innerHTML = shown.map(r => `<div class="between" style="gap:12px;border-top:1px solid var(--line);padding:10px 0;align-items:center;flex-wrap:wrap">
+      <div style="min-width:0;flex:1 1 240px">
+        <div><span style="font-weight:700;color:var(--green-t)">${esc(r.rep)}</span> <span class="faint" style="font-size:13px">· ${esc(fmtDate(r.created_at))}</span></div>
+        <div style="font-size:15px;margin-top:2px">${esc(r.company)}</div>
+        <div class="muted" style="font-size:13px;margin-top:2px">${[r.contact, r.booked_how ? "Booked: " + r.booked_how : "", r.meeting ? "Meeting: " + r.meeting : ""].filter(Boolean).map(esc).join(" · ")}</div>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+        ${r.archived ? `<span class="chip">Archived</span>` : ""}${r.status === "working" ? `<span class="chip">Writing</span>` : r.status === "failed" ? `<span class="chip miss">Didn't finish</span>` : ""}
+        ${r.has_form ? `<button class="btn ghost small" type="button" data-oat="${r.id}">Download form</button>` : ""}
+      </div></div>`).join("");
+    list.querySelectorAll("[data-oat]").forEach(b => b.onclick = async () => {
+      const r = rows.find(x => String(x.id) === b.dataset.oat), was = b.textContent; b.disabled = true; b.textContent = "Preparing…"; msg("");
+      try { const res = await fetch(API + `/api/oa/${r.id}/pdf`, {headers: {"Authorization": "Bearer " + TOKEN}});
+        if (!res.ok){ let d = null; try { d = await res.json(); } catch(e){} throw new Error((d && (d.error && d.error.message || d.error || d.detail)) || "Couldn't make the PDF."); }
+        const url = URL.createObjectURL(await res.blob()), el = document.createElement("a"); el.href = url;
+        el.download = "Opportunity Assessment - " + r.company.replace(/[^\w .&-]+/g, "").slice(0, 60) + ".pdf";
+        document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); }
+      catch(e){ msg(e.message === "Failed to fetch" ? "Can't reach the practice server. It may be offline." : e.message); }
+      finally { b.disabled = false; b.textContent = was; } });
+  };
+  document.getElementById("oatwho").onchange = e => { who = e.target.value; draw(); };
+  draw();
+}
 
 async function paneReports(pane){
   const T = await adminTeams();
