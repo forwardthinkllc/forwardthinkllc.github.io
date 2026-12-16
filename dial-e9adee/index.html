@@ -2620,11 +2620,15 @@ function wordCount(s){ return String(s || "").trim().split(/\s+/).filter(Boolean
 function prosOutlook(i){ return "https://outlook.office.com/mail/deeplink/compose?to=" + encodeURIComponent(i.to) + "&subject=" + encodeURIComponent(i.subject) + "&body=" + encodeURIComponent(i.body); }
 function prosLinkify(t){ return esc(t).replace(/https?:\/\/[^\s<>"]+/g, u => { const c = u.replace(/[.,;:)]+$/, ""); return `<a href="${c}" target="_blank" rel="noopener">${c.replace(/^https?:\/\/(www\.)?/, "").slice(0, 70)}</a>` + u.slice(c.length); }); }
 function prosQa(qa){ return String(qa || "").split("; ").filter(x => x && !/^add email/i.test(x)).join("; "); }
+// The cell holds the comment, then the post's address on its own line, then "[company page]" on a third line when
+// the post is from the company's LinkedIn page (the contact had no recent posts of their own).
 function prosComment(a){
   const lines = String(a || "").trim().split("\n");
+  let company = false;
+  if (/^\[company page\]$/i.test((lines[lines.length - 1] || "").trim())){ company = true; lines.pop(); }
   const last = lines[lines.length - 1] || "";
   const url = /^https?:\/\/\S+$/.test(last.trim()) ? last.trim() : "";
-  return {text: (url ? lines.slice(0, -1) : lines).join("\n").trim(), url};
+  return {text: (url ? lines.slice(0, -1) : lines).join("\n").trim(), url, company};
 }
 function prosCopy(text){
   if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
@@ -2829,7 +2833,8 @@ function prosLiBlock(i){
   const c = prosComment(i.linkedin_angle);
   if (!c.text || !c.url) return "";
   return `<div class="li stack" style="gap:8px">
-    <div class="eyebrow">LinkedIn comment</div>
+    <div class="eyebrow">LinkedIn comment${c.company ? " · on a company post" : ""}</div>
+    ${c.company ? `<div class="faint" style="font-size:13px">No recent posts from this contact, so this replies to a post from the company's own page.</div>` : ""}
     <textarea data-li>${esc(c.text)}</textarea>
     <div class="row"><button class="btn small" type="button" data-a="copyopen">Copy and open post</button></div></div>`;
 }
