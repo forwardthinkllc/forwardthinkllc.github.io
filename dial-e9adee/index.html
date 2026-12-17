@@ -3241,9 +3241,8 @@ async function paneUsage(pane){
   const B = u.benchmarks, ALL = T.SUPER && T.sel === "all", UD = u.days || 7;
   const day = iso => new Date(iso + "T12:00:00").toLocaleDateString(undefined, {weekday: "short"});
   const under = u.reps.filter(r => r.flag === "under"), over = u.reps.filter(r => r.flag === "over"), blocks = u.reps.filter(r => r.block);
-  // today = the day still in progress: green or blue once the range is met, an empty outline (not amber) until then
-  const cell = (n, counted, today) => { const c = !counted ? "var(--line)" : n < B.cold_call.low ? (today ? "var(--line)" : "var(--amber)") : n > B.cold_call.high ? "#00A7B5" : "var(--green)";
-    const open = !counted || (today && n < B.cold_call.low);
+  const cell = (n, counted) => { const c = !counted ? "var(--line)" : n < B.cold_call.low ? "var(--amber)" : n > B.cold_call.high ? "#00A7B5" : "var(--green)";
+    const open = !counted;
     return `<div title="${n}" style="width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:${open ? "transparent" : c};border:1px solid ${c};color:${open ? "var(--faint)" : "#fff"}">${counted ? n : "·"}</div>`; };
   const plus14 = () => { const d = new Date(); d.setDate(d.getDate() + 13); return isoDay(d); };
   pane.replaceChildren(h(`
@@ -3262,7 +3261,7 @@ async function paneUsage(pane){
         <td><div style="font-weight:700">${esc(r.name)}</div><div style="margin-top:4px">${r.flag ? usageChip(r.flag) : r.block ? usageChip("approved") : c.status === "new" ? usageChip("new") : usageChip("on")}</div></td>
         ${ALL ? `<td class="faint" style="font-size:13px">${esc(r.team_code || "")}</td>` : ""}
         <td><div class="row" style="gap:4px;align-items:flex-end">${c.days.map(d => `<div style="text-align:center"><div class="faint" style="font-size:10px;margin-bottom:2px">${day(d.date)}</div>${cell(d.n, d.counted)}</div>`).join("")}
-          <div style="text-align:center;margin-left:6px;padding-left:8px;border-left:1px solid var(--line)"><div style="font-size:10px;margin-bottom:2px;font-weight:800">Today</div>${cell(c.today, true, true)}</div></div><div style="margin-top:5px">${usageChip(c.status)}</div></td>
+          <div style="text-align:center;margin-left:6px;padding-left:8px;border-left:1px solid var(--line)"><div style="font-size:10px;margin-bottom:2px;font-weight:800">Today</div>${cell(c.today, true)}</div></div><div style="margin-top:5px">${usageChip(c.status)}</div></td>
         <td><div class="mono">${c.month ? c.month.total : c.total}<span class="faint" style="font-size:12px"> of ${c.month ? c.month.expected : c.low} expected</span></div></td>
         ${u.networking_on ? `<td>${n ? `<div class="mono">${n.month ? n.month.total : n.total}<span class="faint" style="font-size:12px"> of ${n.month ? n.month.expected : n.low} expected</span></div><div class="row" style="gap:6px;margin-top:3px;align-items:center">${usageChip(n.status)}<span class="faint" style="font-size:12px">${n.total} in the last 7 days</span></div>` : "–"}</td>` : ""}
         <td class="mono">${r.unreviewed_7d}</td>
@@ -3273,7 +3272,7 @@ async function paneUsage(pane){
              <form data-blockform="${r.id}" class="stack" style="gap:6px;margin-top:6px;display:none">
                <input type="date" name="s" value="${daysAgo(0)}" aria-label="Block starts"><input type="date" name="e" value="${plus14()}" aria-label="Block ends">
                <button class="btn small" type="submit" style="height:32px">Approve</button></form>`}</td></tr>`; }).join("") || `<tr><td colspan="8" class="muted">No active reps on this team yet.</td></tr>`}</tbody></table></div></div>
-    <div class="faint" style="font-size:13px;line-height:1.5">Lift limits today turns off every practice limit for that rep until midnight: the daily caps, the monthly discovery cap, and the rule against running the same meeting twice in a day. Use it when a run failed or a real meeting is coming up. A practice block does the same for a stretch of days, for a new or struggling rep you've asked to practice more: it also turns off the "Over" flag between the dates you pick. End block puts the limits back at once. Days before a rep joined don't count against them. The squares are amber under ${B.cold_call.low}, green ${B.cold_call.low}–${B.cold_call.high}, blue over ${B.cold_call.high}. Today has its own square and turns green as soon as the rep has practiced; it stays an empty outline until then, and it doesn't count toward the Under and Over flags until the day is over.</div>
+    <div class="faint" style="font-size:13px;line-height:1.5">Lift limits today turns off every practice limit for that rep until midnight: the daily caps, the monthly discovery cap, and the rule against running the same meeting twice in a day. Use it when a run failed or a real meeting is coming up. A practice block does the same for a stretch of days, for a new or struggling rep you've asked to practice more: it also turns off the "Over" flag between the dates you pick. End block puts the limits back at once. Days before a rep joined don't count against them. The squares are amber under ${B.cold_call.low}, green ${B.cold_call.low}–${B.cold_call.high}, blue over ${B.cold_call.high}. Today has its own square on the same colors: amber until the rep has practiced, green once they have. It doesn't count toward the Under and Over flags until the day is over.</div>
     <div id="umsg"></div>`));
   wireTeamPicker();
   const err = m => document.getElementById("umsg").replaceChildren(h(`<div class="err">${esc(m)}</div>`));
