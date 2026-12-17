@@ -2868,6 +2868,9 @@ async function paneProspectorAdmin(pane){
   const st = d.summary.stages || {};
   const researching = ["RESEARCH_PENDING", "RESEARCHING", "POSTS_PENDING", "POSTS_RUNNING", "WRITE_PENDING", "WRITING"].reduce((n, k) => n + (st[k] || 0), 0);
   const tile = (label, v) => `<div><div class="eyebrow">${label}</div><div class="mono" style="font-size:22px;margin-top:4px">${v}</div></div>`;
+  // When each rep's newest lead was entered into Prospector, from the same lead list the page already has.
+  const entered = {};
+  (qd.items || []).forEach(i => { const k = i.owner || "(open pool)"; if (i.created && String(i.created) > String(entered[k] || "")) entered[k] = i.created; });
   const idle = r => !r.idle_leads ? `<span class="faint">None</span>`
     : `<span class="chip ${r.idle_days >= 2 ? "miss" : ""}">${r.idle_days} day${r.idle_days === 1 ? "" : "s"}</span><span class="faint" style="font-size:12px;margin-left:6px">${r.idle_leads} lead${r.idle_leads === 1 ? "" : "s"}</span>`;
   const hl = Object.entries(d.summary.health || {});
@@ -2882,10 +2885,11 @@ async function paneProspectorAdmin(pane){
     </div>
     <div class="card"><div class="between" style="margin-bottom:8px"><div class="eyebrow">By rep</div><button class="btn ghost small" type="button" id="openpros">Open Prospector</button></div>
       <div class="scroll-x"><table>
-      <thead><tr><th>Rep</th><th>Practiced today</th><th>Active</th><th>Archived</th><th>Not a fit</th><th>Owned elsewhere</th><th>Expired</th><th>Emails opened</th><th>ZoomInfo clicks</th><th>LinkedIn clicks</th><th>Last rep action</th><th>Days idle</th></tr></thead>
+      <thead><tr><th>Rep</th><th>Practiced today</th><th>Active</th><th>Archived</th><th>Not a fit</th><th>Owned elsewhere</th><th>Expired</th><th>Emails opened</th><th>ZoomInfo clicks</th><th>LinkedIn clicks</th><th>Last lead entered</th><th>Last rep action</th><th>Days idle</th></tr></thead>
       <tbody>${reps.map(r => `<tr><td style="font-weight:700;color:var(--green-t)">${esc(r.rep)}</td>
         <td>${r.practiced_today == null ? "" : r.practiced_today ? `<span class="chip fwd">Yes</span>` : `<span class="chip miss">Not yet</span>`}</td>
         ${["active", "worked", "not_fit", "owned", "expired", "opened", "zi_clicks", "li_clicks"].map(k => `<td class="mono">${r[k] || 0}</td>`).join("")}
+        <td class="faint" style="font-size:13px;white-space:nowrap">${entered[r.rep] ? esc(fmtDate(entered[r.rep])) : "None"}</td>
         <td class="faint" style="font-size:13px;white-space:nowrap">${r.last ? esc(fmtDate(r.last)) : "None yet"}</td>
         <td style="white-space:nowrap">${idle(r)}</td></tr>`).join("")}</tbody></table></div></div>
     <div id="sellers"></div>
@@ -2902,6 +2906,7 @@ async function paneProspectorAdmin(pane){
 // Leader view: every lead, grouped by seller, with filters. Idle = days since the lead
 // was assigned or last changed, the same rule the "Days idle" column uses.
 const SL_KEY = "pros_seller_filters";
+function slDay(iso){ const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString(undefined, {month: "short", day: "numeric"}); }
 function slIdle(i){ const t = new Date(i.updated || i.created).getTime(); return isNaN(t) ? 0 : Math.floor((Date.now() - t) / 864e5); }
 function sellerList(box, qd){
   const items = qd.items;
@@ -2918,7 +2923,7 @@ function sellerList(box, qd){
       <select data-sf="rep">${opt("", "All sellers", f.rep)}${reps.map(n => opt(n, n, f.rep)).join("")}${opt("(open pool)", "Open pool", f.rep)}</select>
       <select data-sf="status">${[["idle1","Idle 1+ day"],["idle3","Idle 3+ days"],["idle7","Idle 7+ days"],["active","All active"],["expired","Expired (over 15 days old)"],["worked","Archived: worked"],["closed","Archived: not a fit or owned"],["all","Everything"]].map(([v,l]) => opt(v, l, f.status)).join("")}</select>
       <select data-sf="trigger">${opt("", "Any trigger", f.trigger)}${triggers.map(t => opt(t, PROS_TRIGGER[t] || t, f.trigger)).join("")}</select>
-      <select data-sf="sort">${[["idle","Most idle first"],["new","Newest first"],["company","Company A to Z"]].map(([v,l]) => opt(v, l, f.sort)).join("")}</select>
+      <select data-sf="sort">${[["idle","Most idle first"],["new","Newest entered first"],["old","Oldest entered first"],["company","Company A to Z"]].map(([v,l]) => opt(v, l, f.sort)).join("")}</select>
       <input type="text" data-sf="q" placeholder="Search company or contact" value="${esc(f.q)}">
     </div>
     <div data-sl></div></div>`));
@@ -2940,7 +2945,7 @@ function sellerList(box, qd){
     return true;
   };
   const sorter = (a, b) => f.sort === "company" ? a.company.localeCompare(b.company)
-    : f.sort === "new" ? String(b.created).localeCompare(String(a.created)) : slIdle(b) - slIdle(a);
+    : f.sort === "new" ? String(b.created).localeCompare(String(a.created)) : f.sort === "old" ? String(a.created).localeCompare(String(b.created)) : slIdle(b) - slIdle(a);
   const idleChip = d => `<span class="chip ${d >= 3 ? "back" : d >= 1 ? "miss" : "fwd"}">${d ? d + "d idle" : "Today"}</span>`;
   const row = i => {
     const arch = i.status === "Archived", d = slIdle(i);
@@ -2949,6 +2954,7 @@ function sellerList(box, qd){
       <summary style="cursor:pointer;list-style:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span style="font-weight:400;color:var(--text);flex:1;min-width:160px">${esc(i.company)}</span>
         <span class="chip on">${esc(PROS_TRIGGER[i.trigger] || "Leadership hire")}</span>
+        <span class="chip" title="Entered into Prospector ${esc(fmtDate(i.created))}">Entered ${esc(slDay(i.created))}</span>
         ${arch ? `<span class="chip on">${esc(i.disposition || "Archived")}</span>` : i.expired === "Y" ? `<span class="chip miss">Expired</span>` : idleChip(d)}
       </summary>
       <div class="stack" style="gap:8px;margin-top:10px;font-size:14px">
@@ -2984,6 +2990,7 @@ function sellerList(box, qd){
           <span style="font-weight:800;font-size:16px;white-space:nowrap;color:var(--green-t)">${esc(n === "(open pool)" ? "Open pool" : n)}</span>
           <span class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">
             <span class="chip on">${g.length} shown</span><span class="chip on">${act.length} active</span>
+            ${act.length ? `<span class="chip">Entered ${esc(slDay(act.reduce((m, i) => String(i.created) < m ? String(i.created) : m, "9")))} to ${esc(slDay(act.reduce((m, i) => String(i.created) > m ? String(i.created) : m, "")))}</span>` : ""}
             ${idleN ? `<span class="chip ${oldest >= 3 ? "back" : "miss"}">${idleN} idle · oldest ${oldest}d</span>` : `<span class="chip fwd">Nothing idle</span>`}
           </span></summary>
         <div style="margin-top:6px">${g.map(row).join("")}</div></details>`;
