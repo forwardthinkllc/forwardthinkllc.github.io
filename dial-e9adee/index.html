@@ -2954,7 +2954,7 @@ function sellerList(box, qd){
       <summary style="cursor:pointer;list-style:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span style="font-weight:400;color:var(--text);flex:1;min-width:160px">${esc(i.company)}</span>
         <span class="chip on">${esc(PROS_TRIGGER[i.trigger] || "Leadership hire")}</span>
-        <span class="chip" title="Entered into Prospector ${esc(fmtDate(i.created))}">Entered ${esc(slDay(i.created))}</span>
+        <span class="chip ${arch ? "on" : i.expired === "Y" ? "miss" : d >= 3 ? "back" : d >= 1 ? "miss" : "fwd"}" title="Entered into Prospector ${esc(fmtDate(i.created))}">${esc(slDay(i.created))}</span>
         ${arch ? `<span class="chip on">${esc(i.disposition || "Archived")}</span>` : i.expired === "Y" ? `<span class="chip miss">Expired</span>` : idleChip(d)}
       </summary>
       <div class="stack" style="gap:8px;margin-top:10px;font-size:14px">
@@ -2990,7 +2990,7 @@ function sellerList(box, qd){
           <span style="font-weight:800;font-size:16px;white-space:nowrap;color:var(--green-t)">${esc(n === "(open pool)" ? "Open pool" : n)}</span>
           <span class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">
             <span class="chip on">${g.length} shown</span><span class="chip on">${act.length} active</span>
-            ${act.length ? `<span class="chip">Entered ${esc(slDay(act.reduce((m, i) => String(i.created) < m ? String(i.created) : m, "9")))} to ${esc(slDay(act.reduce((m, i) => String(i.created) > m ? String(i.created) : m, "")))}</span>` : ""}
+            ${act.length ? `<span class="chip ${!idleN ? "fwd" : oldest >= 3 ? "back" : "miss"}" title="When this rep's active leads were entered">${esc(slDay(act.reduce((m, i) => String(i.created) < m ? String(i.created) : m, "9")))} to ${esc(slDay(act.reduce((m, i) => String(i.created) > m ? String(i.created) : m, "")))}</span>` : ""}
             ${idleN ? `<span class="chip ${oldest >= 3 ? "back" : "miss"}">${idleN} idle · oldest ${oldest}d</span>` : `<span class="chip fwd">Nothing idle</span>`}
           </span></summary>
         <div style="margin-top:6px">${g.map(row).join("")}</div></details>`;
