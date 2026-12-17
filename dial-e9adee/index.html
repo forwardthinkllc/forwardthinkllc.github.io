@@ -1004,6 +1004,46 @@ async function needsPdf(v, total){
   document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
+// Super admin: restart the practice server from here, for when nobody is at the Mac. The server stops itself and the
+// Mac starts it again; this waits until a new run of the server answers. It can't revive a server that is already down.
+async function serverBar(pane){
+  let v; try { v = await api("/api/admin/server"); } catch(e){ return; }
+  const old = document.getElementById("srvbar"); if (old) old.remove();
+  if (!v || !v.boot || !pane.isConnected) return;
+  const el = h(`<div id="srvbar" class="card" style="margin-top:16px;padding:12px 14px">
+    <div class="between" style="gap:12px;flex-wrap:wrap;align-items:center">
+      <div style="font-size:14px"><strong>Practice server</strong> <span class="muted" id="srvup">running since ${esc(fmtDate(v.started_at))}</span></div>
+      <button class="btn ghost small" type="button" id="srvgo" style="width:auto">Restart server</button>
+    </div>
+    <div id="srvmsg" class="muted" style="font-size:13px;line-height:1.5;margin-top:6px" aria-live="polite">Use this after a change that needs a restart. It takes about 20 seconds.</div></div>`);
+  pane.after(el);
+  const btn = document.getElementById("srvgo"), msg = document.getElementById("srvmsg"), wait = ms => new Promise(r => setTimeout(r, ms));
+  btn.onclick = async () => {
+    let now; try { now = await api("/api/admin/server"); } catch(e){ msg.textContent = "Can't reach the server, so there is nothing to restart from here. If it crashed, the Mac brings it back on its own in a few seconds; if the Mac is off or frozen, it needs someone at it."; return; }
+    const live = now.live || [];
+    const who = live.map(l => `${l.name} (${practiceName(l.practice)}${l.status === "queued" ? ", waiting" : ""})`).join(", ");
+    const ask = live.length
+      ? `${live.length === 1 ? "Someone is" : live.length + " people are"} on a call right now: ${who}.\n\nRestarting cuts them off and that run won't be scored. Restart anyway?`
+      : `Restart the practice server now?\n\nIt takes about 20 seconds. Nobody is on a call.${now.scoring ? " " + now.scoring + " run" + (now.scoring === 1 ? " is" : "s are") + " being scored; scoring picks up again by itself afterward." : ""}`;
+    if (!confirm(ask)) return;
+    btn.disabled = true; const t0 = Date.now(), secs = () => Math.round((Date.now() - t0) / 1000);
+    try { await api("/api/admin/restart", {body: {force: true}}); }
+    catch(e){ btn.disabled = false; msg.textContent = "The restart didn't start: " + e.message; return; }
+    for (;;){
+      msg.textContent = `Restarting… ${secs()} s`;
+      await wait(2500);
+      let back = null; try { back = await api("/api/admin/server", {noAuthRedirect: true}); } catch(e){}
+      if (back && back.boot && back.boot !== now.boot){
+        msg.innerHTML = `<strong style="color:var(--green-t)">Back up.</strong> The restart took ${secs()} seconds.`;
+        document.getElementById("srvup").textContent = "running since " + fmtDate(back.started_at); btn.disabled = false;
+        const vb = document.getElementById("voiceuse"); if (vb && vb.nextElementSibling) voiceUsageBar(vb.nextElementSibling);
+        return;
+      }
+      if (secs() > 120){ msg.textContent = "It hasn't come back after two minutes. Give it another minute and reload this page; if it is still down, the Mac needs a look."; btn.disabled = false; return; }
+    }
+  };
+}
+
 // Super admin: the cloud voice's credits used this billing cycle, on every Coaching page. An estimate from what the
 // practice server sent it; the detail opens on a tap.
 async function voiceUsageBar(before){
@@ -3084,6 +3124,7 @@ async function renderAdminPage(section, tab){
   pane.before(adminNav([{id: "usage", label: "Usage"}].concat(groups, [{id: "assessments", label: "Assessments"}, {id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]),
     section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   if (ME.super_admin) voiceUsageBar(pane.previousElementSibling);
+  if (ME.super_admin) serverBar(pane);
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "people") return fill(pane, () => panePeople(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
