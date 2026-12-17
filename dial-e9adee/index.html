@@ -2907,6 +2907,14 @@ async function paneProspectorAdmin(pane){
 // was assigned or last changed, the same rule the "Days idle" column uses.
 const SL_KEY = "pros_seller_filters";
 function slDay(iso){ const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString(undefined, {month: "short", day: "numeric"}); }
+// The entered-date bubble: how many calendar days ago the lead came in, on a 14-day scale counted back from today.
+// Green for the last 4 days, amber for 5 to 9, red from 10 on (a lead expires after 15).
+function slAgeTone(iso){
+  const d = new Date(iso); if (isNaN(d)) return "";
+  const day = x => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  const age = Math.round((day(new Date()) - day(d)) / 864e5);
+  return age <= 4 ? "fwd" : age <= 9 ? "miss" : "back";
+}
 function slIdle(i){ const t = new Date(i.updated || i.created).getTime(); return isNaN(t) ? 0 : Math.floor((Date.now() - t) / 864e5); }
 function sellerList(box, qd){
   const items = qd.items;
@@ -2954,7 +2962,7 @@ function sellerList(box, qd){
       <summary style="cursor:pointer;list-style:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span style="font-weight:400;color:var(--text);flex:1;min-width:160px">${esc(i.company)}</span>
         <span class="chip on">${esc(PROS_TRIGGER[i.trigger] || "Leadership hire")}</span>
-        <span class="chip ${arch ? "on" : i.expired === "Y" ? "miss" : d >= 3 ? "back" : d >= 1 ? "miss" : "fwd"}" title="Entered into Prospector ${esc(fmtDate(i.created))}">${esc(slDay(i.created))}</span>
+        <span class="chip ${slAgeTone(i.created)}" title="Entered into Prospector ${esc(fmtDate(i.created))}">${esc(slDay(i.created))}</span>
         ${arch ? `<span class="chip on">${esc(i.disposition || "Archived")}</span>` : i.expired === "Y" ? `<span class="chip miss">Expired</span>` : idleChip(d)}
       </summary>
       <div class="stack" style="gap:8px;margin-top:10px;font-size:14px">
@@ -2990,7 +2998,7 @@ function sellerList(box, qd){
           <span style="font-weight:800;font-size:16px;white-space:nowrap;color:var(--green-t)">${esc(n === "(open pool)" ? "Open pool" : n)}</span>
           <span class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">
             <span class="chip on">${g.length} shown</span><span class="chip on">${act.length} active</span>
-            ${act.length ? `<span class="chip ${!idleN ? "fwd" : oldest >= 3 ? "back" : "miss"}" title="When this rep's active leads were entered">${esc(slDay(act.reduce((m, i) => String(i.created) < m ? String(i.created) : m, "9")))} to ${esc(slDay(act.reduce((m, i) => String(i.created) > m ? String(i.created) : m, "")))}</span>` : ""}
+            ${act.length ? `<span class="chip" style="color:var(--green-t);background:var(--surface);border:1px solid var(--green-t)" title="When this rep's active leads were entered">${esc(slDay(act.reduce((m, i) => String(i.created) < m ? String(i.created) : m, "9")))} to ${esc(slDay(act.reduce((m, i) => String(i.created) > m ? String(i.created) : m, "")))}</span>` : ""}
             ${idleN ? `<span class="chip ${oldest >= 3 ? "back" : "miss"}">${idleN} idle · oldest ${oldest}d</span>` : `<span class="chip fwd">Nothing idle</span>`}
           </span></summary>
         <div style="margin-top:6px">${g.map(row).join("")}</div></details>`;
