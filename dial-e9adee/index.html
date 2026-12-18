@@ -658,6 +658,12 @@ async function renderResearchList(){
         <div id="rserr"></div>
         <div class="row" style="gap:12px;flex-wrap:wrap;align-items:center"><button class="btn" type="submit" id="rsgo"${q.limit != null && q.used >= q.limit ? " disabled" : ""}>Research this account</button>
           ${q.limit != null ? `<span class="muted" style="font-size:14px;font-weight:700">${Math.min(q.used, q.limit)} of ${q.limit} used today${q.used >= q.limit ? ". More tomorrow." : ""}</span>` : ""}</div></form>
+      ${(q.assigned || []).length ? `<div class="stack" style="gap:10px"><div class="eyebrow">Assigned to you</div>${q.assigned.map(x => `
+        <button type="button" class="nrow hl" data-id="${x.id}" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto">
+          <span><span class="hl-tag">FROM ${esc(String(x.by || "your manager").toUpperCase())}</span><span style="display:block;font-size:18px;font-weight:800;margin-top:4px">${esc(x.company)}</span><span class="muted" style="font-size:13px">${esc((x.website || "").replace(/^https?:\/\//, "").replace(/\/$/, ""))}</span></span>
+          <span style="font-weight:700">${st(x)}</span>
+          <span style="font-weight:800;color:var(--pink-t)">Open</span></button>`).join("")}
+        <div class="faint" style="font-size:13px">These don't use your daily targets. Each one stays here until you start an Opportunity Assessment from it, or the month ends.</div></div>` : ""}
       <div class="stack" style="gap:10px"><div class="eyebrow">Today's queue</div>${list.length ? list.map(x => `
         <button type="button" class="nrow" data-id="${x.id}" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto">
           <span><span style="display:block;font-size:18px;font-weight:800">${esc(x.company)}</span><span class="muted" style="font-size:13px">${esc((x.website || "").replace(/^https?:\/\//, "").replace(/\/$/, ""))}</span></span>
@@ -676,6 +682,28 @@ async function renderResearch(id){
   const pane = pageShell({wide: true, brand: "Account Researcher", back: {label: "Today's queue", hash: "#/research"}});
   await fill(pane, async () => researchDraw(pane, await api("/api/research/" + id)));
 }
+// Managers: hand a finished piece of research to a rep, or take it back. The rep can read it and build an Opportunity
+// Assessment from it; they can't run it again and it doesn't use one of their daily targets.
+async function researchAssign(box, rid, toId, toName, onChange){
+  if (!box) return;
+  let reps = []; try { reps = await api("/api/research/team/reps"); } catch(e){ box.remove(); return; }
+  const draw = () => {
+    box.innerHTML = `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+      <div style="font-size:14px;font-weight:700;flex:0 0 auto">${toId ? `Assigned to <span style="color:var(--green-t)">${esc(toName || "a rep")}</span>` : "Assign to a rep"}</div>
+      <div style="flex:1 1 180px;max-width:260px"><select data-asel aria-label="Rep">${[`<option value="">Choose a rep</option>`].concat(reps.filter(x => x.id !== toId).map(x => `<option value="${x.id}">${esc(x.name)}</option>`)).join("")}</select></div>
+      <button class="btn small" type="button" data-ago style="width:auto" disabled>${toId ? "Reassign" : "Assign"}</button>
+      ${toId ? `<button class="btn ghost small" type="button" data-aback style="width:auto">Take it back</button>` : ""}</div>
+      <div class="muted" data-amsg style="font-size:13px;line-height:1.45;margin-top:6px">${toId ? "It is in their Account Researcher under Assigned to you." : "They'll see it in their Account Researcher under Assigned to you, with these notes and the Start an Opportunity Assessment button. It doesn't use one of their daily targets, and they can't run it again."}</div>`;
+    const sel = box.querySelector("[data-asel]"), goBtn = box.querySelector("[data-ago]"), back = box.querySelector("[data-aback]"), msg = box.querySelector("[data-amsg]");
+    sel.onchange = () => { goBtn.disabled = !sel.value; };
+    const send = async (uid) => { goBtn.disabled = true; if (back) back.disabled = true;
+      try { const d = await api(`/api/research/team/${rid}/assign`, {body: {user_id: uid}}); toId = d.assigned_to; toName = d.assigned_name || ""; if (onChange) onChange(toId, toName); draw(); }
+      catch(e){ if (e.message === "signed out") return; msg.innerHTML = `<span style="color:var(--red-t)">${esc(e.message)}</span>`; goBtn.disabled = !sel.value; if (back) back.disabled = false; } };
+    goBtn.onclick = () => send(Number(sel.value));
+    if (back) back.onclick = () => send(null);
+  };
+  draw();
+}
 function researchDraw(pane, v){
   const here = () => { const r = parseRoute(); return r.page === "research" && r.id === v.id; };
   if (v.status === "working"){
@@ -690,17 +718,22 @@ function researchDraw(pane, v){
     <div><h1 style="margin:0;font-size:28px;font-weight:800">${esc(v.company)}</h1>
       ${r ? `<div style="font-size:18px;font-weight:800;margin-top:6px;color:var(--pink-t)">${r.matched} of ${r.of} good-fit criteria matched</div>` : ""}</div>
     <div id="rsmsg">${v.status === "failed" ? `<div class="err">${esc(v.error || "That run didn't finish.")}</div>` : ""}</div>
+    ${v.assigned ? `<div class="note" style="font-size:15px"><strong>Assigned to you by ${esc(v.by || "your manager")}.</strong> Read it, copy what you need, and start an Opportunity Assessment from it when you have the meeting.</div>` : ""}
+    ${v.can_assign && r ? `<div class="card" id="rsassign" style="padding:12px 14px"></div>` : ""}
     <div class="hl" style="padding:14px 16px;font-size:16px;line-height:1.45;font-weight:800;color:var(--text)">Check the current provider. Look this company up on the
       <a href="${esc(v.lookup)}" target="_blank" rel="noopener" style="color:var(--pink-t)">Florida proof-of-coverage lookup</a> to see whether they are with a PEO today, then update the Current Provider field in Salesforce.</div>
     ${r ? `<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn" type="button" id="rscopy">Copy for Salesforce</button><button class="btn ghost" type="button" id="rsoa">Start an Opportunity Assessment</button></div>
       ${r.html ? `<div id="rstext" class="card rsnotes" style="font-size:15px;line-height:1.5;word-break:break-word"></div>`
         : `<pre id="rstext" class="card" style="margin:0;white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:15px;line-height:1.5">${esc(r.text)}</pre>`}` : ""}
-    <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn ghost" type="button" id="rsrerun">Run it again</button></div>
-    <div class="faint" style="font-size:13px">This stays in today's queue and is cleared at the end of the day.</div>`));
+    ${v.assigned ? `<div class="faint" style="font-size:13px">This was researched for you, so it can't be run again. It stays in your list until you start an Opportunity Assessment from it, or the month ends.</div>`
+      : `<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn ghost" type="button" id="rsrerun">Run it again</button></div>
+    <div class="faint" style="font-size:13px">This stays in today's queue and is cleared at the end of the day.</div>`}`));
+  if (v.can_assign && r) researchAssign(document.getElementById("rsassign"), v.id, v.assigned_to, v.assigned_name);
   // The notes arrive from the practice server already made safe, with each source a link to where it was found.
   if (r && r.html) document.getElementById("rstext").innerHTML = r.html;
   const msg = (t, bad) => { document.getElementById("rsmsg").innerHTML = t ? `<div class="${bad ? "err" : "note"}">${esc(t)}</div>` : ""; };
-  document.getElementById("rsrerun").onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
+  const rr = document.getElementById("rsrerun");
+  if (rr) rr.onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
     try { await api(`/api/research/${v.id}/rerun`, {method: "POST"}); researchDraw(pane, await api("/api/research/" + v.id)); window.scrollTo({top: 0}); }
     catch(e){ if (e.message === "signed out") return; b.disabled = false; msg(e.message, true); } };
   const cp = document.getElementById("rscopy");
@@ -713,7 +746,8 @@ function researchDraw(pane, v){
       try { ok = document.execCommand("copy"); } catch(x){} t.remove(); } }
     cp.textContent = ok ? "Copied" : "Couldn't copy. Select the text below."; setTimeout(() => { if (cp.isConnected) cp.textContent = "Copy for Salesforce"; }, 2500); };
   const oa = document.getElementById("rsoa");
-  if (oa) oa.onclick = () => { OA_PREFILL = {company: v.company, website: (v.website || "").replace(/^https?:\/\//, "").replace(/\/$/, ""), employees: r.employees ? String(r.employees) : ""}; go("#/oa/new"); };
+  if (oa) oa.onclick = () => { if (v.assigned) api(`/api/research/${v.id}/oa-started`, {method: "POST"}).catch(() => {});   // it leaves the "Assigned to you" list after today
+    OA_PREFILL = {company: v.company, website: (v.website || "").replace(/^https?:\/\//, "").replace(/\/$/, ""), employees: r.employees ? String(r.employees) : ""}; go("#/oa/new"); };
 }
 // ======================================================================= Opportunity Assessment (Skip the Small Talk)
 // The pre-call planning form, filled in before a Discovery Call. The rep gives the account details and the company's
@@ -3310,7 +3344,7 @@ async function paneTeamResearch(pane){
       <div style="min-width:200px;max-width:260px"><select id="trwho" aria-label="Show one rep">${[`<option value="">Everyone (${rows.length})</option>`].concat(reps.map(n => `<option value="${esc(n)}">${esc(n)} (${rows.filter(r => r.rep === n).length})</option>`)).join("")}</select></div></div>
     <div id="trsum" class="row" style="gap:8px;flex-wrap:wrap"></div>
     <div id="trlist"></div>
-    <div class="faint" style="font-size:12px">Every account your reps ran through the Account Researcher, newest first, with the notes they got. A rep's own list still clears at the end of each day; here it is kept through the end of the month, then deleted. Nothing on this page changes a rep's research or uses one of their daily targets.</div></div>`));
+    <div class="faint" style="font-size:12px">Every account your reps ran through the Account Researcher, newest first, with the notes they got. A rep's own list still clears at the end of each day; here it is kept through the end of the month, then deleted. Open a row to read the notes or to assign that research to a rep. Nothing on this page changes a rep's own research or uses one of their daily targets.</div></div>`));
   const list = document.getElementById("trlist"), sum = document.getElementById("trsum");
   const draw = () => {
     const shown = rows.filter(r => !who || r.rep === who);
@@ -3325,6 +3359,7 @@ async function paneTeamResearch(pane){
             <div class="faint" style="font-size:13px;margin-top:2px;word-break:break-all">${esc((r.website || "").replace(/^https?:\/\//, "").replace(/\/$/, ""))}</div></div>
           <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
             ${r.status === "working" ? `<span class="chip">Researching</span>` : r.status === "failed" ? `<span class="chip miss">Didn't finish</span>` : r.of ? `<span class="chip fwd">${r.matched} of ${r.of} matched</span>` : ""}
+            ${r.assigned_name ? `<span class="chip on" data-achip>Assigned to ${esc(r.assigned_name)}</span>` : `<span class="chip on" data-achip hidden></span>`}
             <span class="chip">Notes</span></div>
         </summary>
         <div class="trbody" style="margin-top:10px"></div></details>`; }).join("");
@@ -3334,7 +3369,10 @@ async function paneTeamResearch(pane){
       try {
         const v = await api("/api/research/team/" + el.dataset.tr), r = v.result;
         if (!r){ body.innerHTML = `<div class="muted" style="font-size:14px">${esc(v.status === "working" ? "Still researching. Open this again in a minute." : (v.error || "This run didn't finish, so there are no notes."))}</div>`; body.dataset.loaded = ""; return; }
-        body.innerHTML = `<div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost small" type="button" data-trcopy style="width:auto">Copy notes</button></div><div class="card rsnotes" data-trnotes style="font-size:15px;line-height:1.5;word-break:break-word"></div>`;
+        body.innerHTML = `<div class="card" data-trassign style="padding:12px 14px;margin-bottom:10px"></div><div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost small" type="button" data-trcopy style="width:auto">Copy notes</button></div><div class="card rsnotes" data-trnotes style="font-size:15px;line-height:1.5;word-break:break-word"></div>`;
+        researchAssign(body.querySelector("[data-trassign]"), v.id, v.assigned_to, v.assigned_name, (id, name) => {
+          const row = rows.find(x => x.id === v.id); if (row){ row.assigned_to = id; row.assigned_name = name; }
+          const chip = el.querySelector("[data-achip]"); if (chip){ chip.hidden = !id; chip.textContent = id ? "Assigned to " + name : ""; } });
         const box = body.querySelector("[data-trnotes]");
         if (r.html) box.innerHTML = r.html; else { box.style.whiteSpace = "pre-wrap"; box.textContent = r.text || ""; }   // made safe on the practice server, same as the rep's view
         const cp = body.querySelector("[data-trcopy]");
