@@ -908,6 +908,20 @@ async function renderNeedsProspect(id){
   const pane = pageShell({wide: true, brand: "Critical Needs Analysis", back: {label: "Open Prospects", hash: "#/needs"}});
   await fill(pane, async () => needsDraw(pane, await api("/api/needs/prospects/" + id)));
 }
+// A phone photo is several megabytes and may be a format only the phone reads. Before it is sent it is redrawn at a
+// size that keeps handwriting sharp (2,000 px on the long side) and saved as a JPEG, upright.
+async function photoForUpload(f){
+  const out = async (src, w, h) => { const k = Math.min(1, 2000 / Math.max(w, h)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.86); };
+  try { if (window.createImageBitmap){ const bmp = await createImageBitmap(f, {imageOrientation: "from-image"}); const d = await out(bmp, bmp.width, bmp.height); if (bmp.close) bmp.close(); return d; } } catch(e){}
+  try { const url = URL.createObjectURL(f);
+    try { const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; }); return await out(img, img.naturalWidth, img.naturalHeight); }
+    finally { URL.revokeObjectURL(url); } } catch(e){}
+  if (/^image\/(jpeg|png|webp|gif)$/.test(f.type) && f.size <= 5 * 1024 * 1024) return await fileToB64(f);     // couldn't redraw it: send it as it is
+  throw new Error(`"${f.name}" is in a format this browser can't open. Take a screenshot of the photo, or save it as a JPEG, and upload that.`);
+}
 function needsDraw(pane, v, msg){
   const a = v.analysis || {account: {}, needs: [], conflicts: [], missing: []}, acct = a.account || {}, m = v.money || {};
   const short = k => k.replace(/ Notes$/, "").replace("Post-", "");
@@ -932,8 +946,8 @@ function needsDraw(pane, v, msg){
     <div id="nmsg">${msg || (v.warning ? `<div class="err">${esc(v.warning)}</div>` : "")}</div>
     <div class="ngrid">
       <div class="stack" style="gap:10px"><div class="eyebrow">Notes on file</div>${NEED_KINDS.map(slot).join("")}
-        <input type="file" id="nfile" accept=".docx,.pdf,.txt,.md" class="hidden">
-        <div class="note" style="font-size:13px">Word, PDF or text. Each upload is read together with the others. Nothing here leaves the practice server.</div>
+        <input type="file" id="nfile" accept=".docx,.pdf,.txt,.md,image/*" multiple class="hidden">
+        <div class="note" style="font-size:13px">Word, PDF, text, or photos of your handwritten notes (up to 8 pages at once, in order). A photo is typed out and kept as text; the picture itself isn't saved. Each upload is read together with the others.</div>
         ${v.notes.length ? `<button class="btn ghost small" type="button" id="nreread" style="align-self:flex-start">Read the notes again</button>` : ""}</div>
       <div class="stack" style="gap:14px">
         <form id="nacct" class="card stack" style="gap:10px;border-top:6px solid var(--sun)"><div class="eyebrow">Account information</div>
@@ -969,7 +983,19 @@ function needsDraw(pane, v, msg){
   const file = document.getElementById("nfile"); let pending = null;
   pane.querySelectorAll("[data-add]").forEach(b => b.onclick = ev => { ev.preventDefault(); pending = {kind: b.dataset.add}; file.click(); });
   pane.querySelectorAll("[data-rep]").forEach(b => b.onclick = ev => { ev.preventDefault(); pending = {kind: b.dataset.kind, replace_id: +b.dataset.rep}; file.click(); });
-  file.onchange = async () => { const f = file.files[0]; file.value = ""; if (!f || !pending) return;
+  file.onchange = async () => { const all = [...file.files]; file.value = ""; if (!all.length || !pending) return;
+    const isPhoto = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name);
+    const photos = all.filter(isPhoto);
+    if (photos.length && photos.length !== all.length) return say(`<div class="err">Upload photos together, or one document on its own, not both at once.</div>`);
+    if (photos.length){
+      if (photos.length > 8) return say(`<div class="err">That's ${photos.length} photos. Upload 8 or fewer at a time.</div>`);
+      say(`<div class="note">Getting ${photos.length === 1 ? "the photo" : "the " + photos.length + " photos"} ready…</div>`);
+      let images; try { images = await Promise.all(photos.map(photoForUpload)); } catch(e){ return say(`<div class="err">${esc(e.message)}</div>`); }
+      const body = Object.assign({filename: photos.length === 1 ? photos[0].name : photos.length + " photos", images}, pending);
+      return redo(() => api(`/api/needs/prospects/${v.id}/notes`, {body}), "Typing out your notes from the photo and rebuilding the analysis. This takes up to a minute.");
+    }
+    if (all.length > 1) return say(`<div class="err">Upload one document at a time.</div>`);
+    const f = all[0];
     if (f.size > 5 * 1024 * 1024) return say(`<div class="err">That file is over 5 MB.</div>`);
     const body = Object.assign({filename: f.name, data: await fileToB64(f)}, pending);
     redo(() => api(`/api/needs/prospects/${v.id}/notes`, {body}), "Reading the notes and rebuilding the analysis. This takes about half a minute."); };
