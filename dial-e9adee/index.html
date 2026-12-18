@@ -3110,7 +3110,7 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const FLAT = ["usage", "assessments", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : []);
+  const FLAT = ["usage", "assessments", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : []);
   if (!section || (!FLAT.includes(section) && !avail.find(p => p.id === section))) return go("#/admin/usage");
   // The menu follows the four sections on the home page: one dropdown per section, holding that section's practices
   // (and Prospector under Prospecting). Usage, Reports and People & teams stay as plain buttons. It wraps on small
@@ -3121,13 +3121,14 @@ async function renderAdminPage(section, tab){
   const loose = PRACTICES.filter(p => !STAGES.some(st => st.practices.includes(p.id))).map(item);
   if (loose.length) groups.push({id: "other", label: "Other", items: loose});
   const pane = pageShell({wide: true, title: "Coaching", sub: ME.super_admin ? "Every team" : (ME.team_code || "")});
-  pane.before(adminNav([{id: "usage", label: "Usage"}].concat(groups, [{id: "assessments", label: "Assessments"}, {id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]),
+  pane.before(adminNav([{id: "usage", label: "Usage"}].concat(groups, [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]),
     section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   if (ME.super_admin) voiceUsageBar(pane.previousElementSibling);
   if (ME.super_admin) serverBar(pane);
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "people") return fill(pane, () => panePeople(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
+  if (section === "research") return fill(pane, () => paneTeamResearch(pane));
   if (section === "reports") return fill(pane, () => paneReports(pane));
   if (section === "prospector") return fill(pane, () => paneProspectorAdmin(pane));
   const sub = tabBar([["progress","Team progress"],["history","Team history"]], tab, t => `#/admin/${section}/${t}`);
@@ -3297,6 +3298,56 @@ async function paneUsage(pane){
 function isoDay(d){ return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
 function daysAgo(n){ const d = new Date(); d.setDate(d.getDate() - n); return isoDay(d); }
 const RPT = {start: null, end: null, practice: "all", team: null};
+
+// Managers: every account the team has run through the Account Researcher this month, with the notes. Read-only.
+async function paneTeamResearch(pane){
+  const d = await api("/api/research/team"), rows = d.items || [];
+  const reps = [...new Set(rows.map(r => r.rep))].sort();
+  let who = "";
+  const dayKey = iso => { const x = new Date(iso); return isNaN(x) ? "" : x.toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric"}); };
+  pane.replaceChildren(h(`<div class="card stack" style="gap:12px">
+    <div class="between" style="gap:12px;flex-wrap:wrap"><div class="eyebrow">Accounts researched this month</div>
+      <div style="min-width:200px;max-width:260px"><select id="trwho" aria-label="Show one rep">${[`<option value="">Everyone (${rows.length})</option>`].concat(reps.map(n => `<option value="${esc(n)}">${esc(n)} (${rows.filter(r => r.rep === n).length})</option>`)).join("")}</select></div></div>
+    <div id="trsum" class="row" style="gap:8px;flex-wrap:wrap"></div>
+    <div id="trlist"></div>
+    <div class="faint" style="font-size:12px">Every account your reps ran through the Account Researcher, newest first, with the notes they got. A rep's own list still clears at the end of each day; here it is kept through the end of the month, then deleted. Nothing on this page changes a rep's research or uses one of their daily targets.</div></div>`));
+  const list = document.getElementById("trlist"), sum = document.getElementById("trsum");
+  const draw = () => {
+    const shown = rows.filter(r => !who || r.rep === who);
+    sum.innerHTML = (who ? [who] : reps).map(n => { const mine = rows.filter(r => r.rep === n); return `<span class="chip on">${esc(n)}: ${mine.length} this month, ${mine.filter(r => r.today).length} today</span>`; }).join("");
+    if (!shown.length){ list.innerHTML = `<div class="muted" style="font-size:14px;padding:8px 0">Nothing researched yet this month.</div>`; return; }
+    let last = "";
+    list.innerHTML = shown.map(r => { const k = dayKey(r.created_at), head = k !== last ? `<div class="eyebrow" style="margin-top:14px">${esc(k)}</div>` : ""; last = k;
+      return head + `<details class="trrow" data-tr="${r.id}" style="border-top:1px solid var(--line);padding:10px 0">
+        <summary class="between" style="gap:12px;cursor:pointer;list-style:none;align-items:center;flex-wrap:wrap">
+          <div style="min-width:0;flex:1 1 220px"><span style="font-weight:700;color:var(--green-t)">${esc(r.rep)}</span>
+            <div style="font-size:15px;margin-top:2px">${esc(r.company)}</div>
+            <div class="faint" style="font-size:13px;margin-top:2px;word-break:break-all">${esc((r.website || "").replace(/^https?:\/\//, "").replace(/\/$/, ""))}</div></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+            ${r.status === "working" ? `<span class="chip">Researching</span>` : r.status === "failed" ? `<span class="chip miss">Didn't finish</span>` : r.of ? `<span class="chip fwd">${r.matched} of ${r.of} matched</span>` : ""}
+            <span class="chip">Notes</span></div>
+        </summary>
+        <div class="trbody" style="margin-top:10px"></div></details>`; }).join("");
+    list.querySelectorAll("details.trrow").forEach(el => el.addEventListener("toggle", async () => {
+      const body = el.querySelector(".trbody"); if (!el.open || body.dataset.loaded) return; body.dataset.loaded = "1";
+      body.innerHTML = `<div class="muted" style="font-size:14px">Loading the notes…</div>`;
+      try {
+        const v = await api("/api/research/team/" + el.dataset.tr), r = v.result;
+        if (!r){ body.innerHTML = `<div class="muted" style="font-size:14px">${esc(v.status === "working" ? "Still researching. Open this again in a minute." : (v.error || "This run didn't finish, so there are no notes."))}</div>`; body.dataset.loaded = ""; return; }
+        body.innerHTML = `<div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost small" type="button" data-trcopy style="width:auto">Copy notes</button></div><div class="card rsnotes" data-trnotes style="font-size:15px;line-height:1.5;word-break:break-word"></div>`;
+        const box = body.querySelector("[data-trnotes]");
+        if (r.html) box.innerHTML = r.html; else { box.style.whiteSpace = "pre-wrap"; box.textContent = r.text || ""; }   // made safe on the practice server, same as the rep's view
+        const cp = body.querySelector("[data-trcopy]");
+        cp.onclick = async () => { let ok = false;
+          try { if (r.html && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({"text/html": new Blob([r.html], {type: "text/html"}), "text/plain": new Blob([r.text], {type: "text/plain"})})]); else await navigator.clipboard.writeText(r.text); ok = true; }
+          catch(e0){ try { await navigator.clipboard.writeText(r.text); ok = true; } catch(e){} }
+          cp.textContent = ok ? "Copied" : "Couldn't copy. Select the text below."; setTimeout(() => { if (cp.isConnected) cp.textContent = "Copy notes"; }, 2500); };
+      } catch(e){ body.dataset.loaded = ""; body.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    }));
+  };
+  document.getElementById("trwho").onchange = e => { who = e.target.value; draw(); };
+  draw();
+}
 
 // Managers: the Opportunity Assessments their reps have made. Read-only: a list and the finished form.
 async function paneAssessments(pane){
