@@ -860,7 +860,7 @@ function oaDraw(pane, v){
 // ======================================================================= Critical Needs Analysis (Bring Receipts)
 // A prospect per row; notes uploaded as the deal moves; the form filled from all of them. Everything lives on the
 // practice server. "Proposal Complete" deletes the prospect and its notes.
-const NEED_KINDS = [["discovery", "DC", "Post-Discovery Call Notes"], ["service", "SC", "Service Call Notes"], ["demo", "TD", "Tech Demo Notes"]];
+const NEED_KINDS = [["discovery", "DC", "Post-Discovery Call Notes"], ["service", "SC", "Service Call Notes"], ["demo", "TD", "Tech Demo Notes"], ["k401", "401k", "401(k) Call Notes"]];
 function needsHubCard(pane){
   const rows = pane.querySelector("#rows-value"); if (!rows) return;
   api("/api/needs/access").then(a => {
