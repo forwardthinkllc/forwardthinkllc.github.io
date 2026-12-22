@@ -649,7 +649,7 @@ async function renderHub(){
     const list = await practiceList();
     const placed = new Set(STAGES.flatMap(s => s.practices));
     const shut = stagesShut();
-    const inStage = s => list.filter(p => !p.hidden && (s.practices.includes(p.id) || (s.id === "prospect" && !placed.has(p.id))));
+    const inStage = s => list.filter(p => !p.hidden && (s.practices.includes(p.id) || (p.stage ? p.stage === s.id : (s.id === "prospect" && !placed.has(p.id)))));      // p.stage: the server says where a tool belongs when this page doesn't know it yet
     const hasEarn = !!(ME && (ME.earn305 || ME.super_admin));
     document.documentElement.classList.toggle("has-earn", hasEarn);
     pane.replaceChildren(h(STAGES.filter(s => !s.person || hasEarn).map(s => `
