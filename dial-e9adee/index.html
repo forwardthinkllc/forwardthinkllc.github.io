@@ -3884,7 +3884,10 @@ async function paneBinder(pane){
           ${cell("Call Your Shot", r.plan ? (r.plan.status === "done" || r.plan.status === "month" ? shotMonths(r.plan.months) : `<span class="${r.plan.status === "new" ? "faint" : "muted"}" style="font-size:14px">${esc(planText(r.plan))}</span>`) : `<span class="faint">–</span>`)}
           ${cell("Open accounts", a.assessments || a.needs ? `<span style="font-size:14px">${[a.assessments ? `${a.assessments} assessment${a.assessments === 1 ? "" : "s"}` : "", a.needs ? `${a.needs} needs analys${a.needs === 1 ? "is" : "es"}` : ""].filter(Boolean).join(" · ")}</span>` : `<span class="faint">None</span>`)}
         </button>`; }).join("")}</div>
-      <div class="faint" style="font-size:13px">Scored counts every scored session across all practices. Open a rep for the detail.</div>`));
+      <div class="faint" style="font-size:13px">Scored counts every scored session across all practices. Open a rep for the detail.</div>
+      ${team.record && team.record.closed ? `<div class="card stack" style="gap:4px"><div style="font-weight:800;font-size:15px">Deal likelihood against real outcomes</div>
+        <div style="font-size:14px;line-height:1.5">${team.record.closed} closed deal${team.record.closed === 1 ? "" : "s"} on file. ${["won", "lost"].map(o => `${team.record[o].n} ${o}${team.record[o].avg_scored != null ? ` (scored ${team.record[o].avg_scored}% on average before close)` : ""}`).join(", ")}${team.record.unmarked ? `. ${team.record.unmarked} not marked yet` : ""}.</div>
+        <div class="faint" style="font-size:13px">Mark each closed deal won or lost on the rep's tab. Marked deals are shown to the model the next time it scores one.</div></div>` : ""}`));
     body.querySelectorAll("[data-rep]").forEach(b => b.onclick = () => go(`#/admin/binder/${b.dataset.rep}`));
     return;
   }
@@ -3942,7 +3945,7 @@ async function paneBinder(pane){
   const pkHtml = (x, i) => { const st = x.stages, dc = x.discovery, nd = x.needs, m = (nd && nd.money) || {};
     return `<div data-pk="${i}" class="stack${x.closed_as ? " hidden" : ""}" ${x.closed_as ? "data-closed" : ""} style="gap:8px;border-top:1px solid var(--line);padding:12px 0;margin-top:8px">
       <div class="between" style="gap:8px;flex-wrap:wrap;align-items:baseline"><div style="font-weight:800;font-size:16px">${esc(x.company)}${x.closed_as ? ` <span class="pill" style="margin-left:6px">${esc(x.closed_as)}</span>` : ""}</div><span class="muted" style="font-size:13px">${esc(bDay(x.last))}</span></div>
-      <div class="row" style="gap:6px;flex-wrap:wrap">${chip("Research", st.research)}${chip("Assessment", st.assessment)}${chip("Discovery practice", st.discovery)}${chip("Critical Needs", st.needs)}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${chip(x.research ? `Research: ${x.research.matched} of ${x.research.of} matched` : "Research", st.research)}${chip("Assessment", st.assessment)}${chip("Discovery practice", st.discovery)}${chip("Critical Needs", st.needs)}</div>
       ${x.assessment ? `<div style="font-size:14px;line-height:1.45"><span class="muted">Execution:</span> ${dc && dc.scored ? `${dc.scored} practice meeting${dc.scored === 1 ? "" : "s"} scored, best <span class="mono" style="color:${scoreColor(dc.best)}">${num(dc.best)}</span>${dc.scored > 1 ? `, last <span class="mono" style="color:${scoreColor(dc.last)}">${num(dc.last)}</span>` : ""}${dc.passed ? `, <strong style="color:var(--green-t)">passed</strong>` : ", not passed yet"}.` : x.assessment.status !== "ready" ? "The assessment has not finished." : "Assessed, not practiced yet."}
           ${dc && dc.sessions.length ? `<button type="button" class="btn ghost small" data-runs aria-expanded="false" style="margin-left:6px">Meetings</button>` : ""}</div>
         ${dc && dc.sessions.length ? `<div class="hidden" data-runlist>${dc.sessions.map(r => `<button type="button" data-ses="${r.id}" ${r.status === "graded" ? "" : "disabled"} style="display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;background:none;border:none;border-top:1px solid var(--line);padding:7px 0;cursor:${r.status === "graded" ? "pointer" : "default"};color:inherit;font:inherit">
@@ -3950,7 +3953,13 @@ async function paneBinder(pane){
             <span style="font-size:14px">${r.status !== "graded" ? `<span class="muted">Not scored</span>` : r.passed ? `<strong style="color:var(--green-t)">Passed.</strong>` : "Open the results"}</span></button>`).join("")}</div>` : ""}` : ""}
       ${nd ? `<div style="font-size:14px;line-height:1.45"><span class="muted">Deal:</span> ${nd.needs_filled ? `${nd.needs_filled} of 4 needs filled, ${nd.needs_sized} with a dollar figure${nd.dollars ? ` (${usd(nd.dollars)} a year)` : ""}${nd.missing ? `, ${nd.missing} thing${nd.missing === 1 ? "" : "s"} still missing` : ""}.${m.enrollment || m.residual ? ` Enrollment ${m.enrollment ? "$" + esc(m.enrollment) : "–"}, residual ${m.residual ? "$" + esc(m.residual) : "–"}.` : ""}` : "Critical Needs is open and waiting for notes."}</div>
         ${nd.needs_filled ? `<div class="stack" style="gap:6px" data-scorebox>${nd.score ? scoreHtml(nd.score) : ""}</div>
-          <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ${nd.score && !nd.score.stale ? "ghost " : ""}small" data-score="${nd.id}">${nd.score ? "Score it again" : "Score the deal"}</button><button type="button" class="btn ghost small${nd.score ? "" : " hidden"}" data-whybtn aria-expanded="false">Why</button></div>` : ""}` : ""}</div>`; };
+          <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ${nd.score && !nd.score.stale ? "ghost " : ""}small" data-score="${nd.id}">${nd.score ? "Score it again" : "Score the deal"}</button><button type="button" class="btn ghost small${nd.score ? "" : " hidden"}" data-whybtn aria-expanded="false">Why</button></div>` : ""}` : ""}
+      ${x.closed ? `<div class="stack" style="gap:8px;background:var(--surface2);border-radius:10px;padding:10px 12px" data-closedbox="${x.closed.id}">
+        <div style="font-size:14px;line-height:1.45"><span class="muted">At close (${esc(bDay(x.closed.at))}):</span> ${x.closed.percent != null ? `scored <strong>${x.closed.percent}%</strong>. ` : "never scored. "}${x.closed.facts.needs_filled || 0} of 4 needs, ${x.closed.facts.needs_sized || 0} with a dollar figure${x.closed.facts.dollars_per_year ? ` (${usd(x.closed.facts.dollars_per_year)} a year)` : ""}${x.closed.facts.research_fit ? `, research fit ${esc(x.closed.facts.research_fit)}` : ""}.</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span style="font-weight:700;font-size:14px">How did it end?</span>
+          <button type="button" class="btn small ${x.closed.outcome === "won" ? "" : "ghost"}" data-out="won" aria-pressed="${x.closed.outcome === "won"}">Won</button>
+          <button type="button" class="btn small ${x.closed.outcome === "lost" ? "" : "ghost"}" data-out="lost" aria-pressed="${x.closed.outcome === "lost"}">Lost</button>
+          <span class="faint" style="font-size:13px" data-outnote>${x.closed.outcome ? "Marked. Tap it again to clear." : "Not marked yet."}</span></div></div>` : ""}</div>`; };
   const lineHtml = t => { const quiet = !t.tries && t.state === "not_started", ses = t.sessions || [], more = ses.length || (t.steps && t.steps.length) || t.kind === "plan";
     return `<div data-tr="${esc(t.id)}" style="border-top:1px solid var(--line);padding:12px 16px${quiet ? ";opacity:.62" : ""}">
       <div class="row" style="gap:12px;align-items:center">${mark(t)}
@@ -3984,7 +3993,7 @@ async function paneBinder(pane){
         <div class="muted" style="font-size:13px;line-height:1.45">One package per company. Research, assessment and Discovery practice show how they executed. Critical Needs rounds out the deal.</div></div><button type="button" class="btn ghost small" id="bnacct">Open Assessments</button></div>
       ${PK.length ? PK.map(pkHtml).join("") + (PK.some(x => x.closed_as) ? `<div style="padding-top:10px"><button type="button" class="btn ghost small" id="bnclosed">Show ${PK.filter(x => x.closed_as).length} closed</button></div>` : "")
         : `<div class="muted" style="font-size:14px;padding-top:8px">No accounts yet.</div>`}
-      <div class="faint" style="font-size:13px;padding-top:8px">Research is cleared at the start of each month, so the Research box only knows about this month. The deal likelihood is the model's estimate from the rep's Critical Needs Analysis. Only managers see it.</div></div>`));
+      <div class="faint" style="font-size:13px;padding-top:8px">The research fit (criteria matched) is kept after the research itself is cleared each month, and it counts toward the deal likelihood. The likelihood is the model's estimate from the rep's Critical Needs Analysis. When an analysis is closed, its numbers and last score are kept here so you can mark it won or lost. Only managers see any of this.</div></div>`));
   document.getElementById("bncsv").onclick = csv;
   document.getElementById("bnall").onclick = ev => summarize("all", document.getElementById("bnallbox"), ev.currentTarget);
   document.getElementById("bnacct").onclick = () => go("#/admin/assessments");
@@ -3993,6 +4002,12 @@ async function paneBinder(pane){
     const runs = row.querySelector("[data-runs]"), list = row.querySelector("[data-runlist]");
     if (runs) runs.onclick = () => { const open = list.classList.toggle("hidden") === false; runs.setAttribute("aria-expanded", String(open)); runs.textContent = open ? "Hide" : "Meetings"; };
     row.querySelectorAll("[data-ses]:not([disabled])").forEach(b => b.onclick = () => renderDebrief(+b.dataset.ses));
+    const cb = row.querySelector("[data-closedbox]");
+    if (cb) cb.querySelectorAll("[data-out]").forEach(b => b.onclick = async () => { const want = b.getAttribute("aria-pressed") === "true" ? "" : b.dataset.out, note = cb.querySelector("[data-outnote]");
+      try { await api(`/api/admin/binder/closed/${cb.dataset.closedbox}/outcome`, {method: "PUT", body: {outcome: want}}); BINDER = null;
+        cb.querySelectorAll("[data-out]").forEach(o => { const on = o.dataset.out === want; o.setAttribute("aria-pressed", String(on)); o.classList.toggle("ghost", !on); });
+        note.textContent = want ? "Marked. Tap it again to clear." : "Not marked yet.";
+      } catch(e){ if (e.message !== "signed out") note.textContent = e.message; } });
     const box = row.querySelector("[data-scorebox]"), why = row.querySelector("[data-whybtn]"), go1 = row.querySelector("[data-score]");
     if (why) why.onclick = () => { const el = box.querySelector("[data-why]"); if (!el) return; const open = el.classList.toggle("hidden") === false; why.setAttribute("aria-expanded", String(open)); why.textContent = open ? "Hide" : "Why"; };
     if (go1) go1.onclick = async () => { go1.disabled = true; go1.textContent = "Scoring. About 15 seconds...";
