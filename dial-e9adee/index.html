@@ -69,7 +69,7 @@ label{font-size:13px;font-weight:600;color:var(--text2);display:block;margin-bot
 .anav .ai > button:hover{background:var(--surface2)}
 .anav .ai > button[aria-current="page"]{background:var(--text);color:#fff}
 .anav .adot{width:9px;height:9px;border-radius:50%;background:var(--pink);flex-shrink:0}
-.anav .s-earn .adot{background:#1F51FF}.anav .s-discover .adot{background:#00808B}.anav .s-value .adot{background:#FFB81C}.anav .s-close .adot{background:#6B3FBF}.anav .s-money .adot{background:#2E7D32}.anav .s-other .adot{background:var(--line2)}
+.anav .s-earn .adot{background:#1F51FF}.anav .s-discover .adot{background:#00808B}.anav .s-value .adot{background:#FFB81C}.anav .s-close .adot{background:#6B3FBF}.anav .s-money .adot{background:#2E7D32}.anav .s-acct .adot,.anav .s-adm .adot{display:none}.anav .s-other .adot{background:var(--line2)}
 .anav .acaret{font-size:11px;opacity:.75}.anav .ahere{font-weight:600;opacity:.9}
 .amenu{position:absolute;top:46px;left:0;z-index:60;min-width:100%;width:max-content;max-width:86vw;background:var(--surface);border:1px solid var(--line2);border-radius:12px;padding:5px;box-shadow:0 10px 28px rgba(11,42,59,.16);display:flex;flex-direction:column;gap:2px}
 .amenu button{height:42px;padding:0 14px;text-align:left;border:none;border-radius:8px;background:transparent;color:var(--text);font-weight:600;font-size:14px;white-space:nowrap}
@@ -3944,7 +3944,8 @@ async function renderAdminPage(section, tab){
   const loose = PRACTICES.filter(p => !p.hidden && !STAGES.some(st => st.practices.includes(p.id))).map(item);
   if (loose.length) groups.push({id: "other", label: "Other", items: loose});
   const pane = pageShell({wide: true, title: "Coaching", sub: ME.super_admin ? "Every team" : (ME.team_code || "")});
-  pane.before(adminNav([{id: "usage", label: "Usage"}, {id: "newbpa", label: "New BPA Training"}].concat(groups, [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]),
+  pane.before(adminNav([{id: "usage", label: "Usage"}, {id: "newbpa", label: "New BPA Training"}].concat(groups, [{id: "acct", label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}]},
+      {id: "adm", label: "Admin", items: [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]}]),
     section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   if (ME.super_admin) voiceUsageBar(pane.previousElementSibling);
   if (ME.super_admin) serverBar(pane);
