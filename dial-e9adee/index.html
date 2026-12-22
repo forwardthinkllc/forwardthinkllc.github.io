@@ -1203,7 +1203,7 @@ async function renderPracticePage(practice, tab){
   const p = PRACTICES.find(x => x.id === practice);
   if (!p || !p.available) return go("#/");
   store.set("dial_last_practice", practice);
-  const pane = pageShell({brand: p.name, back: {label: "All tools", hash: "#/"}});
+  const pane = pageShell({brand: p.name, back: practice === "pnl_say" ? {label: "P&L & People: all six steps", hash: "#/p/pnl/practice"} : {label: "All tools", hash: "#/"}});
   if (practice === "pnl") return fill(pane, () => paneTabPnl(pane));      // P&L & People keeps its own six steps: no Progress or History tab
   pane.before(tabBar([["practice","Practice"],["progress","Progress"],["history","History"]], tab, t => `#/p/${practice}/${t}`));
   await fill(pane, () => ({practice:paneTabPractice, progress:paneProgress, history:paneHistory})[tab](pane, practice));
@@ -1859,7 +1859,7 @@ function whyPanel(r){
 // Built from the team's documents. Three steps in order: the training screens, a multiple-choice test, then a recorded
 // answer to one question. Only the recording is scored. The content comes from the practice server for people who have
 // the training; none of it ships in this page. To add a training, add its id here (and on the server).
-const LESSONS = new Set(["hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore", "abx_roe"]);
+const LESSONS = new Set(["hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore", "abx_roe", "pnl_say"]);
 const isLesson = x => LESSONS.has((x && x.practice) || x);
 const isLQuiz = a => !!(a && a.rep_card && a.rep_card.quiz_only);     // a lesson training scored on its quiz: nothing is recorded
 function mountRecorder(box, o){      // o: {S, cardId, practice, label, done}
@@ -1980,10 +1980,12 @@ async function paneTabPnl(pane){
           <div style="min-width:0"><div style="font-size:18px;font-weight:800">${esc(s.title)}${s.done ? ` <span class="pill" style="background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line);font-weight:800;margin-left:6px">Done</span>` : ""}</div>
             <div class="muted" style="font-size:14px;line-height:1.45;margin-top:2px">${esc(s.blurb)}</div>
             <div style="margin-top:10px">${!s.built ? `<span class="pill">Being built. Coming next.</span>`
+              : s.open && s.practice ? `<button type="button" class="btn${s.done ? " ghost" : ""} small" data-open="${esc(s.practice)}">${s.done ? "See your answers" : s.parts_done ? "Continue" : "Start"}</button><span class="muted" style="font-size:13px;margin-left:10px">${s.parts_done} of ${s.parts} answers passed</span>`
               : s.open ? `<button type="button" class="btn${s.done ? " ghost" : ""} small" data-step="${esc(s.id)}">${s.done ? "Go through it again" : next && next.id === s.id && doneN ? "Continue" : "Start"}</button>`
               : `<span class="faint" style="font-size:13px">Opens when the step above is done.</span>`}</div></div></div>`).join("")}</div>`));
     wireTop();
     pane.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { ({learn, find, move, estimate})[b.dataset.step](); top(); });
+    pane.querySelectorAll("[data-open]").forEach(b => b.onclick = () => go(`#/p/${b.dataset.open}/practice`));
   }
 
   // ---------------------------------------------------------------- step 1: Learn
@@ -2195,7 +2197,7 @@ async function paneTabPnl(pane){
         if (c.ok){ right.add(c.id); inp.disabled = true; box.innerHTML = `<span style="color:var(--green-t);font-weight:800">✓ Close enough.</span> <span class="muted">${esc(c.math)}</span>`; }
         else box.innerHTML = `<div class="pl-no" style="margin-top:6px"><b>Not quite.</b> Here is the math: ${esc(c.math)}. Type it in and check again.</div>`; }
       if (r.company_done){ PRACTICES = null;
-        if (r.finished && r.done === r.rounds) return stepDone(4, "The P&L you can't see", "You can build a rough picture of a company from its industry and headcount. Steps 5 and 6, where you say it out loud and then have the conversation, are being built and will open here.");
+        if (r.finished && r.done === r.rounds) return stepDone(4, "The P&L you can't see", "You can build a rough picture of a company from its industry and headcount. Step 5 is next: you say it out loud, one finance leader at a time.");
         document.getElementById("plsend").replaceWith(h(`<button type="button" class="btn" id="plnextco">${r.finished ? "Try another company" : "Next company"}</button>`));
         document.getElementById("plnextco").onclick = () => { estimate(); top(); };
         msg.textContent = r.finished ? "" : `That's ${r.done} of ${r.rounds} companies.`; }
