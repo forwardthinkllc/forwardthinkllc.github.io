@@ -3933,7 +3933,7 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const FLAT = ["usage", "newbpa", "assessments", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : []);
+  const FLAT = ["usage", "newbpa", "assessments", "archive", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : []);
   if (!section || (!FLAT.includes(section) && !avail.find(p => p.id === section))) return go("#/admin/usage");
   // The menu follows the four sections on the home page: one dropdown per section, holding that section's practices
   // (and Prospector under Prospecting). Usage, Reports and People & teams stay as plain buttons. It wraps on small
@@ -3944,7 +3944,7 @@ async function renderAdminPage(section, tab){
   const loose = PRACTICES.filter(p => !p.hidden && !STAGES.some(st => st.practices.includes(p.id))).map(item);
   if (loose.length) groups.push({id: "other", label: "Other", items: loose});
   const pane = pageShell({wide: true, title: "Coaching", sub: ME.super_admin ? "Every team" : (ME.team_code || "")});
-  pane.before(adminNav([{id: "usage", label: "Usage"}, {id: "newbpa", label: "New BPA Training"}].concat(groups, [{id: "acct", label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}]},
+  pane.before(adminNav([{id: "usage", label: "Usage"}, {id: "newbpa", label: "New BPA Training"}].concat(groups, [{id: "acct", label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]},
       {id: "adm", label: "Admin", items: [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]}]),
     section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   if (ME.super_admin) voiceUsageBar(pane.previousElementSibling);
@@ -3953,6 +3953,7 @@ async function renderAdminPage(section, tab){
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
   if (section === "people") return fill(pane, () => panePeople(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
+  if (section === "archive") return fill(pane, () => paneAssessments(pane, true));
   if (section === "research") return fill(pane, () => paneTeamResearch(pane));
   if (section === "reports") return fill(pane, () => paneReports(pane));
   if (section === "prospector") return fill(pane, () => paneProspectorAdmin(pane));
@@ -4179,29 +4180,33 @@ async function paneTeamResearch(pane){
 }
 
 // Managers: the Opportunity Assessments their reps have made. Read-only: a list and the finished form.
-async function paneAssessments(pane){
-  const rows = await api("/api/oa/team");
+async function paneAssessments(pane, OLD){      // OLD: the archive, everything older than 30 days, grouped by month
+  const cutoff = Date.now() - 30 * 864e5, rows = (await api("/api/oa/team")).filter(r => (new Date(r.created_at).getTime() < cutoff) === !!OLD);
+  let find = "";
   const reps = [...new Set(rows.map(r => r.rep))].sort();
   let who = "";
   pane.replaceChildren(h(`<div class="card stack" style="gap:12px">
-    <div class="between" style="gap:12px;flex-wrap:wrap"><div class="eyebrow">Opportunity Assessments</div>
-      <div style="min-width:200px;max-width:260px"><select id="oatwho" aria-label="Show one rep">${[`<option value="">Everyone (${rows.length})</option>`].concat(reps.map(n => `<option value="${esc(n)}">${esc(n)} (${rows.filter(r => r.rep === n).length})</option>`)).join("")}</select></div></div>
+    <div class="between" style="gap:12px;flex-wrap:wrap"><div class="eyebrow">${OLD ? "Assessments older than 30 days" : "Opportunity Assessments · last 30 days"}</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${OLD ? `<input id="oatfind" type="search" placeholder="Search company, contact or rep" aria-label="Search" style="min-width:220px">` : ""}<div style="min-width:200px;max-width:260px"><select id="oatwho" aria-label="Show one rep">${[`<option value="">Everyone (${rows.length})</option>`].concat(reps.map(n => `<option value="${esc(n)}">${esc(n)} (${rows.filter(r => r.rep === n).length})</option>`)).join("")}</select></div></div></div>
     <div id="oatmsg"></div><div id="oatlist"></div>
-    <div class="faint" style="font-size:12px">Every assessment your reps have run, newest first. Archived ones were closed with their Discovery Call Practice meeting or their Critical Needs Analysis. The form downloads exactly as the rep's does; nothing here changes an assessment.</div></div>`));
+    <div class="faint" style="font-size:12px">${OLD ? "Every assessment older than 30 days, by month. Nothing is ever deleted here." : "Assessments from the last 30 days, newest first. Older ones are under Account Details, Archive."} A rep keeps an assessment on their own list until it is marked Proposal Complete or DC Canceled in Critical Needs Analysis; you always have all of them. The form downloads exactly as the rep's does; nothing here changes an assessment.</div></div>`));
   const list = document.getElementById("oatlist"), msg = (t) => { document.getElementById("oatmsg").innerHTML = t ? `<div class="err">${esc(t)}</div>` : ""; };
   const draw = () => {
-    const shown = rows.filter(r => !who || r.rep === who);
-    if (!shown.length){ list.innerHTML = `<div class="muted" style="font-size:14px;padding:8px 0">No assessments yet.</div>`; return; }
-    list.innerHTML = shown.map(r => `<div class="between" style="gap:12px;border-top:1px solid var(--line);padding:10px 0;align-items:center;flex-wrap:wrap">
+    const shown = rows.filter(r => (!who || r.rep === who) && (!find || [r.company, r.contact, r.rep].some(x => String(x || "").toLowerCase().includes(find))));
+    if (!shown.length){ list.innerHTML = `<div class="muted" style="font-size:14px;padding:8px 0">${OLD ? (rows.length ? "Nothing matches." : "Nothing older than 30 days yet.") : "No assessments in the last 30 days."}</div>`; return; }
+    const rowHtml = r => `<div class="between" style="gap:12px;border-top:1px solid var(--line);padding:10px 0;align-items:center;flex-wrap:wrap">
       <div style="min-width:0;flex:1 1 240px">
         <div><span style="font-weight:700;color:var(--green-t)">${esc(r.rep)}</span> <span class="faint" style="font-size:13px">· ${esc(fmtDate(r.created_at))}</span></div>
         <div style="font-size:15px;margin-top:2px">${esc(r.company)}</div>
         <div class="muted" style="font-size:13px;margin-top:2px">${[r.contact, r.booked_how ? "Booked: " + r.booked_how : "", r.meeting ? "Meeting: " + r.meeting : ""].filter(Boolean).map(esc).join(" · ")}</div>
       </div>
       <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
-        ${r.archived ? `<span class="chip">Archived</span>` : ""}${r.status === "working" ? `<span class="chip">Writing</span>` : r.status === "failed" ? `<span class="chip miss">Didn't finish</span>` : ""}
+        ${r.archived ? `<span class="chip">${esc(r.closed_as || "Closed")}</span>` : `<span class="chip on">Open</span>`}${r.status === "working" ? `<span class="chip">Writing</span>` : r.status === "failed" ? `<span class="chip miss">Didn't finish</span>` : ""}
         ${r.has_form ? `<button class="btn ghost small" type="button" data-oat="${r.id}">Download form</button>` : ""}
-      </div></div>`).join("");
+      </div></div>`;
+    if (OLD){ const by = new Map(); for (const r of shown){ const d = new Date(r.created_at), k = isNaN(d) ? "Undated" : d.toLocaleDateString(undefined, {month: "long", year: "numeric"}); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+      list.innerHTML = [...by].map(([k, rs], i) => `<details style="border-top:1px solid var(--line);padding:10px 0"${find || who || i === 0 ? " open" : ""}><summary style="cursor:pointer;font-weight:800;font-size:16px">${esc(k)} <span class="muted" style="font-weight:600;font-size:13px">· ${rs.length} assessment${rs.length === 1 ? "" : "s"} · ${new Set(rs.map(r => r.rep)).size} rep${new Set(rs.map(r => r.rep)).size === 1 ? "" : "s"} · ${rs.filter(r => r.archived).length} closed</span></summary>${rs.map(rowHtml).join("")}</details>`).join(""); }
+    else list.innerHTML = shown.map(rowHtml).join("");
     list.querySelectorAll("[data-oat]").forEach(b => b.onclick = async () => {
       const r = rows.find(x => String(x.id) === b.dataset.oat), was = b.textContent; b.disabled = true; b.textContent = "Preparing…"; msg("");
       try { const res = await fetch(API + `/api/oa/${r.id}/pdf`, {headers: {"Authorization": "Bearer " + TOKEN}});
@@ -4213,6 +4218,7 @@ async function paneAssessments(pane){
       finally { b.disabled = false; b.textContent = was; } });
   };
   document.getElementById("oatwho").onchange = e => { who = e.target.value; draw(); };
+  const fi = document.getElementById("oatfind"); if (fi) fi.oninput = () => { find = fi.value.trim().toLowerCase(); draw(); };
   draw();
 }
 
