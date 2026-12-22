@@ -2699,21 +2699,24 @@ async function shotOnePager(vid){
      ["BUSINESS DEVELOPMENT STRATEGY", [{h: "RETENTION FOCUS"}, {t: S.retention}, {h: "REFERRAL FOCUS"}, {t: S.referral}, {h: "RE-ENGAGEMENT FOCUS"}, {t: S.reengagement}, {h: "PIPELINE FOCUS"}, {t: S.pipeline}]],
      ["KPI COMMITMENTS", [{kpi: S.kpis}]]],
     [["TOP PARTNERSHIPS", [...(S.partnerships.length ? S.partnerships.flatMap(p => [{h: p.who}, {t: p.outcome}]) : [{t: "Not Identified in Business Plan"}]), {g: "TOP STRATEGIC PARTNERSHIPS"}, {t: S.top_partnerships.join(", ")}]],
-     ["YEAR-IN-FOCUS STATEMENT", [{t: S.year_in_focus}]]],
+     ["YEAR-IN-FOCUS STATEMENT", [{t: S.year_in_focus}]],
+     ["QUARTERLY DISCUSSION FOUNDATION", (S.quarterly && S.quarterly.length ? S.quarterly : ["Not Identified in Business Plan"]).map((t, i) => ({q: ["Q" + (i + 1), t]}))]],
   ];
+  const USED = [0, 0, 0], EXTRA = [0, 0, 0];      // every column ends on the same line: spare room is shared among its boxes
   function layout(fs, page){      // returns true if every column fits; draws when given a page
     const lh = fs * 1.28, pad = 6, inner = colW - 2 * pad;
     let fits = true;
     boxes.forEach((col, ci) => { let y = TOP; const x = M + ci * (colW + GAP);
       for (const [title, items] of col){
         const ops = []; let h = 15 + pad;
-        const text = (t, font, color, indent = 0, lead = "") => { const ls = wrap(t, font, fs, inner - indent); ls.forEach((l, i) => ops.push([h + i * lh, x + pad + indent, l, font, color, i === 0 ? lead : ""])); h += ls.length * lh; };
+        const text = (t, font, color, indent = 0, lead = "") => { const ls = wrap(t, font, fs, inner - indent); ls.forEach((l, i) => ops.push([h + i * lh, x + pad + indent, l, font, color, i === 0 ? lead : "", indent])); h += ls.length * lh; };
         for (const it of items){
           if (it.h){ h += 2; text(it.h, bold, ink); }
           else if (it.g){ h += 3; text(it.g, bold, green); }
           else if (it.t != null) text(it.t, reg, ink);
           else if (it.b != null) text(it.b, reg, ink, 8, "-");
           else if (it.n) text(it.n[1], reg, ink, 11, it.n[0] + ".");
+          else if (it.q){ text(it.q[1], reg, ink, 17, it.q[0]); h += 2; }
           else if (it.swot){ const cw = (inner - 6) / 2, names = [["STRENGTHS", "strengths"], ["DEVELOPMENT AREAS", "development"], ["OPPORTUNITIES", "opportunities"], ["POTENTIAL OBSTACLES", "obstacles"]];
             for (let r = 0; r < 2; r++){ const cells = [0, 1].map(c => { const [nm, key] = names[r * 2 + c]; return [nm, (it.swot[key] || []).flatMap(b => wrap(b, reg, fs, cw - 16).map((l, i) => [l, i === 0]))]; });
               const ch = 14 + Math.max(...cells.map(c => c[1].length)) * lh + 6;
@@ -2725,7 +2728,8 @@ async function shotOnePager(vid){
               short.forEach((t, i) => ops.push([h + 3.5, x + pad + cws.slice(0, i).reduce((a, b) => a + b, 0) + 4, wrap(t, reg, fs, cws[i] - 6)[0] || "", reg, ink, ""])); h += rh; } }
         }
         h += pad;
-        if (y - h < BOTTOM) fits = false;
+        if (!page) USED[ci] = (TOP - y) + h; else h += EXTRA[ci];
+        if (y - h < BOTTOM - 0.5) fits = false;
         if (page){
           page.drawRectangle({x, y: y - h, width: colW, height: h, color: soft, borderColor: line, borderWidth: 0.6});
           page.drawRectangle({x, y: y - 14, width: colW, height: 14, color: blue});
@@ -2734,7 +2738,7 @@ async function shotOnePager(vid){
             if (o.rect) page.drawRectangle({x: o.rect[0], y: y - o.rect[1] - o.rect[3], width: o.rect[2], height: o.rect[3], color: white, borderColor: line, borderWidth: 0.5});
             else if (o.bar) page.drawRectangle({x: o.bar[0], y: y - o.bar[1] - o.bar[3], width: o.bar[2], height: o.bar[3], color: navy});
             else if (o.rule) page.drawLine({start: {x: o.rule[0], y: y - o.rule[1]}, end: {x: o.rule[0] + o.rule[2], y: y - o.rule[1]}, thickness: 0.4, color: line});
-            else { const [dy, tx, t, font, color, lead] = o; if (lead) page.drawText(lead, {x: tx - (lead === "-" ? 7 : 11), y: y - dy - fs, size: fs, font: lead === "-" ? reg : bold, color});
+            else { const [dy, tx, t, font, color, lead, indent] = o; if (lead) page.drawText(lead, {x: tx - (indent || 7), y: y - dy - fs, size: fs, font: lead === "-" ? reg : bold, color: lead === "-" ? color : blue});
               page.drawText(t, {x: tx, y: y - dy - fs, size: fs, font, color}); }
           }
         }
@@ -2742,7 +2746,9 @@ async function shotOnePager(vid){
       } });
     return fits;
   }
-  const fs = [8, 7.6, 7.2, 6.8, 6.4, 6, 5.6, 5.2].find(s => layout(s)) || 5;
+  const fs = [8, 7.7, 7.4, 7.1, 6.8, 6.5, 6.2, 5.9, 5.6, 5.3, 5, 4.7].find(s => layout(s)) || 4.5;
+  layout(fs);      // measure at the size chosen, then share each column's spare room among its boxes
+  boxes.forEach((col, ci) => EXTRA[ci] = Math.max(0, (TOP - BOTTOM - USED[ci]) / col.length));
   const page = doc.addPage([W, H]);
   page.drawRectangle({x: 0, y: H - 62, width: W, height: 62, color: navy});
   page.drawText(`SELLER BUSINESS PLAN ON A PAGE | ${S.year}`, {x: M, y: H - 30, size: 17, font: bold, color: white});
