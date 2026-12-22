@@ -269,6 +269,44 @@ html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 20%,var(--
   .stage.shut h2{font-size:21px}
 }
 @media (prefers-reduced-motion:reduce){.ring,.wave.on i,.wave.me i,.spin{animation:none}}
+
+/* Training: P&L & People */
+.pl-table{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.pl-group{padding:8px 14px 4px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);background:var(--surface2)}
+.pl-line{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:10px 14px;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;font-size:15px;line-height:1.35}
+.pl-line:first-child{border-top:0}
+.pl-line.top,.pl-line.sub{font-weight:800;background:var(--surface2)}
+.pl-line.tap{min-height:48px}.pl-line.tap:hover:not(:disabled){background:var(--blue-bg)}
+.pl-line.mark{background:var(--green-bg);box-shadow:inset 4px 0 0 var(--green)}.pl-line.miss{background:var(--red-bg);box-shadow:inset 4px 0 0 var(--red)}
+.pl-amt{font-family:var(--mono);font-weight:600;white-space:nowrap}
+.pl-plain{padding:12px 14px;border-radius:12px;background:var(--blue-bg);border:1px solid var(--blue-line)}
+.pl-say{padding:12px 14px;border-radius:12px;background:var(--violet-bg);border:1px solid var(--violet-line)}
+.pl-terms summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--blue-t)}
+.pl-term{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.45}.pl-term:first-of-type{border-top:0}
+.pl-term b{font-size:15px}.pl-term span{color:var(--text2)}
+.pl-step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:flex-start}
+.pl-step.next{border-color:var(--pink);box-shadow:0 0 0 1px var(--pink)}
+.pl-stepn{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;background:var(--surface2);color:var(--text2)}
+.pl-step.done .pl-stepn{background:var(--green);color:#fff}
+.pl-chip{border:1px solid var(--line2);background:var(--surface);font-weight:700;min-height:36px}.pl-chip.on{background:var(--text);color:#fff;border-color:var(--text)}
+.pl-opt{padding:14px 16px;border-radius:12px;border:1.5px solid var(--line2);background:var(--surface);text-align:left;font-size:16px;line-height:1.4;min-height:52px}
+.pl-opt:hover:not(:disabled){border-color:var(--aqua);background:var(--blue-bg)}
+.pl-opt.mark{border-color:var(--green);background:var(--green-bg);opacity:1}.pl-opt.miss{border-color:var(--red);background:var(--red-bg);opacity:1}
+.pl-ok{padding:12px 14px;border-radius:12px;background:var(--green-bg);border:1px solid var(--green-line);color:var(--text)}
+.pl-no{padding:12px 14px;border-radius:12px;background:var(--amber-bg);border:1px solid var(--amber-line);color:var(--text);font-size:15px;line-height:1.5}
+.pl-read{position:sticky;top:8px;z-index:5;display:grid;gap:4px;border-top:6px solid var(--sun);box-shadow:0 6px 18px rgba(11,42,59,.12)}
+.pl-bign{font-family:var(--mono);font-size:38px;font-weight:600;line-height:1.1}
+.pl-stats,.pl-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.pl-stats div,.pl-facts div{padding:10px 12px;border-radius:10px;background:var(--surface2);display:grid;gap:2px}
+.pl-stats span,.pl-facts span{font-size:12px;color:var(--faint);font-weight:700}.pl-stats b,.pl-facts b{font-size:16px}
+.pl-ctl{display:grid;gap:6px}.pl-ctl input[type=range]{width:100%;height:36px;accent-color:var(--pink)}
+.pl-val{font-family:var(--mono);font-weight:600;font-size:15px;text-align:right;white-space:nowrap}
+.pl-toggle{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;align-items:flex-start;font-size:16px;line-height:1.4;padding:12px;border-radius:12px;background:var(--surface2)}
+.pl-toggle input{width:22px;height:22px;margin-top:2px;accent-color:var(--pink)}
+.pl-est{display:grid;gap:6px}.pl-est input{font-family:var(--mono);font-size:18px;padding:12px;border-radius:10px;border:1.5px solid var(--line2);width:100%;max-width:320px}
+.pl-estres{font-size:14px;line-height:1.45}
+.pl-sheet{position:fixed;inset:0;z-index:60;background:rgba(11,42,59,.55);overflow:auto;padding:16px}
+@media (max-width:520px){.pl-read{padding:10px 14px}.pl-bign{font-size:30px}}
 </style>
 </head>
 <body>
@@ -553,13 +591,13 @@ async function fill(pane, fn){
 // "Earn the 305" is New BPA Training. It is switched on person by person (Coaching > People & teams), so it only shows
 // for people who have it; every other section is switched by team.
 const STAGES = [
-  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch", "hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore", "traits", "whybuy", "story", "abx_roe", "gatekeeper", "dm_call"]},
+  {id: "earn", person: true, tag: "New BPA Training", title: "Earn the 305", sub: "New BPA Training · Learn the product, the pitch and the pace before you work a live prospect.", practices: ["pitch", "hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore", "traits", "whybuy", "story", "abx_roe", "gatekeeper", "dm_call", "pnl"]},
   {id: "prospect", tag: "Prospecting", title: "Cold Call. Hot City.", sub: "Prospecting · Find the right buyers, write outreach that gets replies, and book first meetings.", practices: ["cold_call", "networking"]},
   {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery", "objections_discovery"]},
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
   {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: ["objections_close", "negotiation", "asking", "premium", "champion"]},
 ];
-const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", hrcore: "HC", whybuy: "WB", story: "OS", abx_roe: "AX", gatekeeper: "FD", dm_call: "DM"};
+const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", hrcore: "HC", whybuy: "WB", story: "OS", abx_roe: "AX", gatekeeper: "FD", dm_call: "DM", pnl: "PL"};
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
@@ -1166,6 +1204,7 @@ async function renderPracticePage(practice, tab){
   if (!p || !p.available) return go("#/");
   store.set("dial_last_practice", practice);
   const pane = pageShell({brand: p.name, back: {label: "All tools", hash: "#/"}});
+  if (practice === "pnl") return fill(pane, () => paneTabPnl(pane));      // P&L & People keeps its own six steps: no Progress or History tab
   pane.before(tabBar([["practice","Practice"],["progress","Progress"],["history","History"]], tab, t => `#/p/${practice}/${t}`));
   await fill(pane, () => ({practice:paneTabPractice, progress:paneProgress, history:paneHistory})[tab](pane, practice));
 }
@@ -1207,6 +1246,7 @@ async function paneTabPracticeOpen(pane, practice){
   if (isWhy(practice)) return paneTabWhy(pane, practice);
   if (isStory(practice)) return paneTabStory(pane, practice);
   if (isLesson(practice)) return paneTabLesson(pane, practice);
+  if (practice === "pnl") return paneTabPnl(pane);
   const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines?practice=" + encodeURIComponent(practice)), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const free = Math.max(0, lines.total - lines.busy);
   const rc = card.rep_card;
@@ -1868,6 +1908,302 @@ function mountRecorder(box, o){      // o: {S, cardId, practice, label, done}
   }
   idle();
 }
+// ======================================================================= Training: P&L & People (Earn the 305)
+// Six steps kept by the server (server/pnl.py). Built for a new hire: every term is explained where it appears, and
+// nothing in steps 1 to 4 can be failed. A missed answer is explained and asked again.
+const plMoney = n => (n < 0 ? "-" : "") + "$" + Math.abs(Math.round(n)).toLocaleString("en-US");
+const plNum = t => { let s = String(t || "").toLowerCase().replace(/[$,\s]/g, ""); let k = 1;
+  if (/m(illion)?$/.test(s)){ k = 1e6; s = s.replace(/m(illion)?$/, ""); } else if (/k$/.test(s)){ k = 1e3; s = s.replace(/k$/, ""); }
+  const v = parseFloat(s); return isFinite(v) ? v * k : NaN; };
+function plModel(B, v){
+  const cutGain = Math.min(v.cut, B.cut_safe) + Math.max(0, v.cut - B.cut_safe) * B.cut_past_safe_keeps;
+  const baseExits = B.employees * B.turnover / 100, exits = B.employees * v.turnover / 100;
+  const turnGain = (baseExits - exits) * B.exit_cost;
+  const fillGain = exits * (B.fill_days - v.fill_days) * B.vacant_day_cost;
+  const leadGain = (B.leader_hours - v.leader_hours) * 52 * B.leader_hour_value;
+  const hire1 = v.hires * (B.hire_revenue * B.hire_first_year_share * (1 - B.direct_cost_share) - B.hire_cost);
+  const hire2 = v.hires * (B.hire_revenue * (1 - B.direct_cost_share) - B.hire_cost);
+  const insp = v.insperity ? -(v.band / 100) * B.payroll : 0;
+  const same = B.profit + cutGain + turnGain + fillGain + leadGain + insp;
+  const revenue = B.revenue + v.hires * B.hire_revenue * B.hire_first_year_share;
+  const people = B.employees + v.hires;
+  return {profit: same + hire1, profit2: same + hire2, revenue, people, exits, perEmployee: revenue / people,
+          margin: (same + hire1) / revenue * 100, value: (same + hire1) * B.multiple, cutLost: Math.max(0, v.cut - B.cut_safe) * (1 - B.cut_past_safe_keeps), insp};
+}
+async function paneTabPnl(pane){
+  const top = () => window.scrollTo({top: 0});
+  let GLOSS = [];
+  const defOf = t => (GLOSS.find(g => g.term === t) || {}).means || "";
+  const terms = list => (list || []).length ? `<details class="pl-terms"><summary>Words on this card</summary>${list.map(t => `<div class="pl-term"><b>${esc(t)}</b><span>${esc(defOf(t))}</span></div>`).join("")}</details>` : "";
+  const glossBtn = `<button type="button" class="btn ghost small" id="plgloss">Words to know</button>`;
+  const backBtn = `<button type="button" class="btn ghost small" id="plsteps">← All six steps</button>`;
+  const wireTop = () => { const g = document.getElementById("plgloss"); if (g) g.onclick = glossary; const b = document.getElementById("plsteps"); if (b) b.onclick = () => { overview(); top(); }; };
+  const bar = (i, n) => `<div aria-hidden="true" style="height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden"><div style="height:100%;width:${Math.round(i / n * 100)}%;background:var(--stage, var(--pink))"></div></div>`;
+  const fail = e => { if (e.message !== "signed out") pane.replaceChildren(h(`<div class="err">${esc(e.message === "Failed to fetch" ? "Can't reach the practice line. It may be offline." : e.message)}</div><div style="margin-top:12px">${backBtn}</div>`)); wireTop(); };
+  // the sample P&L: all of it, or only some lines; tap = rows are buttons
+  function plTable(lines, o = {}){
+    const show = o.show && o.show.length ? new Set(o.show) : null;
+    let group = null, out = "";
+    for (const l of lines){
+      if (show && !show.has(l.id)) continue;
+      if (l.group && l.group !== group && !show){ out += `<div class="pl-group">${esc(l.group)}</div>`; }
+      group = l.group || null;
+      const cls = "pl-line" + (l.kind === "top" ? " top" : l.kind === "subtotal" ? " sub" : "") + (o.mark === l.id ? " mark" : "") + (o.miss === l.id ? " miss" : "");
+      const inner = `<span>${esc(l.label)}</span><span class="pl-amt">${plMoney(l.amount)}</span>`;
+      out += o.tap && l.kind !== "subtotal" ? `<button type="button" class="${cls} tap" data-line="${esc(l.id)}">${inner}</button>` : `<div class="${cls}">${inner}</div>`;
+    }
+    return `<div class="pl-table" role="${o.tap ? "group" : "table"}" aria-label="Profit and loss statement">${out}</div>`;
+  }
+
+  function glossary(){
+    const box = h(`<div class="pl-sheet" id="plsheet" role="dialog" aria-label="Words to know"><div class="card stack" style="gap:10px;max-width:640px;margin:0 auto">
+      <div class="between"><div style="font-size:20px;font-weight:800">Words to know</div><button type="button" class="btn ghost small" id="plclose">Close</button></div>
+      ${GLOSS.map(g => `<div class="pl-term"><b>${esc(g.term)}</b><span>${esc(g.means)}</span></div>`).join("")}</div></div>`);
+    document.body.appendChild(box);
+    const el = document.getElementById("plsheet"); document.getElementById("plclose").onclick = () => el.remove();
+    el.onclick = ev => { if (ev.target === el) el.remove(); };
+  }
+
+  // ---------------------------------------------------------------- the six steps
+  async function overview(){
+    let o; try { o = await api("/api/pnl"); } catch(e){ return fail(e); }
+    GLOSS = o.glossary || [];
+    const doneN = o.steps.filter(s => s.done).length, next = o.steps.find(s => s.open && !s.done);
+    pane.replaceChildren(h(`
+      <div class="stack" style="gap:6px"><div class="eyebrow" style="color:var(--pink-t)">Earn the 305</div>
+        <h1 style="margin:0;font-size:28px;font-weight:800;line-height:1.15">${esc(o.title)}</h1>
+        <div style="font-size:16px;line-height:1.5;color:var(--text2)">You will learn how a business reads its own numbers, where the cost of people sits, and how to talk about it with a finance leader. No business background needed. Take the steps in order. Nothing in the first four can be failed: a missed answer is explained and asked again.</div>
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px">${storyChecks(o.steps, true, "steps done")}<span class="muted" style="font-size:14px">${doneN} of ${o.steps.length} steps done</span>${glossBtn}</div></div>
+      <div class="stack" style="gap:10px">${o.steps.map((s, i) => `
+        <div class="card pl-step${s.done ? " done" : ""}${next && next.id === s.id ? " next" : ""}">
+          <div class="pl-stepn" aria-hidden="true">${s.done ? "✓" : i + 1}</div>
+          <div style="min-width:0"><div style="font-size:18px;font-weight:800">${esc(s.title)}${s.done ? ` <span class="pill" style="background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line);font-weight:800;margin-left:6px">Done</span>` : ""}</div>
+            <div class="muted" style="font-size:14px;line-height:1.45;margin-top:2px">${esc(s.blurb)}</div>
+            <div style="margin-top:10px">${!s.built ? `<span class="pill">Being built. Coming next.</span>`
+              : s.open ? `<button type="button" class="btn${s.done ? " ghost" : ""} small" data-step="${esc(s.id)}">${s.done ? "Go through it again" : next && next.id === s.id && doneN ? "Continue" : "Start"}</button>`
+              : `<span class="faint" style="font-size:13px">Opens when the step above is done.</span>`}</div></div></div>`).join("")}</div>`));
+    wireTop();
+    pane.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { ({learn, find, move, estimate})[b.dataset.step](); top(); });
+  }
+
+  // ---------------------------------------------------------------- step 1: Learn
+  async function learn(){
+    let L; try { L = await api("/api/pnl/learn"); } catch(e){ return fail(e); }
+    GLOSS = L.glossary || GLOSS;
+    let ci = Math.max(0, L.chapters.findIndex(c => !c.done)); if (ci < 0) ci = 0;
+    let page = -1;      // -1 = the chapter's opening screen
+    function draw(){
+      const ch = L.chapters[ci], n = ch.cards.length;
+      if (page < 0){
+        pane.replaceChildren(h(`<div class="between" style="gap:10px;flex-wrap:wrap">${backBtn}${glossBtn}</div>
+          <div class="card stack" style="gap:12px"><div class="eyebrow" style="color:var(--pink-t)">Step 1 · Learn · chapter ${ci + 1} of ${L.chapters.length}</div>
+            <h2 style="margin:0;font-size:26px;font-weight:800;line-height:1.15">${esc(ch.title)}</h2>
+            <div style="font-size:17px;line-height:1.5;color:var(--text2)">${esc(ch.intro)}</div>
+            <div class="row" style="gap:8px;flex-wrap:wrap">${L.chapters.map((c, i) => `<button type="button" class="pill pl-chip${i === ci ? " on" : ""}" data-ch="${i}"${i > 0 && !L.chapters[i - 1].done && !(ME && ME.super_admin) ? " disabled" : ""}>${c.done ? "✓ " : ""}Chapter ${i + 1}</button>`).join("")}</div>
+            <div><button type="button" class="btn" id="plgo">${ch.done ? "Read it again" : "Start reading"}</button></div></div>`));
+        wireTop();
+        pane.querySelectorAll("[data-ch]").forEach(b => b.onclick = () => { ci = +b.dataset.ch; draw(); });
+        document.getElementById("plgo").onclick = () => { page = 0; draw(); top(); };
+        return;
+      }
+      const c = ch.cards[page], last = page === n - 1;
+      pane.replaceChildren(h(`<div class="between" style="gap:10px;flex-wrap:wrap">${backBtn}${glossBtn}</div>
+        <div><div class="eyebrow" style="color:var(--pink-t)">Chapter ${ci + 1} · ${esc(ch.title)} · card ${page + 1} of ${n}</div>${bar(page + 1, n)}</div>
+        <div class="card stack" style="gap:14px">
+          <h2 style="margin:0;font-size:25px;font-weight:800;line-height:1.15">${esc(c.title)}</h2>
+          ${(c.body || []).map(p => `<p style="margin:0;font-size:17px;line-height:1.55;color:var(--text2)">${esc(p)}</p>`).join("")}
+          ${(c.show || []).length ? plTable(L.company.lines, {show: c.show}) : ""}
+          ${c.burden_table ? `<div class="pl-table">${L.company.burden_parts.map(b => `<div class="pl-line"><span>${esc(b.part)}<br><span class="faint" style="font-size:13px">${esc(b.where)}</span></span><span class="pl-amt">${plMoney(b.amount)}</span></div>`).join("")}<div class="pl-line sub"><span>Burden, added up</span><span class="pl-amt">${plMoney(L.company.burden_parts.reduce((t, b) => t + b.amount, 0))}</span></div></div>` : ""}
+          <div class="pl-plain"><div class="eyebrow">In plain words</div><div style="font-size:17px;line-height:1.45;font-weight:700">${esc(c.plain || "")}</div></div>
+          ${c.say ? `<div class="pl-say"><div class="eyebrow">How to say it</div><div style="font-size:16px;line-height:1.5">“${esc(c.say)}”</div></div>` : ""}
+          ${c.note ? `<div class="note" style="font-size:14px;line-height:1.5">${esc(c.note)}</div>` : ""}
+          ${terms(c.terms)}
+        </div>
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+          <button class="btn ghost" type="button" id="plback">Back</button>
+          <button class="btn" type="button" id="plnext">${last ? (ci === L.chapters.length - 1 ? "Finish step 1" : "Finish this chapter") : "Next"}</button>
+          <span id="plmsg" class="faint" style="font-size:13px"></span></div>`));
+      wireTop();
+      document.getElementById("plback").onclick = () => { page--; draw(); top(); };
+      document.getElementById("plnext").onclick = async () => {
+        if (!last){ page++; draw(); return top(); }
+        const btn = document.getElementById("plnext"); btn.disabled = true;
+        try { await api(`/api/pnl/learn/${ch.id}/done`, {method: "POST"}); ch.done = true;
+          if (ci < L.chapters.length - 1){ ci++; page = -1; draw(); } else { PRACTICES = null; await overview(); }
+          top(); }
+        catch(e){ if (e.message === "signed out") return; btn.disabled = false; document.getElementById("plmsg").textContent = e.message; }
+      };
+    }
+    draw();
+  }
+
+  // ---------------------------------------------------------------- questions asked one at a time; a miss is explained and asked again
+  // o: {label, questions, right (ids already answered right), post(path), lines (for tap questions), after()}
+  function ask(o){
+    let queue = o.questions.filter(q => !o.right.includes(q.id)), got = o.right.length;
+    const total = o.questions.length;
+    if (!queue.length) queue = o.questions.slice(), got = 0, o.review = true;      // going through it again
+    function one(){
+      if (!queue.length) return o.after();
+      const q = queue[0];
+      pane.replaceChildren(h(`<div class="between" style="gap:10px;flex-wrap:wrap">${backBtn}${glossBtn}</div>
+        <div><div class="eyebrow" style="color:var(--pink-t)">${esc(o.label)} · ${o.review ? "going through it again" : `${got} of ${total} right`}</div>${bar(o.review ? total - queue.length : got, total)}</div>
+        <div class="card stack" style="gap:14px">
+          <div style="font-size:20px;font-weight:800;line-height:1.3">${esc(q.q)}</div>
+          ${q.kind === "tap" ? `${plTable(o.lines, {tap: true})}<button type="button" class="btn ghost" data-line="none" style="align-self:flex-start">No line shows it</button>`
+            : `<div class="stack" style="gap:8px">${q.options.map((op, i) => `<button type="button" class="pl-opt" data-opt="${i}">${esc(op)}</button>`).join("")}</div>`}
+          <div id="plres"></div></div>`));
+      wireTop();
+      let sent = false;
+      const send = async (value, el) => { if (sent) return; sent = true;
+        pane.querySelectorAll("[data-line],[data-opt]").forEach(b => b.disabled = true);
+        let r; try { r = await api(o.post, {body: {answers: {[q.id]: value}}}); }
+        catch(e){ if (e.message === "signed out") return; sent = false; pane.querySelectorAll("[data-line],[data-opt]").forEach(b => b.disabled = false);
+          document.getElementById("plres").innerHTML = `<div class="err">${esc(e.message === "Failed to fetch" ? "Can't reach the practice line. Try again." : e.message)}</div>`; return; }
+        const ok = r.right.includes(q.id), w = r.wrong[0];
+        if (el) el.classList.add(ok ? "mark" : "miss");
+        if (!ok && w){ if (w.answer_id && w.answer_id !== "none"){ const good = pane.querySelector(`[data-line="${w.answer_id}"]`); if (good) good.classList.add("mark"); }
+          else if (q.kind !== "tap"){ pane.querySelectorAll("[data-opt]").forEach(b => { if (b.textContent === w.answer) b.classList.add("mark"); }); }
+          else { const none = pane.querySelector('[data-line="none"]'); if (none) none.classList.add("mark"); } }
+        queue.shift(); if (ok){ if (!o.review) got++; } else queue.push(q);
+        const whyText = (r.why && r.why[q.id]) || (w ? w.why : "");
+        document.getElementById("plres").innerHTML = `<div class="${ok ? "pl-ok" : "pl-no"}"><div style="font-weight:800;font-size:17px">${ok ? "That's right." : "Not quite. The answer: " + esc(w ? w.answer : "")}</div>
+          ${whyText ? `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(whyText)}</div>` : ""}${ok ? "" : `<div class="faint" style="font-size:13px;margin-top:6px">You'll see this one again at the end.</div>`}</div>
+          <button type="button" class="btn" id="plq" style="margin-top:12px">${queue.length ? "Next question" : "Finish"}</button>`;
+        document.getElementById("plq").onclick = () => { one(); top(); };
+        document.getElementById("plq").focus();
+      };
+      pane.querySelectorAll("[data-line]").forEach(b => b.onclick = () => send(b.dataset.line, b));
+      pane.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => send(b.textContent, b));
+    }
+    one();
+  }
+  const stepDone = (n, title, next) => { PRACTICES = null;
+    pane.replaceChildren(h(`<div class="card stack" style="gap:12px;align-items:flex-start;border-color:var(--green-line);background:var(--green-bg)">
+      <div style="font-size:22px;font-weight:800;color:var(--green-t)"><span aria-hidden="true">✓</span> Step ${n} done: ${esc(title)}</div>
+      <div style="font-size:16px;line-height:1.5">${esc(next)}</div>
+      <button type="button" class="btn" id="plsteps">Back to the six steps</button></div>`)); wireTop(); };
+
+  // ---------------------------------------------------------------- step 2: Find it
+  async function find(){
+    let F; try { F = await api("/api/pnl/find"); } catch(e){ return fail(e); }
+    GLOSS = F.glossary || GLOSS;
+    const start = () => ask({label: "Step 2 · Find it", questions: F.questions, right: F.right, post: "/api/pnl/find", lines: F.company.lines,
+      after: () => stepDone(2, "Find it", "You can find where things sit on a P&L, and you know what never gets a line. Step 3 lets you move the numbers.")});
+    pane.replaceChildren(h(`<div class="between" style="gap:10px;flex-wrap:wrap">${backBtn}${glossBtn}</div>
+      <div class="card stack" style="gap:12px"><div class="eyebrow" style="color:var(--pink-t)">Step 2 · Find it</div>
+        <h2 style="margin:0;font-size:26px;font-weight:800;line-height:1.15">Point to it on the P&L</h2>
+        <div style="font-size:17px;line-height:1.5;color:var(--text2)">This is ${esc(F.company.name)}'s P&L, the same one from the cards. For the first seven questions, tap the line where the thing sits. If no line shows it, there is a button for that. Then seven short questions with choices.</div>
+        <div style="font-size:15px;line-height:1.5" class="muted">There is no score. If you miss one, you will see the answer and why, and it comes back at the end.</div>
+        ${plTable(F.company.lines)}
+        <div><button type="button" class="btn" id="plgo">${F.right.length && F.right.length < F.questions.length ? "Pick up where you left off" : "Start"}</button></div></div>`));
+    wireTop(); document.getElementById("plgo").onclick = () => { start(); top(); };
+  }
+
+  // ---------------------------------------------------------------- step 3: Move it
+  async function move(){
+    let M; try { M = await api("/api/pnl/move"); } catch(e){ return fail(e); }
+    GLOSS = M.glossary || GLOSS;
+    const B = M.base, v = {insperity: false}; M.controls.forEach(c => v[c.id] = c.start);
+    const levers = {1: "Lever 1: cut cost", 2: "Lever 2: add people", 3: "Lever 3: get more from the people already there"};
+    const shown = c => c.unit === "$" ? plMoney(v[c.id]) : c.id === "band" ? (v.band > 0 ? "+" : "") + v.band + "% (" + plMoney(v.band / 100 * B.payroll) + ")" : v[c.id] + " " + c.unit;
+    pane.replaceChildren(h(`<div class="between" style="gap:10px;flex-wrap:wrap">${backBtn}${glossBtn}</div>
+      <div class="stack" style="gap:6px"><div class="eyebrow" style="color:var(--pink-t)">Step 3 · Move it</div>
+        <h2 style="margin:0;font-size:26px;font-weight:800;line-height:1.15">Change one thing. Watch the profit.</h2>
+        <div style="font-size:16px;line-height:1.5;color:var(--text2)">${esc(M.intro)}</div></div>
+      <div class="card pl-read" id="plread" aria-live="polite"></div>
+      <div class="card stack" id="plread2" style="gap:10px"></div>
+      ${[1, 2, 3].map(lv => `<div class="card stack" style="gap:14px"><div class="eyebrow">${esc(levers[lv])}</div>
+        ${lv === 3 ? `<label class="pl-toggle"><input type="checkbox" id="plinsp"> <span><b>Put Insperity in place</b><br><span class="muted" style="font-size:14px">Swaps today's burden for Insperity's cost. It does not move the other controls for you. That part is what the people produce.</span></span></label>` : ""}
+        ${M.controls.filter(c => c.lever === lv).map(c => `<div class="pl-ctl" data-ctl="${esc(c.id)}"${c.needs ? ` data-needs="1"` : ""}>
+          <div class="between" style="gap:8px"><label for="plc_${esc(c.id)}" style="font-weight:800;font-size:16px">${esc(c.label)}</label><span class="pl-val" id="plv_${esc(c.id)}"></span></div>
+          <input type="range" id="plc_${esc(c.id)}" min="${c.min}" max="${c.max}" step="${c.step}" value="${c.start}">
+          <div class="muted" style="font-size:14px;line-height:1.45">${esc(c.help)}</div></div>`).join("")}</div>`).join("")}
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn ghost" id="plreset">Put everything back</button>
+        <button type="button" class="btn" id="plcheck">${M.right.length >= M.checks.length ? "Answer the questions again" : "I've tried them. Ask me what I saw"}</button></div>`));
+    wireTop();
+    function draw(){
+      const m = plModel(B, v), d = m.profit - B.profit;
+      const tone = d > 500 ? "var(--green-t)" : d < -500 ? "var(--red-t)" : "var(--text)";
+      const notes = [];
+      if (v.cut > B.cut_safe) notes.push(`Past ${plMoney(B.cut_safe)} of cuts, the team loses what it needs to do the work. ${plMoney(m.cutLost)} of the last cuts was lost to work that no longer gets done.`);
+      if (v.hires) notes.push(`${v.hires} new ${v.hires === 1 ? "hire" : "hires"}: profit in the first year is ${plMoney(m.profit)}. In the second year, once ${v.hires === 1 ? "that person is" : "they are"} at full speed, it would be ${plMoney(m.profit2)}.`);
+      if (v.insperity) notes.push(m.insp === 0 ? "Insperity is in place at the same cost as today's burden. Profit has not moved because of it." : `Insperity is in place at ${plMoney(Math.abs(m.insp))} ${m.insp < 0 ? "above" : "below"} today's burden.`);
+      document.getElementById("plread").innerHTML = `
+        <div class="pl-big"><div class="eyebrow">Operating profit${v.hires ? ", first year" : ""}</div><div class="pl-bign" style="color:${tone}">${plMoney(m.profit)}</div>
+          <div style="font-size:15px;font-weight:700;color:${tone}">${Math.abs(d) < 500 ? "Where it started" : (d > 0 ? "Up " : "Down ") + plMoney(Math.abs(d)) + " from where it started"}</div></div>`;
+      document.getElementById("plread2").innerHTML = `<div class="eyebrow">What else moved</div>
+        <div class="pl-stats"><div><span>Margin</span><b>${m.margin.toFixed(1)}%</b></div><div><span>Revenue per employee</span><b>${plMoney(m.perEmployee)}</b></div>
+          <div><span>People leaving a year</span><b>${Math.round(m.exits)}</b></div><div><span>Company value at ${B.multiple}x profit</span><b>${plMoney(m.value)}</b></div></div>
+        ${notes.map(n => `<div class="note" style="font-size:14px;line-height:1.45">${esc(n)}</div>`).join("")}`;
+      M.controls.forEach(c => { document.getElementById("plv_" + c.id).textContent = shown(c); });
+      pane.querySelectorAll("[data-needs]").forEach(el => { el.style.opacity = v.insperity ? "1" : ".45"; el.querySelector("input").disabled = !v.insperity; });
+    }
+    M.controls.forEach(c => { document.getElementById("plc_" + c.id).oninput = ev => { v[c.id] = +ev.target.value; draw(); }; });
+    document.getElementById("plinsp").onchange = ev => { v.insperity = ev.target.checked; if (!v.insperity){ v.band = 0; document.getElementById("plc_band").value = 0; } draw(); };
+    document.getElementById("plreset").onclick = () => { M.controls.forEach(c => { v[c.id] = c.start; document.getElementById("plc_" + c.id).value = c.start; }); v.insperity = false; document.getElementById("plinsp").checked = false; draw(); top(); };
+    document.getElementById("plcheck").onclick = () => { ask({label: "Step 3 · Move it · what you saw", questions: M.checks, right: M.right, post: "/api/pnl/move",
+      after: () => stepDone(3, "Move it", "You have seen all three levers work. Step 4 takes the sample P&L away and has you build a picture of a company you cannot see.")}); top(); };
+    draw();
+  }
+
+  // ---------------------------------------------------------------- step 4: The P&L you can't see
+  const range = (r, unit) => r ? `${r[0]}${unit} to ${r[1]}${unit}` : "No public figure";
+  const briefCard = (b, hc) => `<div class="card stack" style="gap:10px"><div class="eyebrow">What you know before the meeting</div>
+    <div style="font-size:22px;font-weight:800;line-height:1.2">${esc(b.name)}${hc ? ` · ${hc} employees` : ""}</div>
+    <div class="pl-facts">
+      <div><span>Typical pay per employee</span><b>${plMoney(b.pay)}</b></div>
+      <div><span>Burden, as a share of payroll</span><b>${range(b.burden, "%")}</b></div>
+      <div><span>Payroll, as a share of revenue</span><b>${range(b.payroll_share, "%")}</b></div>
+      <div><span>Turnover a year</span><b>${range(b.turnover, "%")}</b></div>
+      <div><span>What one exit costs</span><b>${b.exit_share}% of pay, about ${plMoney(b.exit_cost)}</b></div></div>
+    <div class="muted" style="font-size:14px;line-height:1.45">${esc(b.turnover_note)}</div>
+    <details class="pl-terms"><summary>More about this industry</summary>
+      <div class="pl-term"><b>Where people cost sits</b><span>${esc(b.people_sit)}</span></div>
+      <div class="pl-term"><b>What squeezes margin</b><span>${esc(b.squeeze)}</span></div>
+      <div class="pl-term"><b>Worth asking about</b><span>${b.ask_about.map(esc).join("<br>")}</span></div></details></div>`;
+  async function estimate(){
+    let E; try { E = await api("/api/pnl/estimate"); } catch(e){ return fail(e); }
+    GLOSS = E.glossary || GLOSS;
+    const co = E.company, right = new Set(co.right || []), math = {};
+    const n = Math.min(E.done + 1, E.rounds);
+    pane.replaceChildren(h(`<div class="between" style="gap:10px;flex-wrap:wrap">${backBtn}${glossBtn}</div>
+      <div class="stack" style="gap:6px"><div class="eyebrow" style="color:var(--pink-t)">Step 4 · The P&L you can't see · ${E.finished ? "extra practice" : `company ${n} of ${E.rounds}`}</div>
+        <h2 style="margin:0;font-size:26px;font-weight:800;line-height:1.15">Build the picture from the outside</h2>
+        <div style="font-size:16px;line-height:1.5;color:var(--text2)">${esc(E.intro)}</div></div>
+      <details class="card pl-ex"${E.done ? "" : " open"}><summary style="cursor:pointer;font-weight:800;font-size:17px">Worked example: ${esc(E.example.brief.name)}, ${E.example.headcount} employees</summary>
+        <div class="stack" style="gap:8px;margin-top:10px">${E.example.worked.map(w => `<div class="pl-term"><b>${esc(w.label)}</b><span>${esc(w.math)}</span></div>`).join("")}
+          <div class="muted" style="font-size:14px">Use a calculator. Round however you like: an answer within about 15% counts.</div></div></details>
+      ${briefCard(co.brief, co.headcount)}
+      <div class="card stack" style="gap:14px"><div class="eyebrow">Your five estimates</div>
+        ${E.parts.map(p => `<div class="pl-est" data-part="${esc(p.id)}"><label for="ple_${esc(p.id)}" style="font-weight:800;font-size:16px">${esc(p.label)}</label>
+          <div class="muted" style="font-size:14px;line-height:1.4">${esc(p.how)}</div>
+          <input id="ple_${esc(p.id)}" inputmode="decimal" autocomplete="off" placeholder="$" ${right.has(p.id) ? "disabled" : ""}>
+          <div class="pl-estres" id="plr_${esc(p.id)}">${right.has(p.id) ? `<span style="color:var(--green-t);font-weight:800">✓ Done</span>` : ""}</div></div>`).join("")}
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="plsend">Check my estimates</button><span id="plmsg" class="faint" style="font-size:13px"></span></div></div>`));
+    wireTop();
+    document.getElementById("plsend").onclick = async () => {
+      const msg = document.getElementById("plmsg"), answers = {}; msg.textContent = "";
+      for (const p of E.parts){ if (right.has(p.id)) continue; const raw = document.getElementById("ple_" + p.id).value; if (!raw.trim()) continue;
+        const val = plNum(raw); if (!isFinite(val) || val <= 0){ msg.textContent = `"${raw}" isn't a number. Type it like 4,626,000 or 4.6m.`; return; } answers[p.id] = val; }
+      if (!Object.keys(answers).length){ msg.textContent = "Type at least one estimate."; return; }
+      const btn = document.getElementById("plsend"); btn.disabled = true;
+      let r; try { r = await api("/api/pnl/estimate", {body: {answers}}); }
+      catch(e){ if (e.message === "signed out") return; btn.disabled = false; msg.textContent = e.message === "Failed to fetch" ? "Can't reach the practice line. Try again." : e.message; return; }
+      btn.disabled = false;
+      for (const c of r.checked){ const box = document.getElementById("plr_" + c.id), inp = document.getElementById("ple_" + c.id);
+        if (c.ok){ right.add(c.id); inp.disabled = true; box.innerHTML = `<span style="color:var(--green-t);font-weight:800">✓ Close enough.</span> <span class="muted">${esc(c.math)}</span>`; }
+        else box.innerHTML = `<div class="pl-no" style="margin-top:6px"><b>Not quite.</b> Here is the math: ${esc(c.math)}. Type it in and check again.</div>`; }
+      if (r.company_done){ PRACTICES = null;
+        if (r.finished && r.done === r.rounds) return stepDone(4, "The P&L you can't see", "You can build a rough picture of a company from its industry and headcount. Steps 5 and 6, where you say it out loud and then have the conversation, are being built and will open here.");
+        document.getElementById("plsend").replaceWith(h(`<button type="button" class="btn" id="plnextco">${r.finished ? "Try another company" : "Next company"}</button>`));
+        document.getElementById("plnextco").onclick = () => { estimate(); top(); };
+        msg.textContent = r.finished ? "" : `That's ${r.done} of ${r.rounds} companies.`; }
+    };
+  }
+  await overview();
+}
+
 async function paneTabLesson(pane, practice){
   const [card, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const rc = card.rep_card, P = rc.progress || {}, screens = rc.lesson || [], S = rc.seconds || {low: 45, high: 90, cap: 120};
