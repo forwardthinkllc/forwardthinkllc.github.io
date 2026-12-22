@@ -3833,6 +3833,83 @@ function teamPicker(T){
 function wireTeamPicker(){ const s = document.getElementById("tsel"); if (s) s.onchange = e => { store.set("dial_team", e.target.value); renderHome(); }; }
 
 // Coaching menu: plain buttons and dropdowns. entries: {id, label} or {id, label, items: [{id, label, off}]}.
+// ----------------------------------------------------------------------- Coaching: New BPA Training, one page per rep
+// A list of everyone with Earn the 305 switched on, then one page per rep: every training on a line, the sessions behind
+// each one a tap away, and a coaching summary for one training or all of them (written on the server from their scores).
+async function paneNewBpa(pane){
+  const uid = (location.hash.split("/")[3] || "").replace(/\D/g, "");
+  const mark = t => `<span class="mark ${t.state === "passed" ? "y" : "o"}" style="flex-shrink:0;${t.state === "started" ? "background:var(--amber-bg);color:var(--amber-t);border:1px solid var(--amber-t)" : ""}" aria-hidden="true">${t.state === "passed" ? "✓" : t.state === "started" ? "•" : "–"}</span>`;
+  const where = t => t.state === "passed" ? "Passed" : t.steps ? `${t.steps_done} of ${t.steps.length || t.steps} parts` : t.state === "started" ? "Started" : "Not started";
+  if (!uid){
+    const d = await api("/api/admin/newbpa");
+    pane.replaceChildren(h(`<div class="stack" style="gap:6px"><h2 style="margin:0;font-size:24px;font-weight:800">New BPA Training</h2>
+        <div class="muted" style="font-size:15px;line-height:1.5">Everyone with Earn the 305 switched on. Open a rep to see each training, the sessions behind it, and to make a coaching summary. Switch it on or off under People & teams.</div></div>
+      ${d.reps.length ? d.reps.map(r => `<button type="button" class="card" data-rep="${r.id}" style="text-align:left;width:100%;cursor:pointer;display:block">
+          <div class="between" style="gap:10px;flex-wrap:wrap"><div><div style="font-size:18px;font-weight:800">${esc(r.name)}</div>
+            <div class="muted" style="font-size:13px">${esc(r.team_code || "")}${r.since ? " · in training since " + esc(fmtDate(r.since)) : ""}${r.last ? " · last activity " + esc(fmtDate(r.last)) : " · no activity yet"}</div></div>
+            <div style="font-weight:800;font-size:16px">${r.passed} of ${r.of} passed</div></div>
+          <div class="row" style="gap:4px;flex-wrap:wrap;margin-top:10px">${r.trainings.map(t => `<span title="${esc(t.short)}: ${esc(where(t))}">${mark(t)}</span>`).join("")}</div></button>`).join("")
+        : `<div class="card muted">Nobody has Earn the 305 switched on right now.</div>`}`));
+    pane.querySelectorAll("[data-rep]").forEach(b => b.onclick = () => go(`#/admin/newbpa/${b.dataset.rep}`));
+    return;
+  }
+  const d = await api(`/api/admin/newbpa/${uid}`);
+  const csv = () => { const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const rows = [["Training", "Part", "Date", "Score", "Passed", "Result", "Note"]].concat(d.trainings.flatMap(t => t.sessions.filter(s => s.status === "graded").map(s => [t.name, s.part || "", (s.at || "").slice(0, 10), s.overall ?? "", s.passed ? "yes" : "no", s.band || "", s.note || ""])));
+    const url = URL.createObjectURL(new Blob([rows.map(r => r.map(q).join(",")).join("\r\n")], {type: "text/csv"})), a = document.createElement("a");
+    a.href = url; a.download = `New BPA Training - ${d.name} - sessions.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); };
+  const sumText = s => [`${s.title}: coaching summary for ${s.name}`, "", s.standing, "", ...(s.strengths || []).length ? ["Doing well", ...s.strengths.map(x => "  " + x), ""] : [],
+    ...(s.coachable || []).length ? ["What to coach", ...s.coachable.flatMap((c, i) => [`  ${i + 1}. ${c.point}`, `     What shows it: ${c.evidence}`, `     What to do: ${c.how}`]), ""] : [],
+    ...(s.next_steps || []).length ? ["Before the next one-on-one", ...s.next_steps.map(x => "  " + x), ""] : [], s.watch ? "Keep an eye on: " + s.watch : ""].join("\n").trim();
+  const sumHtml = s => s.empty ? `<div class="muted" style="font-size:15px">${esc(s.standing)}</div>` : `
+    <div style="font-size:15px;line-height:1.55">${esc(s.standing)}</div>
+    ${(s.strengths || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">Doing well</div>${s.strengths.map(x => `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x)}</div>`).join("")}</div>` : ""}
+    ${(s.coachable || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">What to coach</div>${s.coachable.map(c => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="font-weight:700;font-size:15px">${esc(c.point)}</div>
+      <div style="font-size:14px;line-height:1.5;color:var(--text2);margin-top:2px"><span class="muted">What shows it:</span> ${esc(c.evidence)}</div><div style="font-size:14px;line-height:1.5;margin-top:2px"><span class="muted">What to do:</span> ${esc(c.how)}</div></div>`).join("")}</div>` : ""}
+    ${(s.next_steps || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">Before the next one-on-one</div>${s.next_steps.map(x => `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x)}</div>`).join("")}</div>` : ""}
+    ${s.watch ? `<div class="note" style="font-size:14px"><strong>Keep an eye on:</strong> ${esc(s.watch)}</div>` : ""}
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost small" data-copy>Copy</button><button type="button" class="btn ghost small" data-save>Download</button><span class="faint" style="font-size:13px">From ${s.sessions} scored session${s.sessions === 1 ? "" : "s"}.</span></div>`;
+  async function summarize(category, box, btn){
+    const old = btn.textContent; btn.disabled = true; btn.textContent = "Writing it. About 20 seconds...";
+    box.classList.remove("hidden"); box.innerHTML = `<div class="muted" style="font-size:14px">Reading their sessions.</div>`;
+    try { const s = await api(`/api/admin/newbpa/${uid}/summary`, {body: {category}});
+      box.innerHTML = sumHtml(s);
+      const c = box.querySelector("[data-copy]"), v = box.querySelector("[data-save]");
+      if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(sumText(s)); c.textContent = "Copied"; } catch(e){ c.textContent = "Couldn't copy"; } };
+      if (v) v.onclick = () => { const url = URL.createObjectURL(new Blob([sumText(s)], {type: "text/plain"})), a = document.createElement("a"); a.href = url; a.download = `Coaching summary - ${d.name} - ${s.title}.txt`.replace(/[\\/:*?"<>|]/g, ""); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); };
+    } catch(e){ if (e.message !== "signed out") box.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    btn.disabled = false; btn.textContent = old;
+  }
+  pane.replaceChildren(h(`<div><button type="button" class="btn ghost small" id="nbback">← All new BPAs</button></div>
+    <div class="card stack" style="gap:10px"><div class="between" style="gap:10px;flex-wrap:wrap"><div><h2 style="margin:0;font-size:24px;font-weight:800">${esc(d.name)}</h2>
+        <div class="muted" style="font-size:14px">${esc(d.team_code || "")}${d.on ? (d.since ? " · in training since " + esc(fmtDate(d.since)) : "") : " · Earn the 305 is switched off"}</div></div>
+        <div style="font-weight:800;font-size:18px">${d.passed} of ${d.of} passed</div></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn small" id="nball">Coaching summary: all training</button><button type="button" class="btn ghost small" id="nbcsv">Download sessions (CSV)</button></div>
+      <div class="stack hidden" style="gap:12px" id="nballbox"></div></div>
+    <div class="card" style="padding:0;overflow:hidden">${d.trainings.map(t => `<div data-tr="${esc(t.id)}" style="border-top:1px solid var(--line);padding:12px 16px">
+        <div class="row" style="gap:12px;align-items:center">${mark(t)}
+          <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15px;line-height:1.3">${esc(t.name)}</div>
+            <div class="muted" style="font-size:13px">${esc(where(t))}${t.best != null ? " · best " + t.best.toFixed(2) : ""}${t.tries ? ` · ${t.tries} scored` : ""}${t.last ? " · " + esc(fmtDate(t.last)) : ""}</div></div>
+          ${t.sessions.length || (t.steps && t.steps.length) ? `<button type="button" class="btn ghost small" data-more aria-expanded="false">Details</button>` : ""}</div>
+        <div class="stack hidden" style="gap:10px;margin-top:12px" data-detail>
+          ${t.steps && t.steps.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${t.steps.map(x => `<span class="pill" style="${x.done ? "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)" : ""}">${x.done ? "✓ " : ""}${esc(x.title)}</span>`).join("")}</div>` : ""}
+          ${t.sessions.length ? `<div>${t.sessions.map(s => `<button type="button" data-ses="${s.id}" ${s.status === "graded" ? "" : "disabled"} style="display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;background:none;border:none;border-top:1px solid var(--line);padding:8px 0;cursor:${s.status === "graded" ? "pointer" : "default"};color:inherit;font:inherit">
+              <span class="muted" style="font-size:13px;white-space:nowrap">${esc(fmtDate(s.at))}</span>
+              <span class="mono" style="font-size:14px;min-width:34px;color:${s.overall == null ? "var(--muted)" : scoreColor(s.overall)}">${s.overall == null ? "–" : s.overall.toFixed(2)}</span>
+              <span style="font-size:14px;line-height:1.4;flex:1;min-width:0">${s.part ? `<strong>${esc(s.part)}.</strong> ` : ""}${s.status !== "graded" ? `<span class="muted">${s.status === "grading" ? "Being scored" : "Not scored"}</span>` : (s.passed ? `<strong style="color:var(--green-t)">Passed.</strong> ` : "") + esc(s.note || s.band || "")}</span></button>`).join("")}</div>
+            <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost small" data-sum>Coaching summary: this training</button></div><div class="stack hidden" style="gap:12px" data-sumbox></div>`
+            : `<div class="muted" style="font-size:14px">No scored sessions yet.</div>`}</div></div>`).join("")}</div>`));
+  document.getElementById("nbback").onclick = () => go("#/admin/newbpa");
+  document.getElementById("nbcsv").onclick = csv;
+  document.getElementById("nball").onclick = e => summarize("all", document.getElementById("nballbox"), e.currentTarget);
+  pane.querySelectorAll("[data-tr]").forEach(row => {
+    const more = row.querySelector("[data-more]"), det = row.querySelector("[data-detail]");
+    if (more) more.onclick = () => { const open = det.classList.toggle("hidden") === false; more.setAttribute("aria-expanded", String(open)); more.textContent = open ? "Hide" : "Details"; };
+    const sum = row.querySelector("[data-sum]"); if (sum) sum.onclick = () => summarize(row.dataset.tr, row.querySelector("[data-sumbox]"), sum);
+    row.querySelectorAll("[data-ses]:not([disabled])").forEach(b => b.onclick = () => renderDebrief(+b.dataset.ses));
+  });
+}
+
 function adminNav(entries, current, hashFor){
   const nav = h(`<nav class="anav" aria-label="Coaching sections">${entries.map(e => {
     if (!e.items) return `<div class="ai"><button type="button" data-go="${e.id}" aria-current="${e.id === current ? "page" : "false"}">${esc(e.label)}</button></div>`;
@@ -3853,22 +3930,23 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const FLAT = ["usage", "assessments", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : []);
+  const FLAT = ["usage", "newbpa", "assessments", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : []);
   if (!section || (!FLAT.includes(section) && !avail.find(p => p.id === section))) return go("#/admin/usage");
   // The menu follows the four sections on the home page: one dropdown per section, holding that section's practices
   // (and Prospector under Prospecting). Usage, Reports and People & teams stay as plain buttons. It wraps on small
   // screens, so nothing is ever scrolled out of sight.
   const item = p => ({id: p.id, label: practiceShort(p) + (p.available ? "" : " · soon"), off: !p.available});
   const groups = STAGES.map(st => ({id: st.id, label: st.tag, items: st.practices.map(id => PRACTICES.find(p => p.id === id)).filter(Boolean).map(item)
-    .concat(st.id === "prospect" && PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [])})).filter(g => g.items.length);
-  const loose = PRACTICES.filter(p => !STAGES.some(st => st.practices.includes(p.id))).map(item);
+    .concat(st.id === "prospect" && PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [])})).filter(g => g.items.length && g.id !== "earn");
+  const loose = PRACTICES.filter(p => !p.hidden && !STAGES.some(st => st.practices.includes(p.id))).map(item);
   if (loose.length) groups.push({id: "other", label: "Other", items: loose});
   const pane = pageShell({wide: true, title: "Coaching", sub: ME.super_admin ? "Every team" : (ME.team_code || "")});
-  pane.before(adminNav([{id: "usage", label: "Usage"}].concat(groups, [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]),
+  pane.before(adminNav([{id: "usage", label: "Usage"}, {id: "newbpa", label: "New BPA Training"}].concat(groups, [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]),
     section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   if (ME.super_admin) voiceUsageBar(pane.previousElementSibling);
   if (ME.super_admin) serverBar(pane);
   if (section === "usage") return fill(pane, () => paneUsage(pane));
+  if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
   if (section === "people") return fill(pane, () => panePeople(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
   if (section === "research") return fill(pane, () => paneTeamResearch(pane));
@@ -4296,8 +4374,7 @@ async function panePeople(pane){
         <td class="faint" style="font-size:13px">${esc(fmtDate(u.last_login_at)) || "never"}</td>
         <td><div class="row" style="gap:6px;justify-content:flex-end">
           ${u.status==="active" && u.role==="rep" && !u.super_admin && !u.earn305 ? `<button class="btn ghost small" type="button" data-pov="${u.id}" data-on="${u.prospector_override ? 1 : 0}" data-name="${esc(u.name)}" title="Opens Prospector for this rep without a practice run. Ends at midnight." style="${u.prospector_override ? "border-color:#E6217A;color:#E6217A;font-weight:800" : ""}">${u.prospector_override ? "Prospector open today · Undo" : "Open Prospector today"}</button>` : ""}
-          ${u.status==="active" && u.role==="rep" && !u.super_admin ? `<button class="btn ghost small" type="button" data-earn="${u.id}" data-on="${u.earn305 ? 1 : 0}" data-name="${esc(u.name)}" title="New BPA Training, switched on for this person only. Stays on until you switch it off." style="${u.earn305 ? "border-color:#1F51FF;color:#1F51FF;font-weight:800" : ""}">${u.earn305 ? "Earn the 305: on · rest locked" : "Earn the 305: off"}</button>` : ""}
-          ${u.training ? Object.values(u.training).map(t => `<span class="chip ${t.passed ? "fwd" : t.tries ? "miss" : "on"}" title="${t.tries} scored, best ${t.best ?? "–"}" style="white-space:nowrap">${esc(t.name)}: ${t.passed ? "passed" : t.steps ? t.steps.filter(x => x.done).length + " of " + t.steps.length : t.tries ? "best " + t.best : "not started"}</span>`).join("") : ""}
+          ${u.status==="active" && u.role==="rep" && !u.super_admin ? `<button class="btn ghost small" type="button" data-earn="${u.id}" data-on="${u.earn305 ? 1 : 0}" data-name="${esc(u.name)}" title="New BPA Training, switched on for this person only. Stays on until you switch it off." style="white-space:nowrap;${u.earn305 ? "border-color:#1F51FF;color:#1F51FF;font-weight:800" : ""}">${u.earn305 ? "Earn the 305: on" : "Earn the 305: off"}</button>` : ""}
           ${u.status==="active" && u.id!==ME.id ? `<button class="btn danger small" type="button" data-act="disable" data-id="${u.id}">Disable</button>` : ""}
           ${u.status!=="disabled" && u.id!==ME.id ? `<button class="btn ghost small" type="button" data-reset="${u.id}" data-name="${esc(u.name)}">Reset password</button>` : ""}
           ${SUPER && u.status==="disabled" ? `<button class="btn ghost small" type="button" data-act="enable" data-id="${u.id}">Enable</button>` : ""}
