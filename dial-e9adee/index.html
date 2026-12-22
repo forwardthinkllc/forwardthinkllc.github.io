@@ -69,7 +69,7 @@ label{font-size:13px;font-weight:600;color:var(--text2);display:block;margin-bot
 .anav .ai > button:hover{background:var(--surface2)}
 .anav .ai > button[aria-current="page"]{background:var(--text);color:#fff}
 .anav .adot{width:9px;height:9px;border-radius:50%;background:var(--pink);flex-shrink:0}
-.anav .s-earn .adot{background:#1F51FF}.anav .s-discover .adot{background:#00808B}.anav .s-value .adot{background:#FFB81C}.anav .s-close .adot{background:#6B3FBF}.anav .s-other .adot{background:var(--line2)}
+.anav .s-earn .adot{background:#1F51FF}.anav .s-discover .adot{background:#00808B}.anav .s-value .adot{background:#FFB81C}.anav .s-close .adot{background:#6B3FBF}.anav .s-money .adot{background:#2E7D32}.anav .s-other .adot{background:var(--line2)}
 .anav .acaret{font-size:11px;opacity:.75}.anav .ahere{font-weight:600;opacity:.9}
 .amenu{position:absolute;top:46px;left:0;z-index:60;min-width:100%;width:max-content;max-width:86vw;background:var(--surface);border:1px solid var(--line2);border-radius:12px;padding:5px;box-shadow:0 10px 28px rgba(11,42,59,.16);display:flex;flex-direction:column;gap:2px}
 .amenu button{height:42px;padding:0 14px;text-align:left;border:none;border-radius:8px;background:transparent;color:var(--text);font-weight:600;font-size:14px;white-space:nowrap}
@@ -198,7 +198,7 @@ textarea:focus{outline:2px solid var(--green-t);outline-offset:2px}
 .mark.y{background:var(--green)}.mark.n{background:var(--red)}.mark.o{background:var(--line2);color:var(--text2)}
 .hidden{display:none !important}
 /* ---- Miami frame: lifeguard-tower stripe across the top, stages, wide thin tool rows */
-body::before{content:"";display:block;height:6px;background:linear-gradient(90deg,var(--pink) 0 25%,var(--aqua) 25% 50%,var(--sun) 50% 75%,var(--twilight) 75% 100%)}
+body::before{content:"";display:block;height:6px;background:linear-gradient(90deg,var(--pink) 0 20%,var(--aqua) 20% 40%,var(--sun) 40% 60%,var(--twilight) 60% 80%,#2E7D32 80% 100%)}
 .stage{--stage:#D81B72;--stage-t:#A8124F;--stage-on:#fff;display:grid;grid-template-columns:300px minmax(0,1fr);gap:10px 20px;padding:18px 0 20px;border-top:3px solid var(--stage)}
 /* A page inside a section takes that section's color: its title, buttons and accents (the home page and Coaching stay pink). */
 html[data-stage="discover"]{--pink:#00808B;--pink-t:#005F68;--pink-bg:#D8F5F7}
@@ -206,13 +206,14 @@ html[data-stage="value"]{--pink:#FFB81C;--pink-t:#7A4700;--pink-bg:#FFF1C7}
 html[data-stage="value"] .btn:not(.ghost):not(.danger){color:#0B2A3B}
 html[data-stage="value"] .btn:not(.ghost):not(.danger):hover:not(:disabled){background:#E5A200}
 html[data-stage="close"]{--pink:#6B3FBF;--pink-t:#47268F;--pink-bg:#EDE5FB}
+html[data-stage="money"]{--pink:#2E7D32;--pink-t:#1B5E20;--pink-bg:#E3F2E1}
 /* A highlighted row (something new, or waiting on the rep) always wears the color of the section it is in. */
 .hl{background:var(--pink-bg) !important;border:1px solid var(--pink) !important;border-left:6px solid var(--pink-t) !important;border-radius:12px}
 .rsnotes p{margin:0 0 6px}.rsnotes p:empty{margin:0;height:8px}.rsnotes div{margin:0 0 3px}.rsnotes a{color:var(--pink-t);font-weight:700}
 .hl-tag{display:block;font-size:12px;font-weight:800;color:var(--pink-t);margin-bottom:3px}
 .stage.s-earn{--stage:#1F51FF;--stage-t:#1238C9}
 html[data-stage="earn"]{--pink:#1F51FF;--pink-t:#1238C9;--pink-bg:#E3EAFF}
-html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 20%,var(--pink) 20% 40%,var(--aqua) 40% 60%,var(--sun) 60% 80%,var(--twilight) 80% 100%)}
+html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 16.6%,var(--pink) 16.6% 33.3%,var(--aqua) 33.3% 50%,var(--sun) 50% 66.6%,var(--twilight) 66.6% 83.3%,#2E7D32 83.3% 100%)}
 .stage.s-discover{--stage:#00808B;--stage-t:#005F68}
 .nrow{display:grid;grid-template-columns:minmax(0,1.6fr) 1fr 1fr auto;gap:16px;align-items:center;text-align:left;width:100%;border:1px solid var(--line);border-left:6px solid var(--pink);border-radius:12px;padding:14px 18px;background:var(--surface);color:var(--text)}
 .nrow:hover{border-color:var(--line2);border-left-color:var(--pink)}
@@ -231,6 +232,7 @@ html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 20%,var(--
 @media (max-width:860px){.ngrid,.nrow,.ncols,.nfields{grid-template-columns:1fr}.nrow{gap:8px}}
 .stage.s-value{--stage:#FFB81C;--stage-t:#7A4700;--stage-on:#0B2A3B}
 .stage.s-close{--stage:#6B3FBF;--stage-t:#47268F}
+.stage.s-money{--stage:#2E7D32;--stage-t:#1B5E20}
 .stage-panel{background:var(--stage);color:var(--stage-on);border-radius:14px;padding:20px 20px 18px;cursor:pointer;display:flex;flex-direction:column;gap:10px}
 .stage h2{margin:0;font-family:var(--display);font-weight:400;font-size:36px;line-height:1.04;letter-spacing:.01em;text-wrap:balance}
 .stage h2 button{all:unset;cursor:pointer;display:block;width:100%}
@@ -597,6 +599,8 @@ const STAGES = [
   {id: "discover", tag: "Discovery Call", title: "Skip the Small Talk", sub: "Discovery · Ask sharper questions to uncover what the buyer needs, why it matters now, and who makes the call.", practices: ["discovery", "objections_discovery"]},
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
   {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: ["objections_close", "negotiation", "asking", "premium", "champion"]},
+  // Skills training, switched by team as the area "money" (Coaching > People & teams > Sales Tool Access). Trainings get added to practices here.
+  {id: "money", tag: "Skills Training", title: "Follow the Money", sub: "Skills Training · Know business before you talk business. Learn how owners and finance leaders read their numbers and decide where the money goes.", practices: [], empty: "Nothing here yet. Trainings for this section are being built."},
 ];
 const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", hrcore: "HC", whybuy: "WB", story: "OS", abx_roe: "AX", gatekeeper: "FD", dm_call: "DM", pnl: "PL"};
 function toolRow(p){
@@ -628,7 +632,7 @@ function stageTidy(){
   document.querySelectorAll(".stage .rows").forEach(r => {
     const has = r.querySelector(".tool"), empty = r.querySelector(".tool-empty");
     if (has && empty) empty.remove();
-    if (!has && !empty) r.appendChild(h(`<div class="tool-empty">Nothing here yet. Tools for this stage are being built.</div>`).firstElementChild);
+    if (!has && !empty) r.appendChild(h(`<div class="tool-empty">${esc(r.dataset.empty || "Nothing here yet. Tools for this stage are being built.")}</div>`).firstElementChild);
   });
 }
 async function renderHub(){
@@ -644,7 +648,7 @@ async function renderHub(){
       <section class="stage s-${s.id}${shut.includes(s.id) ? " shut" : ""}" id="stage-${s.id}">
         <div class="stage-panel"><h2><button type="button" aria-expanded="${!shut.includes(s.id)}" aria-controls="rows-${s.id}">${esc(s.title)}</button></h2><div class="stage-tag">${esc(s.tag)}</div>
           <div class="stage-sub">${esc(s.sub)}</div><div class="stage-tog" aria-hidden="true"></div></div>
-        <div class="rows" id="rows-${s.id}">${inStage(s).map(toolRow).join("")}</div>
+        <div class="rows" id="rows-${s.id}"${s.empty ? ` data-empty="${esc(s.empty)}"` : ""}>${inStage(s).map(toolRow).join("")}</div>
       </section>`).join("")));
     if (ME && ME.in_new_training) pane.prepend(h(`<div class="note" style="margin-bottom:14px"><strong>You're in New BPA Training.</strong> Earn the 305 is yours to work through. The other sections stay locked until your manager opens them.</div>`).firstElementChild);
     pane.style.gap = "0";
