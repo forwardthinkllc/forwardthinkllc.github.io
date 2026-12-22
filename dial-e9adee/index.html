@@ -3930,6 +3930,27 @@ async function paneBinder(pane){
       <span class="muted" style="font-size:13px;white-space:nowrap;min-width:52px">${esc(bDay(s.at))}</span>
       <span class="mono" style="font-size:14px;min-width:34px;color:${s.overall == null ? "var(--muted)" : scoreColor(s.overall)}">${s.overall == null ? "–" : s.overall.toFixed(2)}</span>
       <span style="font-size:14px;line-height:1.4;flex:1;min-width:0">${s.part ? `<strong>${esc(s.part)}.</strong> ` : ""}${s.status !== "graded" ? `<span class="muted">${s.status === "grading" ? "Being scored" : "Not scored"}</span>` : (s.passed ? `<strong style="color:var(--green-t)">Passed.</strong> ` : "") + esc(s.note || s.band || (OUTCOMES[s.outcome] || ""))}</span></button>`;
+  const PK = d.packages || [], usd = n => "$" + Math.round(n).toLocaleString();
+  const chip = (label, done) => `<span class="pill" style="${done ? "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)" : "border:1px dashed var(--line2);background:transparent;color:var(--muted)"}">${done ? "✓ " : ""}${label}</span>`;
+  const pctColor = v => v >= 50 ? "var(--green-t)" : v >= 25 ? "var(--mid, var(--text))" : "var(--amber-t)";
+  const scoreHtml = sc => `<div class="row" style="gap:12px;align-items:center;flex-wrap:wrap"><span style="font-size:28px;font-weight:800;line-height:1;color:${pctColor(sc.percent)}">${sc.percent}%</span>
+      <span style="flex:1;min-width:180px;font-size:14px;line-height:1.45">${esc(sc.read || "")}</span></div>
+    ${sc.stale ? `<div class="faint" style="font-size:13px">The analysis has changed since this was scored ${esc(bDay(sc.at))}. Score it again.</div>` : `<div class="faint" style="font-size:13px">Likelihood to close, scored ${esc(bDay(sc.at))}.</div>`}
+    <div class="stack hidden" style="gap:8px" data-why>
+      ${[["For it", sc.for], ["Against it", sc.against], ["Find out", sc.find_out]].filter(g => (g[1] || []).length).map(g => `<div><div style="font-weight:800;font-size:14px">${g[0]}</div>${g[1].map(x => `<div style="font-size:14px;line-height:1.45;margin-top:3px">${esc(x)}</div>`).join("")}</div>`).join("")}
+      ${sc.next_move ? `<div class="note" style="font-size:14px"><strong>This week:</strong> ${esc(sc.next_move)}</div>` : ""}</div>`;
+  const pkHtml = (x, i) => { const st = x.stages, dc = x.discovery, nd = x.needs, m = (nd && nd.money) || {};
+    return `<div data-pk="${i}" class="stack${x.closed_as ? " hidden" : ""}" ${x.closed_as ? "data-closed" : ""} style="gap:8px;border-top:1px solid var(--line);padding:12px 0;margin-top:8px">
+      <div class="between" style="gap:8px;flex-wrap:wrap;align-items:baseline"><div style="font-weight:800;font-size:16px">${esc(x.company)}${x.closed_as ? ` <span class="pill" style="margin-left:6px">${esc(x.closed_as)}</span>` : ""}</div><span class="muted" style="font-size:13px">${esc(bDay(x.last))}</span></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${chip("Research", st.research)}${chip("Assessment", st.assessment)}${chip("Discovery practice", st.discovery)}${chip("Critical Needs", st.needs)}</div>
+      ${x.assessment ? `<div style="font-size:14px;line-height:1.45"><span class="muted">Execution:</span> ${dc && dc.scored ? `${dc.scored} practice meeting${dc.scored === 1 ? "" : "s"} scored, best <span class="mono" style="color:${scoreColor(dc.best)}">${num(dc.best)}</span>${dc.scored > 1 ? `, last <span class="mono" style="color:${scoreColor(dc.last)}">${num(dc.last)}</span>` : ""}${dc.passed ? `, <strong style="color:var(--green-t)">passed</strong>` : ", not passed yet"}.` : x.assessment.status !== "ready" ? "The assessment has not finished." : "Assessed, not practiced yet."}
+          ${dc && dc.sessions.length ? `<button type="button" class="btn ghost small" data-runs aria-expanded="false" style="margin-left:6px">Meetings</button>` : ""}</div>
+        ${dc && dc.sessions.length ? `<div class="hidden" data-runlist>${dc.sessions.map(r => `<button type="button" data-ses="${r.id}" ${r.status === "graded" ? "" : "disabled"} style="display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;background:none;border:none;border-top:1px solid var(--line);padding:7px 0;cursor:${r.status === "graded" ? "pointer" : "default"};color:inherit;font:inherit">
+            <span class="muted" style="font-size:13px;min-width:52px">${esc(bDay(r.at))}</span><span class="mono" style="font-size:14px;min-width:34px;color:${r.overall == null ? "var(--muted)" : scoreColor(r.overall)}">${r.overall == null ? "–" : r.overall.toFixed(2)}</span>
+            <span style="font-size:14px">${r.status !== "graded" ? `<span class="muted">Not scored</span>` : r.passed ? `<strong style="color:var(--green-t)">Passed.</strong>` : "Open the results"}</span></button>`).join("")}</div>` : ""}` : ""}
+      ${nd ? `<div style="font-size:14px;line-height:1.45"><span class="muted">Deal:</span> ${nd.needs_filled ? `${nd.needs_filled} of 4 needs filled, ${nd.needs_sized} with a dollar figure${nd.dollars ? ` (${usd(nd.dollars)} a year)` : ""}${nd.missing ? `, ${nd.missing} thing${nd.missing === 1 ? "" : "s"} still missing` : ""}.${m.enrollment || m.residual ? ` Enrollment ${m.enrollment ? "$" + esc(m.enrollment) : "–"}, residual ${m.residual ? "$" + esc(m.residual) : "–"}.` : ""}` : "Critical Needs is open and waiting for notes."}</div>
+        ${nd.needs_filled ? `<div class="stack" style="gap:6px" data-scorebox>${nd.score ? scoreHtml(nd.score) : ""}</div>
+          <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ${nd.score && !nd.score.stale ? "ghost " : ""}small" data-score="${nd.id}">${nd.score ? "Score it again" : "Score the deal"}</button><button type="button" class="btn ghost small${nd.score ? "" : " hidden"}" data-whybtn aria-expanded="false">Why</button></div>` : ""}` : ""}</div>`; };
   const lineHtml = t => { const quiet = !t.tries && t.state === "not_started", ses = t.sessions || [], more = ses.length || (t.steps && t.steps.length) || t.kind === "plan";
     return `<div data-tr="${esc(t.id)}" style="border-top:1px solid var(--line);padding:12px 16px${quiet ? ";opacity:.62" : ""}">
       <div class="row" style="gap:12px;align-items:center">${mark(t)}
@@ -3959,15 +3980,28 @@ async function paneBinder(pane){
           ${s.scored ? `<button type="button" class="btn ghost small" data-secsum>Coaching summary</button>` : ""}</div>
         <div class="stack hidden" style="gap:12px;padding:0 16px 14px" data-secbox></div>
         ${s.lines.map(lineHtml).join("")}</div>`).join("")}
-    <div class="card stack" style="gap:10px"><div class="between" style="gap:10px;flex-wrap:wrap"><div style="font-size:17px;font-weight:800">Open accounts</div><button type="button" class="btn ghost small" id="bnacct">Open Assessments</button></div>
-      ${a.assessments.length || a.needs.length ? `<div>
-        ${a.assessments.map(x => `<div class="row" style="gap:10px;align-items:baseline;border-top:1px solid var(--line);padding:8px 0"><span class="muted" style="font-size:13px;min-width:52px">${esc(bDay(x.at))}</span><span style="font-size:14px;flex:1;min-width:0"><strong>${esc(x.company)}</strong> <span class="muted">Opportunity Assessment${x.status === "ready" || x.status === "done" ? "" : " · " + esc(x.status)}</span></span></div>`).join("")}
-        ${a.needs.map(x => `<div class="row" style="gap:10px;align-items:baseline;border-top:1px solid var(--line);padding:8px 0"><span class="muted" style="font-size:13px;min-width:52px">${esc(bDay(x.at))}</span><span style="font-size:14px;flex:1;min-width:0"><strong>${esc(x.company)}</strong> <span class="muted">Critical Needs Analysis · ${x.needs_filled} need${x.needs_filled === 1 ? "" : "s"} filled</span></span></div>`).join("")}</div>`
-        : `<div class="muted" style="font-size:14px">Nothing open right now.</div>`}
-      ${a.assessments_closed ? `<div class="faint" style="font-size:13px">${a.assessments_closed} closed assessment${a.assessments_closed === 1 ? "" : "s"} are in Assessments and the Archive.</div>` : ""}</div>`));
+    <div class="card stack" style="gap:4px" id="bnpk"><div class="between" style="gap:10px;flex-wrap:wrap"><div><div style="font-size:17px;font-weight:800">Accounts</div>
+        <div class="muted" style="font-size:13px;line-height:1.45">One package per company. Research, assessment and Discovery practice show how they executed. Critical Needs rounds out the deal.</div></div><button type="button" class="btn ghost small" id="bnacct">Open Assessments</button></div>
+      ${PK.length ? PK.map(pkHtml).join("") + (PK.some(x => x.closed_as) ? `<div style="padding-top:10px"><button type="button" class="btn ghost small" id="bnclosed">Show ${PK.filter(x => x.closed_as).length} closed</button></div>` : "")
+        : `<div class="muted" style="font-size:14px;padding-top:8px">No accounts yet.</div>`}
+      <div class="faint" style="font-size:13px;padding-top:8px">Research is cleared at the start of each month, so the Research box only knows about this month. The deal likelihood is the model's estimate from the rep's Critical Needs Analysis. Only managers see it.</div></div>`));
   document.getElementById("bncsv").onclick = csv;
   document.getElementById("bnall").onclick = ev => summarize("all", document.getElementById("bnallbox"), ev.currentTarget);
   document.getElementById("bnacct").onclick = () => go("#/admin/assessments");
+  const shut = document.getElementById("bnclosed"); if (shut) shut.onclick = () => { body.querySelectorAll("[data-closed]").forEach(x => x.classList.remove("hidden")); shut.remove(); };
+  body.querySelectorAll("[data-pk]").forEach(row => {
+    const runs = row.querySelector("[data-runs]"), list = row.querySelector("[data-runlist]");
+    if (runs) runs.onclick = () => { const open = list.classList.toggle("hidden") === false; runs.setAttribute("aria-expanded", String(open)); runs.textContent = open ? "Hide" : "Meetings"; };
+    row.querySelectorAll("[data-ses]:not([disabled])").forEach(b => b.onclick = () => renderDebrief(+b.dataset.ses));
+    const box = row.querySelector("[data-scorebox]"), why = row.querySelector("[data-whybtn]"), go1 = row.querySelector("[data-score]");
+    if (why) why.onclick = () => { const el = box.querySelector("[data-why]"); if (!el) return; const open = el.classList.toggle("hidden") === false; why.setAttribute("aria-expanded", String(open)); why.textContent = open ? "Hide" : "Why"; };
+    if (go1) go1.onclick = async () => { go1.disabled = true; go1.textContent = "Scoring. About 15 seconds...";
+      try { const sc = await api(`/api/admin/binder/deal/${go1.dataset.score}`, {method: "POST", body: {}});
+        box.innerHTML = scoreHtml(sc); box.querySelector("[data-why]").classList.remove("hidden"); why.classList.remove("hidden"); why.textContent = "Hide"; why.setAttribute("aria-expanded", "true"); go1.classList.add("ghost");
+        PK[+row.dataset.pk].needs.score = sc;
+      } catch(e){ if (e.message !== "signed out") box.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+      go1.disabled = false; go1.textContent = "Score it again"; };
+  });
   body.querySelectorAll("[data-sec]").forEach(card => { const b = card.querySelector("[data-secsum]"); if (b) b.onclick = () => summarize(card.dataset.sec, card.querySelector("[data-secbox]"), b); });
   body.querySelectorAll("[data-tr]").forEach(row => {
     const more = row.querySelector("[data-more]"), det = row.querySelector("[data-detail]");
