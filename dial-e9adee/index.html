@@ -259,6 +259,13 @@ html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 16.6%,var(
 .tool-stats b{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:2px}
 .tool-note{font-size:14px;color:var(--text2)}
 .tool-go{font-weight:800;color:var(--stage-t);white-space:nowrap}
+.bind-row{display:grid;grid-template-columns:1.3fr .8fr 1.4fr .8fr .9fr 1.9fr 1.1fr;gap:12px;align-items:center;width:100%;text-align:left;padding:12px 16px;border:none;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;cursor:pointer}
+.bind-row:hover{background:var(--surface2)}
+.bind-head{border-top:none;cursor:default;font-size:12px;font-weight:800;color:var(--muted);padding-top:10px;padding-bottom:10px}.bind-head:hover{background:none}
+@media (min-width:901px){.bind-row .mboxes{flex-wrap:nowrap}}
+.bind-sec{border-left:4px solid var(--pink)}.bind-sec.s-earn{border-left-color:#1F51FF}.bind-sec.s-discover{border-left-color:#00808B}.bind-sec.s-close{border-left-color:#6B3FBF}.bind-sec.s-money{border-left-color:#2E7D32}
+@media (max-width:900px){.bind-head{display:none}.bind-row{grid-template-columns:1fr 1fr;gap:10px 14px}.bind-row > :first-child{grid-column:1/-1}.bind-row:first-of-type{border-top:none}
+  .bind-row [data-l]::before{content:attr(data-l);display:block;font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:1px}}
 .mboxes{display:inline-flex;gap:3px;flex-wrap:wrap;vertical-align:middle}
 .mbox{width:20px;height:22px;border-radius:5px;display:grid;place-items:center;font-size:11.5px;font-weight:800;background:var(--line);color:var(--text2);border:1px solid var(--line2)}
 .mbox.done{background:var(--green);color:#fff;border-color:var(--green)}
@@ -3837,6 +3844,141 @@ function teamPicker(T){
 }
 function wireTeamPicker(){ const s = document.getElementById("tsel"); if (s) s.onchange = e => { store.set("dial_team", e.target.value); renderHome(); }; }
 
+// ----------------------------------------------------------------------- Coaching: the Binder, one tab per rep
+// Coaching by person instead of by topic (Kevin, 2026-12-22). A Team tab with every rep in one table, then a tab per
+// rep: where they stand in each section of the site, one line per practice with its runs behind it, their Call Your
+// Shot month boxes, their open accounts, and a coaching summary for a practice, a section or everything. It covers the
+// rep's whole history. An addition: Reports, New BPA Training and the practice pages are unchanged.
+let BINDER = null;
+function bDay(iso){ if (!iso) return ""; const d = new Date(iso); return d.toLocaleDateString(undefined, d.getFullYear() === new Date().getFullYear() ? {month: "short", day: "numeric"} : {month: "short", day: "numeric", year: "numeric"}); }
+function bAgo(iso){ if (!iso) return "Never"; const n = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(new Date(iso)).setHours(0, 0, 0, 0)) / 864e5); return n <= 0 ? "Today" : n === 1 ? "Yesterday" : n < 14 ? `${n} days ago` : bDay(iso); }
+async function paneBinder(pane){
+  const uid = (location.hash.split("/")[3] || "").replace(/\D/g, "");
+  const T = await adminTeams(), key = T.q || "own";
+  if (!BINDER || BINDER.key !== key || Date.now() - BINDER.at > 60000) BINDER = {key, at: Date.now(), d: await api(`/api/admin/binder${T.q ? "?" + T.q : ""}`)};
+  const team = BINDER.d, firsts = team.reps.map(r => r.name.split(/\s+/)[0]);
+  const tabName = (r, i) => firsts.filter(f => f === firsts[i]).length > 1 ? r.name : firsts[i];
+  const top = document.createElement("div"); top.className = "stack"; top.style.gap = "12px";
+  top.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">Binder</h2>
+      <div class="muted" style="font-size:15px;line-height:1.5">One tab per rep. Their whole history: where they stand, every practice they have run, and what to coach.</div></div>${teamPicker(T)}</div>`));
+  top.append(tabBar([["team", "Team"]].concat(team.reps.map((r, i) => [String(r.id), tabName(r, i)])), uid || "team", t => t === "team" ? "#/admin/binder" : `#/admin/binder/${t}`));
+  const body = document.createElement("div"); body.className = "stack";
+  pane.replaceChildren(top, body);
+  const sel = document.getElementById("tsel"); if (sel) sel.onchange = e => { store.set("dial_team", e.target.value); BINDER = null; go("#/admin/binder"); };
+  const on = top.querySelector('.tabs [aria-selected="true"]'); if (on && on.scrollIntoView) on.scrollIntoView({block: "nearest", inline: "center"});
+  const sec = (r, id) => (r.sections || []).find(s => s.id === id);
+  const planText = p => !p ? "" : p.month_due ? "Check-in due" : p.status === "done" || p.status === "month" ? `${p.year} plan written` : p.status === "new" ? "No plan yet" : "Plan in progress";
+
+  if (!uid){
+    if (!team.reps.length){ body.replaceChildren(h(`<div class="card muted">No active reps on ${esc(team.team || "this team")}.</div>`)); return; }
+    const cell = (label, html) => `<span data-l="${esc(label)}">${html}</span>`;
+    body.replaceChildren(h(`<div class="card" style="padding:0;overflow:hidden">
+      <div class="bind-row bind-head" aria-hidden="true"><span>Rep</span><span>Last practice</span><span>Scored</span><span>Earn the 305</span><span>Follow the Money</span><span>Call Your Shot</span><span>Open accounts</span></div>
+      ${team.reps.map(r => { const e = sec(r, "earn"), m = sec(r, "money"), a = r.accounts || {};
+        return `<button type="button" class="bind-row" data-rep="${r.id}">
+          <span><span style="font-weight:800;font-size:16px;display:block">${esc(r.name)}</span><span class="muted" style="font-size:13px">${esc(r.team_code || "")}</span></span>
+          ${cell("Last practice", `<span style="font-weight:700">${esc(bAgo(r.last))}</span>`)}
+          ${cell("Scored", `<span class="mono">${r.scored_7d}</span><span class="muted" style="font-size:13px"> this week · </span><span class="mono">${r.scored_30d}</span><span class="muted" style="font-size:13px"> in 30 days · </span><span class="mono">${r.scored}</span><span class="muted" style="font-size:13px"> all</span>`)}
+          ${cell("Earn the 305", e ? `<span style="font-weight:700">${e.passed} of ${e.of}</span><span class="muted" style="font-size:13px"> passed</span>` : `<span class="faint">Not in it</span>`)}
+          ${cell("Follow the Money", m && m.steps_of ? `<span style="font-weight:700">${m.steps_done} of ${m.steps_of}</span><span class="muted" style="font-size:13px"> steps</span>` : `<span class="faint">–</span>`)}
+          ${cell("Call Your Shot", r.plan ? (r.plan.status === "done" || r.plan.status === "month" ? shotMonths(r.plan.months) : `<span class="${r.plan.status === "new" ? "faint" : "muted"}" style="font-size:14px">${esc(planText(r.plan))}</span>`) : `<span class="faint">–</span>`)}
+          ${cell("Open accounts", a.assessments || a.needs ? `<span style="font-size:14px">${[a.assessments ? `${a.assessments} assessment${a.assessments === 1 ? "" : "s"}` : "", a.needs ? `${a.needs} needs analys${a.needs === 1 ? "is" : "es"}` : ""].filter(Boolean).join(" · ")}</span>` : `<span class="faint">None</span>`)}
+        </button>`; }).join("")}</div>
+      <div class="faint" style="font-size:13px">Scored counts every scored session across all practices. Open a rep for the detail.</div>`));
+    body.querySelectorAll("[data-rep]").forEach(b => b.onclick = () => go(`#/admin/binder/${b.dataset.rep}`));
+    return;
+  }
+
+  body.replaceChildren(h(`<div class="card muted">Opening the tab.</div>`));
+  const d = await api(`/api/admin/binder/${uid}`);
+  const mark = t => `<span class="mark ${t.state === "passed" ? "y" : "o"}" style="flex-shrink:0;${t.state === "started" || t.state === "active" ? "background:var(--amber-bg);color:var(--amber-t);border:1px solid var(--amber-t)" : ""}${t.state === "active" ? ";background:var(--blue-bg);color:var(--blue-t);border-color:var(--blue-line)" : ""}" aria-hidden="true">${t.state === "passed" ? "✓" : t.state === "not_started" ? "–" : "•"}</span>`;
+  const num = v => v == null ? "–" : v.toFixed(2);
+  const where = t => t.kind === "plan" ? planText(t.plan)
+    : t.passed != null ? (t.state === "passed" ? "Passed" : t.steps ? `${t.steps_done} of ${t.steps.length} parts` : t.state === "started" ? "Started" : "Not started")
+    : t.tries ? "" : t.on ? "Never run" : "Not switched on";
+  const sub = t => [where(t), t.scored ? `${t.scored} scored` : "", t.avg != null ? `avg ${num(t.avg)}` : "", t.best != null && t.scored > 1 ? `best ${num(t.best)}` : "", t.last_score != null && t.scored > 1 ? `last ${num(t.last_score)}` : "",
+    t.tries > t.scored ? `${t.tries - t.scored} not scored` : "", t.level || "", t.last ? bDay(t.last) : ""].filter(Boolean).join(" · ");
+  const csv = () => { const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const rows = [["Section", "Practice", "Part", "Date", "Score", "Passed", "Result", "Note"]].concat(d.sections.flatMap(s => s.lines.flatMap(t => (t.sessions || []).filter(x => x.status === "graded").map(x => [s.title, t.name, x.part || "", (x.at || "").slice(0, 10), x.overall ?? "", x.passed ? "yes" : "", x.band || "", x.note || ""]))));
+    const url = URL.createObjectURL(new Blob([rows.map(r => r.map(q).join(",")).join("\r\n")], {type: "text/csv"})), a = document.createElement("a");
+    a.href = url; a.download = `Binder - ${d.name} - sessions.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); };
+  const sumText = s => [`${s.title}: coaching summary for ${s.name}`, "", s.standing, "", ...(s.strengths || []).length ? ["Doing well", ...s.strengths.map(x => "  " + x), ""] : [],
+    ...(s.coachable || []).length ? ["What to coach", ...s.coachable.flatMap((c, i) => [`  ${i + 1}. ${c.point}`, `     What shows it: ${c.evidence}`, `     What to do: ${c.how}`]), ""] : [],
+    ...(s.next_steps || []).length ? ["Before the next one-on-one", ...s.next_steps.map(x => "  " + x), ""] : [], s.watch ? "Keep an eye on: " + s.watch : ""].join("\n").trim();
+  const sumHtml = s => s.empty ? `<div class="muted" style="font-size:15px">${esc(s.standing)}</div>` : `
+    <div style="font-size:15px;line-height:1.55">${esc(s.standing)}</div>
+    ${(s.strengths || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">Doing well</div>${s.strengths.map(x => `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x)}</div>`).join("")}</div>` : ""}
+    ${(s.coachable || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">What to coach</div>${s.coachable.map(c => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="font-weight:700;font-size:15px">${esc(c.point)}</div>
+      <div style="font-size:14px;line-height:1.5;color:var(--text2);margin-top:2px"><span class="muted">What shows it:</span> ${esc(c.evidence)}</div><div style="font-size:14px;line-height:1.5;margin-top:2px"><span class="muted">What to do:</span> ${esc(c.how)}</div></div>`).join("")}</div>` : ""}
+    ${(s.next_steps || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">Before the next one-on-one</div>${s.next_steps.map(x => `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x)}</div>`).join("")}</div>` : ""}
+    ${s.watch ? `<div class="note" style="font-size:14px"><strong>Keep an eye on:</strong> ${esc(s.watch)}</div>` : ""}
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost small" data-copy>Copy</button><button type="button" class="btn ghost small" data-save>Download</button><span class="faint" style="font-size:13px">From ${s.sessions} scored session${s.sessions === 1 ? "" : "s"}.</span></div>`;
+  async function summarize(scope, box, btn){
+    const old = btn.textContent; btn.disabled = true; btn.textContent = "Writing it. About 20 seconds...";
+    box.classList.remove("hidden"); box.innerHTML = `<div class="muted" style="font-size:14px">Reading their sessions.</div>`;
+    try { const s = await api(`/api/admin/binder/${uid}/summary`, {body: {scope}});
+      box.innerHTML = sumHtml(s);
+      const c = box.querySelector("[data-copy]"), v = box.querySelector("[data-save]");
+      if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(sumText(s)); c.textContent = "Copied"; } catch(e){ c.textContent = "Couldn't copy"; } };
+      if (v) v.onclick = () => { const url = URL.createObjectURL(new Blob([sumText(s)], {type: "text/plain"})), a = document.createElement("a"); a.href = url; a.download = `Coaching summary - ${d.name} - ${s.title}.txt`.replace(/[\\/:*?"<>|]/g, ""); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); };
+    } catch(e){ if (e.message !== "signed out") box.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    btn.disabled = false; btn.textContent = old;
+  }
+  const e = sec(d, "earn"), m = sec(d, "money"), a = d.accounts || {assessments: [], needs: []}, SHOW = 8;
+  const tile = (label, big, small) => `<div><div class="muted" style="font-size:12px;font-weight:700">${esc(label)}</div><div style="font-size:22px;font-weight:800;margin-top:2px;line-height:1.2">${big}${small ? `<span class="muted" style="font-size:13px;font-weight:600"> ${small}</span>` : ""}</div></div>`;
+  const sesRow = (s, i) => `<button type="button" data-ses="${s.id}" ${s.status === "graded" ? "" : "disabled"} class="${i >= SHOW ? "hidden" : ""}" ${i >= SHOW ? "data-extra" : ""} style="display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;background:none;border:none;border-top:1px solid var(--line);padding:8px 0;cursor:${s.status === "graded" ? "pointer" : "default"};color:inherit;font:inherit">
+      <span class="muted" style="font-size:13px;white-space:nowrap;min-width:52px">${esc(bDay(s.at))}</span>
+      <span class="mono" style="font-size:14px;min-width:34px;color:${s.overall == null ? "var(--muted)" : scoreColor(s.overall)}">${s.overall == null ? "–" : s.overall.toFixed(2)}</span>
+      <span style="font-size:14px;line-height:1.4;flex:1;min-width:0">${s.part ? `<strong>${esc(s.part)}.</strong> ` : ""}${s.status !== "graded" ? `<span class="muted">${s.status === "grading" ? "Being scored" : "Not scored"}</span>` : (s.passed ? `<strong style="color:var(--green-t)">Passed.</strong> ` : "") + esc(s.note || s.band || (OUTCOMES[s.outcome] || ""))}</span></button>`;
+  const lineHtml = t => { const quiet = !t.tries && t.state === "not_started", ses = t.sessions || [], more = ses.length || (t.steps && t.steps.length) || t.kind === "plan";
+    return `<div data-tr="${esc(t.id)}" style="border-top:1px solid var(--line);padding:12px 16px${quiet ? ";opacity:.62" : ""}">
+      <div class="row" style="gap:12px;align-items:center">${mark(t)}
+        <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15px;line-height:1.3">${esc(t.name)}</div>
+          <div class="muted" style="font-size:13px;line-height:1.45">${esc(sub(t))}</div></div>
+        ${more && !(t.kind === "plan" && quiet) ? `<button type="button" class="btn ghost small" data-more aria-expanded="false">Details</button>` : ""}</div>
+      <div class="stack hidden" style="gap:10px;margin-top:12px" data-detail>
+        ${t.kind === "plan" && t.plan ? `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">${shotMonths(t.plan.months)}<span class="muted" style="font-size:14px">${t.plan.target ? `Number: ${t.plan.target} EEs.` : "No number set."}</span><button type="button" class="btn ghost small" data-plans>Open the team's plans</button></div>` : ""}
+        ${t.steps && t.steps.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${t.steps.map(x => `<span class="pill" style="${x.done ? "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)" : ""}">${x.done ? "✓ " : ""}${esc(x.title)}</span>`).join("")}</div>` : ""}
+        ${ses.length ? `<div>${ses.map(sesRow).join("")}</div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">${ses.length > SHOW ? `<button type="button" class="btn ghost small" data-all>Show all ${ses.length}</button>` : ""}${t.scored ? `<button type="button" class="btn ghost small" data-sum>Coaching summary: this one</button>` : ""}</div><div class="stack hidden" style="gap:12px" data-sumbox></div>`
+          : t.kind === "plan" ? "" : `<div class="muted" style="font-size:14px">No sessions yet.</div>`}</div></div>`; };
+  body.replaceChildren(h(`
+    <div class="card stack" style="gap:14px">
+      <div class="between" style="gap:10px;flex-wrap:wrap"><div><h2 style="margin:0;font-size:24px;font-weight:800">${esc(d.name)}</h2>
+        <div class="muted" style="font-size:14px">${esc(d.team_code || "")} · last practice ${esc(bAgo(d.last).toLowerCase())}${d.last_login ? " · last sign-in " + esc(bAgo(d.last_login).toLowerCase()) : ""}${d.earn_on ? " · in New BPA Training" : ""}</div></div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:14px 18px">
+        ${tile("Scored this week", d.scored_7d)}${tile("Last 30 days", d.scored_30d)}${tile("All time", d.scored, d.tries > d.scored ? `of ${d.tries} tries` : "")}
+        ${e ? tile("Earn the 305", `${e.passed} of ${e.of}`, "passed") : ""}${m && m.steps_of ? tile("Follow the Money", `${m.steps_done} of ${m.steps_of}`, "steps") : ""}
+        ${tile("Open accounts", a.assessments.length + a.needs.length, a.assessments_closed ? `${a.assessments_closed} closed` : "")}</div>
+      ${d.plan ? `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><span style="font-weight:700;font-size:14px">Call Your Shot</span>${d.plan.status === "done" || d.plan.status === "month" ? shotMonths(d.plan.months) : ""}<span class="muted" style="font-size:14px">${esc(planText(d.plan))}${d.plan.target ? ` · ${d.plan.target} EEs` : ""}</span></div>` : ""}
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn small" id="bnall" ${d.scored ? "" : "disabled"}>Coaching summary: everything</button><button type="button" class="btn ghost small" id="bncsv" ${d.scored ? "" : "disabled"}>Download sessions (CSV)</button></div>
+      <div class="stack hidden" style="gap:12px" id="bnallbox"></div></div>
+    ${d.sections.map(s => `<div class="card bind-sec s-${esc(s.id)}" data-sec="${esc(s.id)}" style="padding:0;overflow:hidden">
+        <div class="between" style="gap:10px;flex-wrap:wrap;padding:12px 16px"><div><div style="font-size:17px;font-weight:800;line-height:1.25">${esc(s.title)}</div>
+            <div class="muted" style="font-size:13px">${esc([s.tag, s.of != null ? `${s.passed} of ${s.of} passed` : "", s.scored ? `${s.scored} scored` : "No scored sessions", s.last ? "last " + bDay(s.last) : ""].filter(Boolean).join(" · "))}</div></div>
+          ${s.scored ? `<button type="button" class="btn ghost small" data-secsum>Coaching summary</button>` : ""}</div>
+        <div class="stack hidden" style="gap:12px;padding:0 16px 14px" data-secbox></div>
+        ${s.lines.map(lineHtml).join("")}</div>`).join("")}
+    <div class="card stack" style="gap:10px"><div class="between" style="gap:10px;flex-wrap:wrap"><div style="font-size:17px;font-weight:800">Open accounts</div><button type="button" class="btn ghost small" id="bnacct">Open Assessments</button></div>
+      ${a.assessments.length || a.needs.length ? `<div>
+        ${a.assessments.map(x => `<div class="row" style="gap:10px;align-items:baseline;border-top:1px solid var(--line);padding:8px 0"><span class="muted" style="font-size:13px;min-width:52px">${esc(bDay(x.at))}</span><span style="font-size:14px;flex:1;min-width:0"><strong>${esc(x.company)}</strong> <span class="muted">Opportunity Assessment${x.status === "ready" || x.status === "done" ? "" : " · " + esc(x.status)}</span></span></div>`).join("")}
+        ${a.needs.map(x => `<div class="row" style="gap:10px;align-items:baseline;border-top:1px solid var(--line);padding:8px 0"><span class="muted" style="font-size:13px;min-width:52px">${esc(bDay(x.at))}</span><span style="font-size:14px;flex:1;min-width:0"><strong>${esc(x.company)}</strong> <span class="muted">Critical Needs Analysis · ${x.needs_filled} need${x.needs_filled === 1 ? "" : "s"} filled</span></span></div>`).join("")}</div>`
+        : `<div class="muted" style="font-size:14px">Nothing open right now.</div>`}
+      ${a.assessments_closed ? `<div class="faint" style="font-size:13px">${a.assessments_closed} closed assessment${a.assessments_closed === 1 ? "" : "s"} are in Assessments and the Archive.</div>` : ""}</div>`));
+  document.getElementById("bncsv").onclick = csv;
+  document.getElementById("bnall").onclick = ev => summarize("all", document.getElementById("bnallbox"), ev.currentTarget);
+  document.getElementById("bnacct").onclick = () => go("#/admin/assessments");
+  body.querySelectorAll("[data-sec]").forEach(card => { const b = card.querySelector("[data-secsum]"); if (b) b.onclick = () => summarize(card.dataset.sec, card.querySelector("[data-secbox]"), b); });
+  body.querySelectorAll("[data-tr]").forEach(row => {
+    const more = row.querySelector("[data-more]"), det = row.querySelector("[data-detail]");
+    if (more) more.onclick = () => { const open = det.classList.toggle("hidden") === false; more.setAttribute("aria-expanded", String(open)); more.textContent = open ? "Hide" : "Details"; };
+    const all = row.querySelector("[data-all]"); if (all) all.onclick = () => { row.querySelectorAll("[data-extra]").forEach(x => x.classList.remove("hidden")); all.remove(); };
+    const sum = row.querySelector("[data-sum]"); if (sum) sum.onclick = () => summarize(row.dataset.tr, row.querySelector("[data-sumbox]"), sum);
+    const plans = row.querySelector("[data-plans]"); if (plans) plans.onclick = () => go("#/admin/shot");
+    row.querySelectorAll("[data-ses]:not([disabled])").forEach(b => b.onclick = () => renderDebrief(+b.dataset.ses));
+  });
+}
+
 // Coaching menu: plain buttons and dropdowns. entries: {id, label} or {id, label, items: [{id, label, off}]}.
 // ----------------------------------------------------------------------- Coaching: New BPA Training, one page per rep
 // A list of everyone with Earn the 305 switched on, then one page per rep: every training on a line, the sessions behind
@@ -3935,7 +4077,7 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const FLAT = ["usage", "newbpa", "assessments", "archive", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : []);
+  const FLAT = ["usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : []);
   if (!section || (!FLAT.includes(section) && !avail.find(p => p.id === section))) return go("#/admin/usage");
   // The menu follows the four sections on the home page: one dropdown per section, holding that section's practices
   // (and Prospector under Prospecting). Usage, Reports and People & teams stay as plain buttons. It wraps on small
@@ -3947,12 +4089,13 @@ async function renderAdminPage(section, tab){
   const loose = PRACTICES.filter(p => !p.hidden && !STAGES.some(st => st.practices.includes(p.id))).map(item);
   if (loose.length) groups.push({id: "other", label: "Other", items: loose});
   const pane = pageShell({wide: true, title: "Coaching", sub: ME.super_admin ? "Every team" : (ME.team_code || "")});
-  pane.before(adminNav([{id: "usage", label: "Usage"}, {id: "newbpa", label: "New BPA Training"}].concat(groups, [{id: "acct", label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]},
+  pane.before(adminNav([{id: "usage", label: "Usage"}, {id: "binder", label: "Binder"}, {id: "newbpa", label: "New BPA Training"}].concat(groups, [{id: "acct", label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]},
       {id: "adm", label: "Admin", items: [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]}]),
     section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   if (ME.super_admin) voiceUsageBar(pane.previousElementSibling);
   if (ME.super_admin) serverBar(pane);
   if (section === "usage") return fill(pane, () => paneUsage(pane));
+  if (section === "binder") return fill(pane, () => paneBinder(pane));
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
   if (section === "shot") return fill(pane, () => paneTabShot(pane, true));
   if (section === "people") return fill(pane, () => panePeople(pane));
