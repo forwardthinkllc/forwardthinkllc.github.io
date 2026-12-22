@@ -356,7 +356,8 @@ const isNet = x => (x && (x.practice || x)) === "networking";
 const isDisc = x => (x && (x.practice || x)) === "discovery";
 const isObj = x => String((x && x.practice) || x || "").startsWith("objections");
 const isNeg = x => ((x && x.practice) || x) === "negotiation";
-const isPnlCall = x => ((x && x.practice) || x) === "pnl_call";      // P&L & People, step 6: the live call
+const isPnlCall = x => ["pnl_call", "pnlx_call"].includes((x && x.practice) || x);
+const pnlHome = x => (((x && x.practice) || x) === "pnlx_call" ? "#/p/pnlx/practice" : "#/p/pnl/practice");      // P&L & People, step 6: the live call
 const isAsk = x => ((x && x.practice) || x) === "asking";
 const isPrem = x => ((x && x.practice) || x) === "premium";
 const isChamp = x => ((x && x.practice) || x) === "champion";
@@ -600,9 +601,9 @@ const STAGES = [
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
   {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: ["objections_close", "negotiation", "asking", "premium", "champion"]},
   // Skills training, switched by team as the area "money" (Coaching > People & teams > Sales Tool Access). Trainings get added to practices here.
-  {id: "money", tag: "Skills Training", title: "Follow the Money", sub: "Skills Training · Know business before you talk business. Learn how owners and finance leaders read their numbers and decide where the money goes.", practices: [], empty: "Nothing here yet. Trainings for this section are being built."},
+  {id: "money", tag: "Skills Training", title: "Follow the Money", sub: "Skills Training · Know business before you talk business. Learn how owners and finance leaders read their numbers and decide where the money goes.", practices: ["pnlx"], empty: "Nothing here yet. Trainings for this section are being built."},
 ];
-const TOOL_BADGE = {cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", hrcore: "HC", whybuy: "WB", story: "OS", abx_roe: "AX", gatekeeper: "FD", dm_call: "DM", pnl: "PL"};
+const TOOL_BADGE = {pnlx: "FT", cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", hrcore: "HC", whybuy: "WB", story: "OS", abx_roe: "AX", gatekeeper: "FD", dm_call: "DM", pnl: "PL"};
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
@@ -1208,8 +1209,8 @@ async function renderPracticePage(practice, tab){
   const p = PRACTICES.find(x => x.id === practice);
   if (!p || !p.available) return go("#/");
   store.set("dial_last_practice", practice);
-  const pane = pageShell({brand: p.name, back: practice === "pnl_say" || practice === "pnl_call" ? {label: "P&L & People: all six steps", hash: "#/p/pnl/practice"} : {label: "All tools", hash: "#/"}});
-  if (practice === "pnl") return fill(pane, () => paneTabPnl(pane));      // P&L & People keeps its own six steps: no Progress or History tab
+  const pane = pageShell({brand: p.name, back: practice === "pnl_say" || practice === "pnl_call" ? {label: "P&L & People: all six steps", hash: "#/p/pnl/practice"} : practice === "pnlx_say" || practice === "pnlx_call" ? {label: "Field Test: all seven steps", hash: "#/p/pnlx/practice"} : {label: "All tools", hash: "#/"}});
+  if (practice === "pnl" || practice === "pnlx") return fill(pane, () => paneTabPnl(pane, practice === "pnlx"));      // P&L & People keeps its own six steps: no Progress or History tab
   pane.before(tabBar([["practice","Practice"],["progress","Progress"],["history","History"]], tab, t => `#/p/${practice}/${t}`));
   await fill(pane, () => ({practice:paneTabPractice, progress:paneProgress, history:paneHistory})[tab](pane, practice));
 }
@@ -1224,7 +1225,7 @@ async function paneTabPractice(pane, practice){
         <div style="font-size:22px;font-weight:800;color:var(--green-t)"><span aria-hidden="true">✓</span> Passed</div>
         <div style="font-size:16px;line-height:1.5">${esc(practiceName(practice))} is complete and locked. Your results are on the History tab.</div>
         <div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="capgo">Back to your trainings</button><button type="button" class="btn ghost" id="caphist">See your results</button></div></div>`));
-      document.getElementById("capgo").onclick = () => go(isPnlCall(practice) ? "#/p/pnl/practice" : "#/");
+      document.getElementById("capgo").onclick = () => go(isPnlCall(practice) ? pnlHome(practice) : "#/");
       document.getElementById("caphist").onclick = () => go(`#/p/${practice}/history`);
       if (isQuiz(practice)) addStudy(pane, practice, false);     // the material stays available after they pass
       return;
@@ -1234,8 +1235,8 @@ async function paneTabPractice(pane, practice){
       <div class="eyebrow">Target reached</div>
       <div style="font-size:20px;font-weight:800;line-height:1.3">${esc(e.message)}</div>
       <div class="muted" style="font-size:14px">Your scored sessions are on the Progress and History tabs.</div>
-      <button type="button" class="btn" id="capgo">${isPnlCall(practice) ? "Back to the six steps" : "See other practices"}</button></div>`));
-    document.getElementById("capgo").onclick = () => go(isPnlCall(practice) ? "#/p/pnl/practice" : "#/");
+      <button type="button" class="btn" id="capgo">${isPnlCall(practice) ? "Back to the steps" : "See other practices"}</button></div>`));
+    document.getElementById("capgo").onclick = () => go(isPnlCall(practice) ? pnlHome(practice) : "#/");
   }
 }
 async function paneTabPracticeOpen(pane, practice){
@@ -1252,7 +1253,7 @@ async function paneTabPracticeOpen(pane, practice){
   if (isWhy(practice)) return paneTabWhy(pane, practice);
   if (isStory(practice)) return paneTabStory(pane, practice);
   if (isLesson(practice)) return paneTabLesson(pane, practice);
-  if (practice === "pnl") return paneTabPnl(pane);
+  if (practice === "pnl" || practice === "pnlx") return paneTabPnl(pane, practice === "pnlx");
   const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines?practice=" + encodeURIComponent(practice)), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const free = Math.max(0, lines.total - lines.busy);
   const rc = card.rep_card;
@@ -1865,7 +1866,7 @@ function whyPanel(r){
 // Built from the team's documents. Three steps in order: the training screens, a multiple-choice test, then a recorded
 // answer to one question. Only the recording is scored. The content comes from the practice server for people who have
 // the training; none of it ships in this page. To add a training, add its id here (and on the server).
-const LESSONS = new Set(["hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore", "abx_roe", "pnl_say"]);
+const LESSONS = new Set(["hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore", "abx_roe", "pnl_say", "pnlx_say"]);
 const isLesson = x => LESSONS.has((x && x.practice) || x);
 const isLQuiz = a => !!(a && a.rep_card && a.rep_card.quiz_only);     // a lesson training scored on its quiz: nothing is recorded
 function mountRecorder(box, o){      // o: {S, cardId, practice, label, done}
@@ -1936,13 +1937,14 @@ function plModel(B, v){
   return {profit: same + hire1, profit2: same + hire2, revenue, people, exits, perEmployee: revenue / people,
           margin: (same + hire1) / revenue * 100, value: (same + hire1) * B.multiple, cutLost: Math.max(0, v.cut - B.cut_safe) * (1 - B.cut_past_safe_keeps), insp};
 }
-async function paneTabPnl(pane){
+async function paneTabPnl(pane, FIELD){      // FIELD: the Field Test (Follow the Money), same pane on its own API
+  const API = FIELD ? "/api/pnlx" : "/api/pnl", NSTEPS = FIELD ? "seven" : "six";
   const top = () => window.scrollTo({top: 0});
   let GLOSS = [];
   const defOf = t => (GLOSS.find(g => g.term === t) || {}).means || "";
   const terms = list => (list || []).length ? `<details class="pl-terms"><summary>Words on this card</summary>${list.map(t => `<div class="pl-term"><b>${esc(t)}</b><span>${esc(defOf(t))}</span></div>`).join("")}</details>` : "";
   const glossBtn = `<button type="button" class="btn ghost small" id="plgloss">Words to know</button>`;
-  const backBtn = `<button type="button" class="btn ghost small" id="plsteps">← All six steps</button>`;
+  const backBtn = `<button type="button" class="btn ghost small" id="plsteps">← All ${NSTEPS} steps</button>`;
   const wireTop = () => { const g = document.getElementById("plgloss"); if (g) g.onclick = glossary; const b = document.getElementById("plsteps"); if (b) b.onclick = () => { overview(); top(); }; };
   const bar = (i, n) => `<div aria-hidden="true" style="height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden"><div style="height:100%;width:${Math.round(i / n * 100)}%;background:var(--stage, var(--pink))"></div></div>`;
   const fail = e => { if (e.message !== "signed out") pane.replaceChildren(h(`<div class="err">${esc(e.message === "Failed to fetch" ? "Can't reach the practice line. It may be offline." : e.message)}</div><div style="margin-top:12px">${backBtn}</div>`)); wireTop(); };
@@ -1972,13 +1974,13 @@ async function paneTabPnl(pane){
 
   // ---------------------------------------------------------------- the six steps
   async function overview(){
-    let o; try { o = await api("/api/pnl"); } catch(e){ return fail(e); }
+    let o; try { o = await api(API); } catch(e){ return fail(e); }
     GLOSS = o.glossary || [];
     const doneN = o.steps.filter(s => s.done).length, next = o.steps.find(s => s.open && !s.done);
     pane.replaceChildren(h(`
-      <div class="stack" style="gap:6px"><div class="eyebrow" style="color:var(--pink-t)">Earn the 305</div>
+      <div class="stack" style="gap:6px"><div class="eyebrow" style="color:var(--pink-t)">${esc(o.eyebrow || "Earn the 305")}</div>
         <h1 style="margin:0;font-size:28px;font-weight:800;line-height:1.15">${esc(o.title)}</h1>
-        <div style="font-size:16px;line-height:1.5;color:var(--text2)">You will learn how a business reads its own numbers, where the cost of people sits, and how to talk about it with a finance leader. No business background needed. Take the steps in order. Nothing in the first four can be failed: a missed answer is explained and asked again.</div>
+        <div style="font-size:16px;line-height:1.5;color:var(--text2)">${o.intro ? esc(o.intro) + `</div><div hidden>` : ""}You will learn how a business reads its own numbers, where the cost of people sits, and how to talk about it with a finance leader. No business background needed. Take the steps in order. Nothing in the first four can be failed: a missed answer is explained and asked again.</div>
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px">${storyChecks(o.steps, true, "steps done")}<span class="muted" style="font-size:14px">${doneN} of ${o.steps.length} steps done</span>${glossBtn}</div></div>
       <div class="stack" style="gap:10px">${o.steps.map((s, i) => `
         <div class="card pl-step${s.done ? " done" : ""}${next && next.id === s.id ? " next" : ""}">
@@ -1986,18 +1988,18 @@ async function paneTabPnl(pane){
           <div style="min-width:0"><div style="font-size:18px;font-weight:800">${esc(s.title)}${s.done ? ` <span class="pill" style="background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line);font-weight:800;margin-left:6px">Done</span>` : ""}</div>
             <div class="muted" style="font-size:14px;line-height:1.45;margin-top:2px">${esc(s.blurb)}</div>
             <div style="margin-top:10px">${!s.built ? `<span class="pill">Being built. Coming next.</span>`
-              : s.open && s.practice && s.per_day ? `<button type="button" class="btn${s.done ? " ghost" : ""} small" data-open="${esc(s.practice)}" data-tab="${s.done ? "history" : "practice"}">${s.done ? "See your calls" : "Read the brief and start"}</button>${s.done || s.today == null ? "" : `<span class="muted" style="font-size:13px;margin-left:10px">${s.today} of ${s.per_day} calls used today</span>`}`
+              : s.open && s.practice && s.per_day ? `<button type="button" class="btn${s.done ? " ghost" : ""} small" data-open="${esc(s.practice)}" data-tab="${s.done && !s.repeat ? "history" : "practice"}">${s.done && !s.repeat ? "See your calls" : "Read the brief and start"}</button>${s.repeat && s.done ? ` <button type="button" class="btn ghost small" data-open="${esc(s.practice)}" data-tab="progress">Scores and level</button>` : ""}${(s.done && !s.repeat) || s.today == null ? "" : `<span class="muted" style="font-size:13px;margin-left:10px">${s.today} of ${s.per_day} calls used today</span>`}`
               : s.open && s.practice ? `<button type="button" class="btn${s.done ? " ghost" : ""} small" data-open="${esc(s.practice)}">${s.done ? "See your answers" : s.parts_done ? "Continue" : "Start"}</button><span class="muted" style="font-size:13px;margin-left:10px">${s.parts_done} of ${s.parts} answers passed</span>`
               : s.open ? `<button type="button" class="btn${s.done ? " ghost" : ""} small" data-step="${esc(s.id)}">${s.done ? "Go through it again" : next && next.id === s.id && doneN ? "Continue" : "Start"}</button>`
-              : `<span class="faint" style="font-size:13px">Opens when the step above is done.</span>`}</div></div></div>`).join("")}</div>`));
+              : `<span class="faint" style="font-size:13px">Opens when the step above is done.</span>`}${s.note ? `<div class="muted" style="font-size:13px;margin-top:8px">${esc(s.note)}</div>` : ""}</div></div></div>`).join("")}</div>`));
     wireTop();
-    pane.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { ({learn, find, move, estimate})[b.dataset.step](); top(); });
+    pane.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { ({learn, find, move, estimate, basics: () => learn("basics", 1), deeper: () => learn("deeper", 2), test: () => sitting("test"), numbers: () => sitting("numbers"), size: () => sitting("size")})[b.dataset.step](); top(); });
     pane.querySelectorAll("[data-open]").forEach(b => b.onclick = () => go(`#/p/${b.dataset.open}/${b.dataset.tab || "practice"}`));
   }
 
   // ---------------------------------------------------------------- step 1: Learn
-  async function learn(){
-    let L; try { L = await api("/api/pnl/learn"); } catch(e){ return fail(e); }
+  async function learn(path = "learn", stepN = 1){
+    let L; try { L = await api(`${API}/${path}`); } catch(e){ return fail(e); }
     GLOSS = L.glossary || GLOSS;
     let ci = Math.max(0, L.chapters.findIndex(c => !c.done)); if (ci < 0) ci = 0;
     let page = -1;      // -1 = the chapter's opening screen
@@ -2005,7 +2007,7 @@ async function paneTabPnl(pane){
       const ch = L.chapters[ci], n = ch.cards.length;
       if (page < 0){
         pane.replaceChildren(h(`<div class="between" style="gap:10px;flex-wrap:wrap">${backBtn}${glossBtn}</div>
-          <div class="card stack" style="gap:12px"><div class="eyebrow" style="color:var(--pink-t)">Step 1 · Learn · chapter ${ci + 1} of ${L.chapters.length}</div>
+          <div class="card stack" style="gap:12px"><div class="eyebrow" style="color:var(--pink-t)">Step ${stepN} · ${FIELD ? (path === "deeper" ? "The deeper read" : "The basics") : "Learn"} · chapter ${ci + 1} of ${L.chapters.length}</div>
             <h2 style="margin:0;font-size:26px;font-weight:800;line-height:1.15">${esc(ch.title)}</h2>
             <div style="font-size:17px;line-height:1.5;color:var(--text2)">${esc(ch.intro)}</div>
             <div class="row" style="gap:8px;flex-wrap:wrap">${L.chapters.map((c, i) => `<button type="button" class="pill pl-chip${i === ci ? " on" : ""}" data-ch="${i}"${i > 0 && !L.chapters[i - 1].done && !(ME && ME.super_admin) ? " disabled" : ""}>${c.done ? "✓ " : ""}Chapter ${i + 1}</button>`).join("")}</div>
@@ -2030,14 +2032,14 @@ async function paneTabPnl(pane){
         </div>
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
           <button class="btn ghost" type="button" id="plback">Back</button>
-          <button class="btn" type="button" id="plnext">${last ? (ci === L.chapters.length - 1 ? "Finish step 1" : "Finish this chapter") : "Next"}</button>
+          <button class="btn" type="button" id="plnext">${last ? (ci === L.chapters.length - 1 ? "Finish step " + stepN : "Finish this chapter") : "Next"}</button>
           <span id="plmsg" class="faint" style="font-size:13px"></span></div>`));
       wireTop();
       document.getElementById("plback").onclick = () => { page--; draw(); top(); };
       document.getElementById("plnext").onclick = async () => {
         if (!last){ page++; draw(); return top(); }
         const btn = document.getElementById("plnext"); btn.disabled = true;
-        try { await api(`/api/pnl/learn/${ch.id}/done`, {method: "POST"}); ch.done = true;
+        try { await api(`${API}/${path}/${ch.id}/done`, {method: "POST"}); ch.done = true;
           if (ci < L.chapters.length - 1){ ci++; page = -1; draw(); } else { PRACTICES = null; await overview(); }
           top(); }
         catch(e){ if (e.message === "signed out") return; btn.disabled = false; document.getElementById("plmsg").textContent = e.message; }
@@ -2091,13 +2093,13 @@ async function paneTabPnl(pane){
     pane.replaceChildren(h(`<div class="card stack" style="gap:12px;align-items:flex-start;border-color:var(--green-line);background:var(--green-bg)">
       <div style="font-size:22px;font-weight:800;color:var(--green-t)"><span aria-hidden="true">✓</span> Step ${n} done: ${esc(title)}</div>
       <div style="font-size:16px;line-height:1.5">${esc(next)}</div>
-      <button type="button" class="btn" id="plsteps">Back to the six steps</button></div>`)); wireTop(); };
+      <button type="button" class="btn" id="plsteps">Back to the ${NSTEPS} steps</button></div>`)); wireTop(); };
 
   // ---------------------------------------------------------------- step 2: Find it
   async function find(){
-    let F; try { F = await api("/api/pnl/find"); } catch(e){ return fail(e); }
+    let F; try { F = await api(API + "/find"); } catch(e){ return fail(e); }
     GLOSS = F.glossary || GLOSS;
-    const start = () => ask({label: "Step 2 · Find it", questions: F.questions, right: F.right, post: "/api/pnl/find", lines: F.company.lines,
+    const start = () => ask({label: "Step 2 · Find it", questions: F.questions, right: F.right, post: API + "/find", lines: F.company.lines,
       after: () => stepDone(2, "Find it", "You can find where things sit on a P&L, and you know what never gets a line. Step 3 lets you move the numbers.")});
     pane.replaceChildren(h(`<div class="between" style="gap:10px;flex-wrap:wrap">${backBtn}${glossBtn}</div>
       <div class="card stack" style="gap:12px"><div class="eyebrow" style="color:var(--pink-t)">Step 2 · Find it</div>
@@ -2111,7 +2113,7 @@ async function paneTabPnl(pane){
 
   // ---------------------------------------------------------------- step 3: Move it
   async function move(){
-    let M; try { M = await api("/api/pnl/move"); } catch(e){ return fail(e); }
+    let M; try { M = await api(API + "/move"); } catch(e){ return fail(e); }
     GLOSS = M.glossary || GLOSS;
     const B = M.base, v = {insperity: false}; M.controls.forEach(c => v[c.id] = c.start);
     const levers = {1: "Lever 1: cut cost", 2: "Lever 2: add people", 3: "Lever 3: get more from the people already there"};
@@ -2151,7 +2153,7 @@ async function paneTabPnl(pane){
     M.controls.forEach(c => { document.getElementById("plc_" + c.id).oninput = ev => { v[c.id] = +ev.target.value; draw(); }; });
     document.getElementById("plinsp").onchange = ev => { v.insperity = ev.target.checked; if (!v.insperity){ v.band = 0; document.getElementById("plc_band").value = 0; } draw(); };
     document.getElementById("plreset").onclick = () => { M.controls.forEach(c => { v[c.id] = c.start; document.getElementById("plc_" + c.id).value = c.start; }); v.insperity = false; document.getElementById("plinsp").checked = false; draw(); top(); };
-    document.getElementById("plcheck").onclick = () => { ask({label: "Step 3 · Move it · what you saw", questions: M.checks, right: M.right, post: "/api/pnl/move",
+    document.getElementById("plcheck").onclick = () => { ask({label: "Step 3 · Move it · what you saw", questions: M.checks, right: M.right, post: API + "/move",
       after: () => stepDone(3, "Move it", "You have seen all three levers work. Step 4 takes the sample P&L away and has you build a picture of a company you cannot see.")}); top(); };
     draw();
   }
@@ -2172,7 +2174,7 @@ async function paneTabPnl(pane){
       <div class="pl-term"><b>What squeezes margin</b><span>${esc(b.squeeze)}</span></div>
       <div class="pl-term"><b>Worth asking about</b><span>${b.ask_about.map(esc).join("<br>")}</span></div></details></div>`;
   async function estimate(){
-    let E; try { E = await api("/api/pnl/estimate"); } catch(e){ return fail(e); }
+    let E; try { E = await api(API + "/estimate"); } catch(e){ return fail(e); }
     GLOSS = E.glossary || GLOSS;
     const co = E.company, right = new Set(co.right || []), math = {};
     const n = Math.min(E.done + 1, E.rounds);
@@ -2197,7 +2199,7 @@ async function paneTabPnl(pane){
         const val = plNum(raw); if (!isFinite(val) || val <= 0){ msg.textContent = `"${raw}" isn't a number. Type it like 4,626,000 or 4.6m.`; return; } answers[p.id] = val; }
       if (!Object.keys(answers).length){ msg.textContent = "Type at least one estimate."; return; }
       const btn = document.getElementById("plsend"); btn.disabled = true;
-      let r; try { r = await api("/api/pnl/estimate", {body: {answers}}); }
+      let r; try { r = await api(API + "/estimate", {body: {answers}}); }
       catch(e){ if (e.message === "signed out") return; btn.disabled = false; msg.textContent = e.message === "Failed to fetch" ? "Can't reach the practice line. Try again." : e.message; return; }
       btn.disabled = false;
       for (const c of r.checked){ const box = document.getElementById("plr_" + c.id), inp = document.getElementById("ple_" + c.id);
@@ -2208,6 +2210,51 @@ async function paneTabPnl(pane){
         document.getElementById("plsend").replaceWith(h(`<button type="button" class="btn" id="plnextco">${r.finished ? "Try another company" : "Next company"}</button>`));
         document.getElementById("plnextco").onclick = () => { estimate(); top(); };
         msg.textContent = r.finished ? "" : `That's ${r.done} of ${r.rounds} companies.`; }
+    };
+  }
+  // ---------------------------------------------------------------- Field Test: a sitting (the test, the cases, a company to size up)
+  // Everything is answered before anything is shown. One try. A sitting that misses the mark is replaced by a new one.
+  async function sitting(step){
+    let S; try { S = await api(`${API}/sit/${step}`); } catch(e){ return fail(e); }
+    GLOSS = S.glossary || GLOSS;
+    const ans = {};
+    const head = `<div class="between" style="gap:10px;flex-wrap:wrap">${backBtn}${glossBtn}</div>
+      <div class="stack" style="gap:6px"><div class="eyebrow" style="color:var(--pink-t)">Step ${S.n} · ${esc(S.title)}${S.rounds ? ` · company ${Math.min(S.rounds_done + 1, S.rounds)} of ${S.rounds}` : ""}${S.passed ? " · already passed, extra practice" : ""}</div>
+        <div style="font-size:16px;line-height:1.5;color:var(--text2)">${esc(S.intro)}</div></div>`;
+    pane.replaceChildren(h(`${head}
+      ${S.brief ? briefCard(S.brief, S.headcount) : ""}
+      <div class="stack" style="gap:12px">${S.items.map((q, i) => `<div class="card stack" style="gap:10px" data-q="${esc(q.id)}">
+        <div style="font-size:17px;font-weight:800;line-height:1.35"><span class="muted" style="font-weight:700">${i + 1}.</span> ${esc(q.q)}</div>
+        ${q.how ? `<div class="muted" style="font-size:14px">${esc(q.how)}</div>` : ""}
+        ${q.kind === "pick" ? `<div class="stack" style="gap:8px">${q.options.map(op => `<button type="button" class="pl-opt" data-pick="${esc(q.id)}">${esc(op)}</button>`).join("")}</div>`
+          : `<div class="pl-est"><input data-num="${esc(q.id)}" inputmode="decimal" autocomplete="off" aria-label="Your answer" placeholder="${q.unit === "$" ? "$" : q.unit === "%" ? "%" : "1.3"}"></div>`}</div>`).join("")}</div>
+      <div class="card stack" style="gap:10px"><div style="font-size:15px;line-height:1.5"><strong>This is scored once.</strong> ${S.need} of ${S.of} passes. Anything left blank counts as a miss.</div>
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="plsend">Send it in</button><span id="plmsg" class="faint" style="font-size:13px"></span></div></div>`));
+    wireTop();
+    pane.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => { ans[b.dataset.pick] = b.textContent;
+      pane.querySelectorAll(`[data-pick="${b.dataset.pick}"]`).forEach(x => { x.classList.toggle("mark", x === b); x.setAttribute("aria-pressed", String(x === b)); }); });
+    document.getElementById("plsend").onclick = async () => {
+      const msg = document.getElementById("plmsg"), btn = document.getElementById("plsend");
+      pane.querySelectorAll("[data-num]").forEach(i => { if (i.value.trim()) ans[i.dataset.num] = i.value.trim(); else delete ans[i.dataset.num]; });
+      const blank = S.items.length - Object.keys(ans).length;
+      if (blank && btn.dataset.sure !== "1"){ btn.dataset.sure = "1"; msg.textContent = `${blank} left blank. Tap again to send it in anyway.`; return; }
+      btn.disabled = true; msg.textContent = "";
+      let r; try { r = await api(`${API}/sit/${step}`, {body: {answers: ans}}); }
+      catch(e){ if (e.message === "signed out") return; btn.disabled = false; msg.textContent = e.message === "Failed to fetch" ? "Can't reach the practice line. Try again." : e.message; return; }
+      PRACTICES = null;
+      const missed = r.results.filter(x => !x.ok);
+      pane.replaceChildren(h(`<div class="between" style="gap:10px;flex-wrap:wrap">${backBtn}${glossBtn}</div>
+        <div class="card stack" style="gap:8px;align-items:flex-start;border-color:${r.ok ? "var(--green-line)" : "var(--amber-line)"};background:${r.ok ? "var(--green-bg)" : "var(--amber-bg)"}">
+          <div style="font-size:24px;font-weight:800;color:${r.ok ? "var(--green-t)" : "var(--amber-t)"}">${r.score} of ${r.of}${r.ok ? ". Passed." : ". Not passed."}</div>
+          <div style="font-size:15px;line-height:1.5">${r.ok ? (r.rounds ? (r.step_done ? `That's all ${r.rounds} companies. Step ${S.n} is done.` : `That's ${r.rounds_done} of ${r.rounds} companies.`) : `Step ${S.n} is done.`) : `Passing takes ${r.need}. The next try is a new set.`}</div>
+          <div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="plagain">${r.ok && r.step_done ? "Back to the seven steps" : r.ok ? "Next company" : "Try a new set"}</button></div></div>
+        ${missed.length ? `<div class="card stack" style="gap:14px"><div style="font-weight:800;font-size:17px">What you missed</div>
+          ${missed.map(x => `<div style="padding-top:12px;border-top:1px solid var(--line)"><div style="font-size:15px;font-weight:700;line-height:1.4">${esc(x.q)}</div>
+            <div style="font-size:14px;line-height:1.5;margin-top:4px"><span class="muted">You answered:</span> ${esc(x.yours == null || x.yours === "" ? "left blank" : x.yours)}</div>
+            <div style="font-size:14px;line-height:1.5"><span class="muted">The answer:</span> <strong>${esc(x.answer)}</strong></div>
+            <div style="font-size:14px;line-height:1.5;color:var(--text2)">${esc(x.why)}</div></div>`).join("")}</div>` : ""}`));
+      wireTop(); top();
+      document.getElementById("plagain").onclick = () => { if (r.ok && r.step_done) overview(); else sitting(step); top(); };
     };
   }
   await overview();
@@ -2625,11 +2672,11 @@ async function paneTabPnlCall(pane, practice){
   const [card, lines] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines?practice=" + encodeURIComponent(practice))]);
   const free = Math.max(0, lines.total - lines.busy), c = (card.rep_card.rounds || [])[0] || {};
   pane.replaceChildren(h(`
-    <div class="between"><div class="muted" style="font-size:14px">Step 6 of 6 · about 8 minutes</div>
+    <div class="between"><div class="muted" style="font-size:14px">${c.field ? "Step 7 of 7 · about 10 minutes" : "Step 6 of 6 · about 8 minutes"}</div>
       <span class="pill">${lines.available ? `${free} of ${lines.total} line${lines.total===1?"":"s"} free` : "Lines paused"}</span></div>
     <div>
       <h2 style="margin:6px 0 4px;font-size:27px;font-weight:800;line-height:1.15">A first conversation with a finance leader</h2>
-      <div style="font-size:16px;color:var(--text2);line-height:1.5">They are friendly and they know you are new. They will not tell you their revenue or profit, and that is normal. Ask which way things are heading, offer the typical numbers below as guesses, and let them correct you.</div>
+      <div style="font-size:16px;color:var(--text2);line-height:1.5">${c.field ? "This one is scored like a real meeting. They will not share revenue or profit, they volunteer nothing, and they will not help you. Earn each answer, and earn the census." : "They are friendly and they know you are new. They will not tell you their revenue or profit, and that is normal. Ask which way things are heading, offer the typical numbers below as guesses, and let them correct you."}</div>
     </div>
     ${objCard(c)}
     <div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">Worth asking about</div>
@@ -2638,13 +2685,19 @@ async function paneTabPnlCall(pane, practice){
       <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:15px">Where people cost sits for them</div><div style="font-size:14px;line-height:1.5;color:var(--text2)">${esc(c.people_sit || "")}</div></div>
       <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:15px">What squeezes their margin</div><div style="font-size:14px;line-height:1.5;color:var(--text2)">${esc(c.squeeze || "")}</div></div>
     </div>
-    <div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">What a good conversation has in it</div>
+    ${c.field ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">You are scored on</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Questions that earn answers.</strong> No pitch first. Find which way they are leaning and what is pressing on them this year.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Working without their numbers.</strong> Never ask for revenue or profit twice. Benchmarks are guesses for them to correct.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>People tied to their numbers.</strong> Put a yearly figure on a people cost from what they tell you, and tie it to what this seat answers for.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>The cost as a swap.</strong> The 3% aim, stated as an aim, and able to stand up when they test it. A price or a promise ends the call.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Holding up.</strong> Calm when challenged. Terms and math right.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>The next step.</strong> Ask for the census, with a reason. They agree only if you earned it.</div></div>` : `    <div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">What a good conversation has in it</div>
       <div style="font-size:15px;line-height:1.5"><strong>Questions first.</strong> Learn about their business before you describe ours.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Which way they are leaning.</strong> Taking cost out, adding people, or doing more with the team they have.</div>
       <div style="font-size:15px;line-height:1.5"><strong>No numbers needed.</strong> If they will not share one, ask about direction instead.</div>
       <div style="font-size:15px;line-height:1.5"><strong>People tied to money.</strong> When someone leaves or a seat sits open, where does that show up?</div>
-      <div style="font-size:15px;line-height:1.5"><strong>The cost as a swap.</strong> We replace what they already spend above payroll. The aim is to land within roughly 3% of payroll, up or down. No price and no promise. To know for sure you need their census, the list of employees with pay and benefits.</div></div>
-    <p class="faint" style="font-size:13px;margin:0">Use headphones if you can. They speak first. If you get stuck, say so. They will help. The company is invented for practice.</p>
+      <div style="font-size:15px;line-height:1.5"><strong>The cost as a swap.</strong> We replace what they already spend above payroll. The aim is to land within roughly 3% of payroll, up or down. No price and no promise. To know for sure you need their census, the list of employees with pay and benefits.</div></div>`}
+    <p class="faint" style="font-size:13px;margin:0">${c.field ? "Use headphones if you can. They speak first. How open they are changes from call to call. The company is invented for practice." : "Use headphones if you can. They speak first. If you get stuck, say so. They will help. The company is invented for practice."}</p>
     <div class="stack" style="align-items:center;gap:8px;margin-top:8px">
       <button id="dial" class="dialbtn" type="button" aria-label="Start">${ICON.phone}</button>
       <div style="font-size:14px;font-weight:600;color:var(--text2)">Start the conversation</div>
@@ -2658,13 +2711,13 @@ function pnlCallPanel(r){
   const mark = (ok, soft) => `<span class="mark ${ok ? "y" : soft ? "o" : "n"}" style="flex-shrink:0">${ok ? "✓" : soft ? "–" : "✗"}</span>`;
   return `
     <div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
-      <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed. That is all six steps." : "Not passed yet"}</div>
+      <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? (L.field ? "Passed. Meeting-ready." : "Passed. That is all six steps.") : (L.field ? "Below the pass line" : "Not passed yet")}</div>
       <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall ${L.pass_mark} or better, with nothing under ${L.floor}.` : String(r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div></div>
     <div class="card stack" style="gap:10px">
-      <div style="font-weight:800;font-size:16px">What there was to find</div>
+      <div style="font-weight:800;font-size:16px">What there was to find${L.difficulty ? ` <span class="pill" style="margin-left:6px">${esc(L.difficulty)} finance leader</span>` : ""}</div>
       <div class="row" style="gap:10px;align-items:flex-start">${mark(L.lean_found)}<div style="font-size:14px;line-height:1.45"><strong>Which way they were leaning:</strong> ${esc(L.lean || "")}</div></div>
-      <div class="row" style="gap:10px;align-items:flex-start">${mark(L.pressure_found, true)}<div style="font-size:14px;line-height:1.45"><strong>What was on their mind:</strong> ${esc(L.pressure || "")} <span class="muted">A bonus. You do not need it to pass.</span></div></div>
-      <div class="row" style="gap:10px;align-items:flex-start">${mark(L.census, true)}<div style="font-size:14px;line-height:1.45"><strong>The next step:</strong> ${L.census ? "they agreed to share the census or to meet again." : "no census and no set next step this time."}</div></div>
+      <div class="row" style="gap:10px;align-items:flex-start">${mark(L.pressure_found, !L.field)}<div style="font-size:14px;line-height:1.45"><strong>What was on their mind:</strong> ${esc(L.pressure || "")}${L.field ? "" : ` <span class="muted">A bonus. You do not need it to pass.</span>`}</div></div>
+      <div class="row" style="gap:10px;align-items:flex-start">${mark(L.census, !L.field)}<div style="font-size:14px;line-height:1.45"><strong>The next step:</strong> ${L.census ? "they agreed to share the census or to meet again." : "no census and no set next step this time."}</div></div>
     </div>`;
 }
 
