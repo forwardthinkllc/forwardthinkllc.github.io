@@ -259,6 +259,12 @@ html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 16.6%,var(
 .tool-stats b{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:2px}
 .tool-note{font-size:14px;color:var(--text2)}
 .tool-go{font-weight:800;color:var(--stage-t);white-space:nowrap}
+.mboxes{display:inline-flex;gap:3px;flex-wrap:wrap;vertical-align:middle}
+.mbox{width:20px;height:22px;border-radius:5px;display:grid;place-items:center;font-size:11.5px;font-weight:800;background:var(--line);color:var(--text2);border:1px solid var(--line2)}
+.mbox.done{background:var(--green);color:#fff;border-color:var(--green)}
+.mbox.due{background:var(--amber-bg);color:var(--amber-t);border-color:var(--amber-t);animation:mboxflash 1s ease-in-out infinite}
+@keyframes mboxflash{50%{background:var(--amber-t);color:#fff}}
+@media (prefers-reduced-motion:reduce){.mbox.due{animation:none;box-shadow:0 0 0 2px var(--amber-t)}}
 .tool-empty{border:1px dashed var(--line2);border-radius:12px;padding:14px 18px;font-size:14px;color:var(--text2)}
 @media (max-width:980px){.stage{grid-template-columns:1fr}.stage h2{font-size:30px}.stage-panel{padding:16px 18px 14px;gap:6px}}
 @media (max-width:700px){
@@ -607,7 +613,7 @@ const TOOL_BADGE = {pnlx: "FT", cover: "CS", shot: "CY", cold_call: "CC", networ
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
-    : p.plan ? `<span class="tool-note">${p.plan.quarter_due ? `Your quarter ${p.plan.quarter_due} check-in is open.` : p.plan.status === "done" ? `Your ${p.plan.year} plan is written.` : p.plan.status === "new" ? `Your ${p.plan.year} plan. About 30 minutes.` : "In progress. Pick up where you left off."}</span><span class="tool-go">Open</span>`
+    : p.plan ? `<span class="tool-note">${shotMonths(p.plan.months)} <span style="margin-left:8px">${p.plan.month_due_name ? `Your ${esc(p.plan.month_due_name)} check-in is due.` : p.plan.status === "done" ? `Your ${p.plan.year} plan is written.` : p.plan.status === "new" ? `Your ${p.plan.year} plan. About 30 minutes.` : "In progress. Pick up where you left off."}</span></span><span class="tool-go">Open</span>`
     : p.steps && !p.passed ? `<span class="tool-note">${storyChecks(p.steps, false, p.steps_label)} <span style="margin-left:8px">${p.steps.filter(x => x.done).length} of ${p.steps.length} ${esc(p.steps_label || "stories owned")}</span></span><span class="tool-go">Open</span>`
     : p.passed && p.steps ? `<span class="tool-note">${storyChecks(p.steps, false, p.steps_label)} <span style="margin-left:8px">All ${p.steps.length} ${esc(p.steps_label || "stories owned")}.</span></span><span class="pill" style="background:var(--green-bg);color:var(--green-t);font-weight:800;border:1px solid var(--green-line)"><span aria-hidden="true">✓</span> Passed</span>`
     : p.passed ? `<span class="tool-note">Complete. Your results are in History.</span><span class="pill" style="background:var(--green-bg);color:var(--green-t);font-weight:800;border:1px solid var(--green-line)"><span aria-hidden="true">✓</span> Passed</span>`
@@ -2671,6 +2677,12 @@ async function paneTabNegotiation(pane, practice){
 // ----------------------------------------------------------------------- Call Your Shot: the annual business plan, as a written conversation
 // The seller talks; the server ghostwrites Insperity's form (server/shot.py). Client and prospect names never live in this page:
 // they arrive through the signed-in API. The one-page summary is drawn here from what the server wrote, to Insperity's own layout.
+// Twelve boxes, one per month of the plan year: green when that month's check-in is done, flashing when it is due.
+function shotMonths(months){
+  if (!months || !months.length) return "";
+  const done = months.filter(m => m.done).length, due = months.filter(m => m.due).map(m => m.name);
+  return `<span class="mboxes" role="img" aria-label="${done} of 12 monthly check-ins done${due.length ? ". Due: " + esc(due.join(", ")) : ""}">${months.map(m => `<span class="mbox${m.done ? " done" : m.due ? " due" : ""}" title="${esc(m.name)}${m.done ? ": done" : m.due ? ": check-in due" : ""}" aria-hidden="true">${esc(m.letter)}</span>`).join("")}</span>`;
+}
 async function shotFile(path, name){
   const res = await fetch(API + path, {headers: {"Authorization": "Bearer " + TOKEN}});
   if (!res.ok) throw new Error(res.status === 404 ? "That version has been replaced by a newer one." : "The plan couldn't be opened. Try again.");
@@ -2783,7 +2795,7 @@ async function paneTabShot(pane){
     pane.appendChild(h(`<div class="card stack" style="gap:12px" id="shotteam"><div style="font-weight:800;font-size:18px">Your team's plans</div>
       <div class="muted" style="font-size:14px;line-height:1.5">Set each person's number for the year, in employees sold. Their conversation opens with it. At the team's standard rates, 60 takes ${m["60"].deals} deals and ${m["60"].dcs} discovery calls, 80 takes ${m["80"].deals} and ${m["80"].dcs}, 100 takes ${m["100"].deals} and ${m["100"].dcs}.</div>
       ${T.team.map(u => `<div style="padding-top:12px;border-top:1px solid var(--line)" class="stack" data-user="${u.id}"><div class="between" style="gap:10px;flex-wrap:wrap"><div><div style="font-weight:800">${esc(u.name)}</div>
-          <div class="muted" style="font-size:13px">${u.status === "done" ? "Plan finished" + (u.quarter_due ? ` · quarter ${u.quarter_due} check-in is due` : "") : u.status === "review" ? "Reading it over" : u.status === "talking" ? "In the conversation: " + esc(u.part || "") : u.status === "quarter" ? "In a quarterly check-in" : "Not started"}</div></div>
+          <div class="muted" style="font-size:13px">${u.status === "done" ? "Plan finished" + (u.month_due ? ` · ${esc((u.months.find(m => m.m === u.month_due) || {}).name || "")} check-in is due` : "") : u.status === "review" ? "Reading it over" : u.status === "talking" ? "In the conversation: " + esc(u.part || "") : u.status === "month" ? "In a monthly check-in" : "Not started"}</div><div style="margin-top:6px">${shotMonths(u.months)}</div></div>
           <div class="row" style="gap:6px;align-items:center"><input inputmode="numeric" value="${u.target || ""}" placeholder="${T.range[0]} to ${T.range[1]}" aria-label="Employees sold expected for ${esc(u.name)}" style="width:92px"><button type="button" class="btn ghost small" data-set="${u.id}">Set</button></div></div>
         ${u.versions.map(v => files(v, u.name)).join("")}<span class="faint shot-msg" style="font-size:13px"></span></div>`).join("")}</div>`).firstElementChild);
     const box = document.getElementById("shotteam"); wireFiles(box);
@@ -2794,8 +2806,8 @@ async function paneTabShot(pane){
   }
 
   function chat(){
-    const mine = S.messages.filter(m => S.status === "quarter" ? m.part === "quarter" : m.part !== "quarter");
-    pane.replaceChildren(h(`${headHtml(S.status === "quarter" ? `Your quarter ${S.quarter} check-in for ${S.year}.` : `Your business plan for ${S.year}. Just talk. I'll write the form.`)}
+    const mine = S.messages.filter(m => S.status === "month" ? m.part === "month:" + S.month : !String(m.part || "").startsWith("month"));
+    pane.replaceChildren(h(`${headHtml(S.status === "month" ? `Your ${esc(S.month_name)} check-in. A couple of questions and it's done.` : `Your business plan for ${S.year}. Just talk. I'll write the form.`)}
       ${S.status === "talking" ? partsBar() : ""}
       <div class="stack" style="gap:10px" id="shotlog">${mine.map(m => `<div style="max-width:88%;align-self:${m.role === "user" ? "flex-end" : "flex-start"};background:${m.role === "user" ? "var(--pink-bg)" : "var(--surface)"};border:1px solid ${m.role === "user" ? "var(--pink)" : "var(--line)"};border-radius:14px;padding:10px 14px;font-size:16px;line-height:1.5;white-space:pre-wrap">${esc(m.text)}</div>`).join("")}</div>
       <div class="card stack" style="gap:8px"><textarea id="shottext" rows="4" maxlength="4000" placeholder="Type your answer. Rough is fine." aria-label="Your answer" style="width:100%;font:inherit;font-size:16px;line-height:1.5;padding:10px;border:1px solid var(--line2);border-radius:10px;resize:vertical;background:var(--surface);color:var(--text)"></textarea>
@@ -2803,7 +2815,7 @@ async function paneTabShot(pane){
     const ta = document.getElementById("shottext"), btn = document.getElementById("shotsend"), msg = document.getElementById("shotmsg");
     const last = document.getElementById("shotlog").lastElementChild; if (last) last.scrollIntoView({block: "center"});
     const send = async () => { const text = ta.value.trim(); if (!text) return; btn.disabled = ta.disabled = true; msg.textContent = "Writing...";
-      try { S = await api("/api/shot/say", {body: {text}}); draw(); }
+      try { const was = S.status; S = await api("/api/shot/say", {body: {text}}); if (S.status !== was) PRACTICES = null; draw(); if (S.status === "done" && was === "month") top(); }
       catch(e){ if (e.message === "signed out") return; btn.disabled = ta.disabled = false; msg.textContent = e.message; } };
     btn.onclick = send;
     ta.onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); };
@@ -2830,8 +2842,12 @@ async function paneTabShot(pane){
 
   function done(){
     const cur = S.versions[0], older = S.versions.slice(1);
+    const lastM = [...S.messages].reverse().find(m => String(m.part || "").startsWith("month") && m.role === "assistant");
     pane.replaceChildren(h(`${headHtml(`Your ${S.year} plan is written.`)}
-      ${S.quarter_due ? `<div class="card stack hl" style="gap:8px;align-items:flex-start"><div style="font-weight:800;font-size:18px">Your quarter ${S.quarter_due} check-in is open</div><div style="font-size:15px;line-height:1.5">A few questions on your numbers and what changed. It updates your plan and makes a fresh one-page summary.</div><button type="button" class="btn" id="shotq">Start the check-in</button></div>` : ""}
+      <div class="card stack" style="gap:8px"><div class="between" style="gap:10px;flex-wrap:wrap"><div style="font-weight:800;font-size:16px">Monthly check-ins</div>${shotMonths(S.months)}</div>
+        <div class="muted" style="font-size:14px;line-height:1.5">On the first of each month, tell me how the last one came out. I work out what's left for the year and fill in that month's row on your plan. At the end of each quarter your one-page summary is rewritten too.</div>
+        ${lastM && !S.month_due ? `<div style="font-size:15px;line-height:1.5"><strong>Where you stand.</strong> ${esc(lastM.text)}</div>` : ""}</div>
+      ${S.month_due ? `<div class="card stack hl" style="gap:8px;align-items:flex-start"><div style="font-weight:800;font-size:18px">Your ${esc(S.month_due_name)} check-in is due</div><div style="font-size:15px;line-height:1.5">${S.month_due % 3 === 0 ? "This one closes the quarter, so there are a few more questions and you get a fresh one-page summary." : "Your numbers for the month and one question. About a minute."}</div><button type="button" class="btn" id="shotq">Start the check-in</button></div>` : ""}
       <div class="card stack" style="gap:12px"><div style="font-weight:800;font-size:18px">Print these</div>
         ${cur ? files(cur) : `<div class="muted">Nothing made yet.</div>`}
         <div class="muted" style="font-size:14px;line-height:1.5">The plan is Insperity's own form with your answers in it. The check-in pages are blank for you to use through the year. Your manager can see both.</div>
@@ -2839,7 +2855,7 @@ async function paneTabShot(pane){
       ${older.length ? `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">Earlier versions</div>${older.map(v => files(v)).join("")}</div>` : ""}`));
     wireFiles(pane);
     document.getElementById("shotedit").onclick = () => { review(true); top(); };
-    const q = document.getElementById("shotq"); if (q) q.onclick = async () => { q.disabled = true; try { S = await api("/api/shot/quarter", {method: "POST"}); draw(); } catch(e){ if (e.message !== "signed out"){ q.disabled = false; alertLine(q, e.message); } } };
+    const q = document.getElementById("shotq"); if (q) q.onclick = async () => { q.disabled = true; try { S = await api("/api/shot/month", {method: "POST"}); draw(); } catch(e){ if (e.message !== "signed out"){ q.disabled = false; alertLine(q, e.message); } } };
     team();
   }
 
@@ -2852,7 +2868,7 @@ async function paneTabShot(pane){
       document.getElementById("shotstart").onclick = async e => { e.target.disabled = true; try { S = await api("/api/shot/start", {method: "POST"}); PRACTICES = null; draw(); } catch(err){ if (err.message !== "signed out"){ e.target.disabled = false; alertLine(e.target, err.message); } } };
       return team();
     }
-    if (S.status === "talking" || S.status === "quarter") return chat();
+    if (S.status === "talking" || S.status === "month") return chat();
     if (S.status === "review") return review(false);
     done();
   }
