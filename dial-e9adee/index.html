@@ -601,12 +601,13 @@ const STAGES = [
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
   {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: ["objections_close", "negotiation", "asking", "premium", "champion"]},
   // Skills training, switched by team as the area "money" (Coaching > People & teams > Sales Tool Access). Trainings get added to practices here.
-  {id: "money", tag: "Skills Training", title: "Follow the Money", sub: "Skills Training · Know business before you talk business. Learn how owners and finance leaders read their numbers and decide where the money goes.", practices: ["pnlx", "cover"], empty: "Nothing here yet. Trainings for this section are being built."},
+  {id: "money", tag: "Skills Training", title: "Follow the Money", sub: "Skills Training · Know business before you talk business. Learn how owners and finance leaders read their numbers and decide where the money goes.", practices: ["pnlx", "cover", "shot"], empty: "Nothing here yet. Trainings for this section are being built."},
 ];
-const TOOL_BADGE = {pnlx: "FT", cover: "CS", cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", hrcore: "HC", whybuy: "WB", story: "OS", abx_roe: "AX", gatekeeper: "FD", dm_call: "DM", pnl: "PL"};
+const TOOL_BADGE = {pnlx: "FT", cover: "CS", shot: "CY", cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", hrcore: "HC", whybuy: "WB", story: "OS", abx_roe: "AX", gatekeeper: "FD", dm_call: "DM", pnl: "PL"};
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
+    : p.plan ? `<span class="tool-note">${p.plan.quarter_due ? `Your quarter ${p.plan.quarter_due} check-in is open.` : p.plan.status === "done" ? `Your ${p.plan.year} plan is written.` : p.plan.status === "new" ? `Your ${p.plan.year} plan. About 30 minutes.` : "In progress. Pick up where you left off."}</span><span class="tool-go">Open</span>`
     : p.steps && !p.passed ? `<span class="tool-note">${storyChecks(p.steps, false, p.steps_label)} <span style="margin-left:8px">${p.steps.filter(x => x.done).length} of ${p.steps.length} ${esc(p.steps_label || "stories owned")}</span></span><span class="tool-go">Open</span>`
     : p.passed && p.steps ? `<span class="tool-note">${storyChecks(p.steps, false, p.steps_label)} <span style="margin-left:8px">All ${p.steps.length} ${esc(p.steps_label || "stories owned")}.</span></span><span class="pill" style="background:var(--green-bg);color:var(--green-t);font-weight:800;border:1px solid var(--green-line)"><span aria-hidden="true">✓</span> Passed</span>`
     : p.passed ? `<span class="tool-note">Complete. Your results are in History.</span><span class="pill" style="background:var(--green-bg);color:var(--green-t);font-weight:800;border:1px solid var(--green-line)"><span aria-hidden="true">✓</span> Passed</span>`
@@ -1210,6 +1211,7 @@ async function renderPracticePage(practice, tab){
   if (!p || !p.available) return go("#/");
   store.set("dial_last_practice", practice);
   const pane = pageShell({brand: p.name, back: practice === "pnl_say" || practice === "pnl_call" ? {label: "P&L & People: all six steps", hash: "#/p/pnl/practice"} : practice === "pnlx_say" || practice === "pnlx_call" ? {label: "Field Test: all seven steps", hash: "#/p/pnlx/practice"} : practice === "cover_say" || practice === "cover_call" ? {label: "Cover Story: all four steps", hash: "#/p/cover/practice"} : {label: "All tools", hash: "#/"}});
+  if (practice === "shot") return fill(pane, () => paneTabShot(pane));      // Call Your Shot keeps its own screen
   if (practice === "pnl" || practice === "pnlx" || practice === "cover") return fill(pane, () => paneTabPnl(pane, practice === "cover" ? "/api/cover" : practice === "pnlx"));      // P&L & People keeps its own six steps: no Progress or History tab
   pane.before(tabBar([["practice","Practice"],["progress","Progress"],["history","History"]], tab, t => `#/p/${practice}/${t}`));
   await fill(pane, () => ({practice:paneTabPractice, progress:paneProgress, history:paneHistory})[tab](pane, practice));
@@ -2664,6 +2666,191 @@ async function paneTabNegotiation(pane, practice){
       <div style="font-size:14px;font-weight:600;color:var(--text2)">Start the call</div>
     </div>`));
   document.getElementById("dial").onclick = () => startCall(card);
+}
+
+// ----------------------------------------------------------------------- Call Your Shot: the annual business plan, as a written conversation
+// The seller talks; the server ghostwrites Insperity's form (server/shot.py). Client and prospect names never live in this page:
+// they arrive through the signed-in API. The one-page summary is drawn here from what the server wrote, to Insperity's own layout.
+async function shotFile(path, name){
+  const res = await fetch(API + path, {headers: {"Authorization": "Bearer " + TOKEN}});
+  if (!res.ok) throw new Error(res.status === 404 ? "That version has been replaced by a newer one." : "The plan couldn't be opened. Try again.");
+  const url = URL.createObjectURL(await res.blob()), a = document.createElement("a"); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+async function shotOnePager(vid){
+  const S = await api(`/api/shot/version/${vid}/summary`);
+  await loadScript(window.PDFLIB_URL || "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js");
+  const {PDFDocument, StandardFonts, rgb} = window.PDFLib;
+  const doc = await PDFDocument.create(), W = 792, H = 612, M = 22, GAP = 10;
+  const reg = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const navy = rgb(0.05, 0.23, 0.45), blue = rgb(0.09, 0.36, 0.63), ink = rgb(0.1, 0.13, 0.18), soft = rgb(0.955, 0.965, 0.98), line = rgb(0.8, 0.85, 0.91), white = rgb(1, 1, 1), green = rgb(0.05, 0.5, 0.3);
+  const safe = t => String(t == null ? "" : t).replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/[^\x20-\x7E]/g, "").replace(/\s+/g, " ").trim();
+  const wrap = (t, font, size, width) => { const out = []; let cur = "";
+    for (const w of safe(t).split(" ")){ const tryLine = cur ? cur + " " + w : w; if (font.widthOfTextAtSize(tryLine, size) <= width || !cur) cur = tryLine; else { out.push(cur); cur = w; } }
+    if (cur) out.push(cur); return out; };
+  const colW = (W - 2 * M - 2 * GAP) / 3, TOP = H - 74, BOTTOM = 26;
+  // A box is a title and a list of items: {h: "sub heading"}, {t: "text"}, {b: "bullet"}, {n: [number, text]}, {swot}, {kpi}, {g: "green sub heading"}
+  const boxes = [
+    [["BUSINESS OUTLOOK", [{h: "ANNUAL GOALS"}, ...S.annual_goals.map(b => ({b})), {h: "SUCCESS DEFINITION"}, {t: S.success_definition}]],
+     ["TOP PRIORITIES", S.priorities.map((x, i) => ({n: [i + 1, x]}))],
+     ["ANNUAL PLANNING FOUNDATION", [{h: "KEY WINS"}, ...S.key_wins.map(b => ({b})), {h: "SUCCESS FACTORS"}, ...S.success_factors.map(b => ({b})), {h: "LESSONS APPLIED THIS YEAR"}, ...S.lessons.map(b => ({b}))]],
+     ["MY COMMITMENTS", S.commitments.map(b => ({b}))]],
+    [["SWOT SNAPSHOT", [{swot: S.swot}]],
+     ["BUSINESS DEVELOPMENT STRATEGY", [{h: "RETENTION FOCUS"}, {t: S.retention}, {h: "REFERRAL FOCUS"}, {t: S.referral}, {h: "RE-ENGAGEMENT FOCUS"}, {t: S.reengagement}, {h: "PIPELINE FOCUS"}, {t: S.pipeline}]],
+     ["KPI COMMITMENTS", [{kpi: S.kpis}]]],
+    [["TOP PARTNERSHIPS", [...(S.partnerships.length ? S.partnerships.flatMap(p => [{h: p.who}, {t: p.outcome}]) : [{t: "Not Identified in Business Plan"}]), {g: "TOP STRATEGIC PARTNERSHIPS"}, {t: S.top_partnerships.join(", ")}]],
+     ["YEAR-IN-FOCUS STATEMENT", [{t: S.year_in_focus}]]],
+  ];
+  function layout(fs, page){      // returns true if every column fits; draws when given a page
+    const lh = fs * 1.28, pad = 6, inner = colW - 2 * pad;
+    let fits = true;
+    boxes.forEach((col, ci) => { let y = TOP; const x = M + ci * (colW + GAP);
+      for (const [title, items] of col){
+        const ops = []; let h = 15 + pad;
+        const text = (t, font, color, indent = 0, lead = "") => { const ls = wrap(t, font, fs, inner - indent); ls.forEach((l, i) => ops.push([h + i * lh, x + pad + indent, l, font, color, i === 0 ? lead : ""])); h += ls.length * lh; };
+        for (const it of items){
+          if (it.h){ h += 2; text(it.h, bold, ink); }
+          else if (it.g){ h += 3; text(it.g, bold, green); }
+          else if (it.t != null) text(it.t, reg, ink);
+          else if (it.b != null) text(it.b, reg, ink, 8, "-");
+          else if (it.n) text(it.n[1], reg, ink, 11, it.n[0] + ".");
+          else if (it.swot){ const cw = (inner - 6) / 2, names = [["STRENGTHS", "strengths"], ["DEVELOPMENT AREAS", "development"], ["OPPORTUNITIES", "opportunities"], ["POTENTIAL OBSTACLES", "obstacles"]];
+            for (let r = 0; r < 2; r++){ const cells = [0, 1].map(c => { const [nm, key] = names[r * 2 + c]; return [nm, (it.swot[key] || []).flatMap(b => wrap(b, reg, fs, cw - 16).map((l, i) => [l, i === 0]))]; });
+              const ch = 14 + Math.max(...cells.map(c => c[1].length)) * lh + 6;
+              cells.forEach(([nm, ls], c) => { ops.push({rect: [x + pad + c * (cw + 6), h, cw, ch]}); ops.push([h + 4, x + pad + c * (cw + 6) + 5, nm, bold, blue, ""]); ls.forEach(([l, first], i) => ops.push([h + 15 + i * lh, x + pad + c * (cw + 6) + 13, l, reg, ink, first ? "-" : ""])); });
+              h += ch + 5; } }
+          else if (it.kpi){ const cws = [inner * 0.36, inner * 0.32, inner * 0.32], rh = lh + 5; ops.push({bar: [x + pad, h, inner, rh]});
+            ["KPI", "PRIOR YEAR", S.year + " GOAL"].forEach((t, i) => ops.push([h + 3.5, x + pad + cws.slice(0, i).reduce((a, b) => a + b, 0) + 4, t, bold, white, ""])); h += rh;
+            for (const row of it.kpi){ const short = row.map(v => /Not Identified/.test(v) ? "Not Identified" : v); ops.push({rule: [x + pad, h + rh, inner]});
+              short.forEach((t, i) => ops.push([h + 3.5, x + pad + cws.slice(0, i).reduce((a, b) => a + b, 0) + 4, wrap(t, reg, fs, cws[i] - 6)[0] || "", reg, ink, ""])); h += rh; } }
+        }
+        h += pad;
+        if (y - h < BOTTOM) fits = false;
+        if (page){
+          page.drawRectangle({x, y: y - h, width: colW, height: h, color: soft, borderColor: line, borderWidth: 0.6});
+          page.drawRectangle({x, y: y - 14, width: colW, height: 14, color: blue});
+          page.drawText(title, {x: x + pad, y: y - 10.3, size: 7.6, font: bold, color: white});
+          for (const o of ops){
+            if (o.rect) page.drawRectangle({x: o.rect[0], y: y - o.rect[1] - o.rect[3], width: o.rect[2], height: o.rect[3], color: white, borderColor: line, borderWidth: 0.5});
+            else if (o.bar) page.drawRectangle({x: o.bar[0], y: y - o.bar[1] - o.bar[3], width: o.bar[2], height: o.bar[3], color: navy});
+            else if (o.rule) page.drawLine({start: {x: o.rule[0], y: y - o.rule[1]}, end: {x: o.rule[0] + o.rule[2], y: y - o.rule[1]}, thickness: 0.4, color: line});
+            else { const [dy, tx, t, font, color, lead] = o; if (lead) page.drawText(lead, {x: tx - (lead === "-" ? 7 : 11), y: y - dy - fs, size: fs, font: lead === "-" ? reg : bold, color});
+              page.drawText(t, {x: tx, y: y - dy - fs, size: fs, font, color}); }
+          }
+        }
+        y -= h + 7;
+      } });
+    return fits;
+  }
+  const fs = [8, 7.6, 7.2, 6.8, 6.4, 6, 5.6, 5.2].find(s => layout(s)) || 5;
+  const page = doc.addPage([W, H]);
+  page.drawRectangle({x: 0, y: H - 62, width: W, height: 62, color: navy});
+  page.drawText(`SELLER BUSINESS PLAN ON A PAGE | ${S.year}`, {x: M, y: H - 30, size: 17, font: bold, color: white});
+  page.drawText(safe(S.seller) + (S.label ? "  |  " + safe(S.label) : ""), {x: M, y: H - 46, size: 9, font: reg, color: white});
+  page.drawText("BUSINESS THEME", {x: W - M - colW, y: H - 24, size: 7, font: bold, color: rgb(0.7, 0.82, 0.95)});
+  wrap(S.theme, bold, 10.5, colW).slice(0, 2).forEach((l, i) => page.drawText(l, {x: W - M - colW, y: H - 38 - i * 12.5, size: 10.5, font: bold, color: white}));
+  layout(fs, page);
+  page.drawText("Seller Annual Business Plan Summary", {x: M, y: 11, size: 7, font: reg, color: rgb(0.4, 0.45, 0.5)});
+  const bytes = await doc.save(), url = URL.createObjectURL(new Blob([bytes], {type: "application/pdf"})), a = document.createElement("a");
+  a.href = url; a.download = `Seller_Business_Plan_On_A_Page_${safe(S.seller).replace(/[^A-Za-z0-9]+/g, "")}_${S.year}.pdf`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  window.SHOT_LAST = {bytes, fs};
+}
+async function paneTabShot(pane){
+  const top = () => window.scrollTo({top: 0});
+  let S = await api("/api/shot");
+  const files = (v, who) => `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn small" data-plan="${v.id}" data-who="${esc(who || "")}">The plan (PDF)</button><button type="button" class="btn ghost small" data-one="${v.id}">One-page summary (PDF)</button><span class="muted" style="font-size:13px">${esc(v.label)} · ${fmtDate(v.created_at)}</span></div>`;
+  const wireFiles = root => { root.querySelectorAll("[data-plan],[data-one]").forEach(b => b.onclick = async () => { const old = b.textContent; b.disabled = true; b.textContent = "Making it...";
+    try { if (b.dataset.plan) await shotFile(`/api/shot/version/${b.dataset.plan}/plan.pdf`, `Seller Business Plan ${S.year}${b.dataset.who ? " - " + b.dataset.who : ""}.pdf`); else await shotOnePager(b.dataset.one); }
+    catch(e){ if (e.message !== "signed out") alertLine(b, e.message); }
+    b.disabled = false; b.textContent = old; }); };
+  const alertLine = (el, msg) => { let m = el.parentElement.querySelector(".shot-err"); if (!m){ m = h(`<span class="shot-err" style="color:var(--red-t);font-size:13px"></span>`).firstElementChild; el.parentElement.appendChild(m); } m.textContent = msg; };
+  const partsBar = () => `<div class="row" style="gap:6px;flex-wrap:wrap">${S.parts.map((p, i) => `<span class="pill" style="${S.status === "talking" && i === S.part ? "background:var(--pink-bg);color:var(--pink-t);font-weight:800;border:1px solid var(--pink)" : (S.status === "talking" ? i < S.part : S.status !== "new") ? "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)" : ""}">${(S.status === "talking" ? i < S.part : S.status !== "new") ? "✓ " : ""}${esc(p.title)}</span>`).join("")}</div>`;
+  const headHtml = sub => `<div class="stack" style="gap:6px"><div class="eyebrow" style="color:var(--pink-t)">Follow the Money</div>
+    <h1 style="margin:0;font-size:28px;font-weight:800;line-height:1.15">Call Your Shot</h1><div style="font-size:16px;line-height:1.5;color:var(--text2)">${sub}</div></div>`;
+
+  async function team(){
+    if (!S.manager) return;
+    let T; try { T = await api("/api/shot/team"); } catch(e){ return; }
+    if (!T.team.length) return;
+    const m = T.math;
+    pane.appendChild(h(`<div class="card stack" style="gap:12px" id="shotteam"><div style="font-weight:800;font-size:18px">Your team's plans</div>
+      <div class="muted" style="font-size:14px;line-height:1.5">Set each person's number for the year, in employees sold. Their conversation opens with it. At the team's standard rates, 60 takes ${m["60"].deals} deals and ${m["60"].dcs} discovery calls, 80 takes ${m["80"].deals} and ${m["80"].dcs}, 100 takes ${m["100"].deals} and ${m["100"].dcs}.</div>
+      ${T.team.map(u => `<div style="padding-top:12px;border-top:1px solid var(--line)" class="stack" data-user="${u.id}"><div class="between" style="gap:10px;flex-wrap:wrap"><div><div style="font-weight:800">${esc(u.name)}</div>
+          <div class="muted" style="font-size:13px">${u.status === "done" ? "Plan finished" + (u.quarter_due ? ` · quarter ${u.quarter_due} check-in is due` : "") : u.status === "review" ? "Reading it over" : u.status === "talking" ? "In the conversation: " + esc(u.part || "") : u.status === "quarter" ? "In a quarterly check-in" : "Not started"}</div></div>
+          <div class="row" style="gap:6px;align-items:center"><input inputmode="numeric" value="${u.target || ""}" placeholder="${T.range[0]} to ${T.range[1]}" aria-label="Employees sold expected for ${esc(u.name)}" style="width:92px"><button type="button" class="btn ghost small" data-set="${u.id}">Set</button></div></div>
+        ${u.versions.map(v => files(v, u.name)).join("")}<span class="faint shot-msg" style="font-size:13px"></span></div>`).join("")}</div>`).firstElementChild);
+    const box = document.getElementById("shotteam"); wireFiles(box);
+    box.querySelectorAll("[data-set]").forEach(b => b.onclick = async () => { const row = b.closest("[data-user]"), msg = row.querySelector(".shot-msg"), n = parseInt(row.querySelector("input").value, 10);
+      if (!n){ msg.textContent = "Type a number of employees."; return; }
+      try { const r = await api(`/api/shot/target/${b.dataset.set}`, {method: "PUT", body: {ees: n}}); msg.textContent = `Saved. ${n} employees takes about ${r.math.deals} deals, ${r.math.bps} business profiles and ${r.math.dcs} discovery calls.`; }
+      catch(e){ if (e.message !== "signed out") msg.textContent = e.message; } });
+  }
+
+  function chat(){
+    const mine = S.messages.filter(m => S.status === "quarter" ? m.part === "quarter" : m.part !== "quarter");
+    pane.replaceChildren(h(`${headHtml(S.status === "quarter" ? `Your quarter ${S.quarter} check-in for ${S.year}.` : `Your business plan for ${S.year}. Just talk. I'll write the form.`)}
+      ${S.status === "talking" ? partsBar() : ""}
+      <div class="stack" style="gap:10px" id="shotlog">${mine.map(m => `<div style="max-width:88%;align-self:${m.role === "user" ? "flex-end" : "flex-start"};background:${m.role === "user" ? "var(--pink-bg)" : "var(--surface)"};border:1px solid ${m.role === "user" ? "var(--pink)" : "var(--line)"};border-radius:14px;padding:10px 14px;font-size:16px;line-height:1.5;white-space:pre-wrap">${esc(m.text)}</div>`).join("")}</div>
+      <div class="card stack" style="gap:8px"><textarea id="shottext" rows="4" maxlength="4000" placeholder="Type your answer. Rough is fine." aria-label="Your answer" style="width:100%;font:inherit;font-size:16px;line-height:1.5;padding:10px;border:1px solid var(--line2);border-radius:10px;resize:vertical;background:var(--surface);color:var(--text)"></textarea>
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="shotsend">Send</button><span id="shotmsg" class="faint" style="font-size:13px">You can stop any time. It keeps your place.</span></div></div>`));
+    const ta = document.getElementById("shottext"), btn = document.getElementById("shotsend"), msg = document.getElementById("shotmsg");
+    const last = document.getElementById("shotlog").lastElementChild; if (last) last.scrollIntoView({block: "center"});
+    const send = async () => { const text = ta.value.trim(); if (!text) return; btn.disabled = ta.disabled = true; msg.textContent = "Writing...";
+      try { S = await api("/api/shot/say", {body: {text}}); draw(); }
+      catch(e){ if (e.message === "signed out") return; btn.disabled = ta.disabled = false; msg.textContent = e.message; } };
+    btn.onclick = send;
+    ta.onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); };
+  }
+
+  function review(editing){
+    const groups = [["Last year", ["achievements", "success_factors", "growth_gaps", "lessons", "prev_dc", "prev_bp", "prev_deals", "prev_ees", "prev_sam"]], ["Sizing yourself up", ["strengths", "weaknesses", "opportunities", "threats"]],
+      ["The goal", ["goal", "goal_dc", "goal_bp", "goal_deals", "goal_ees", "action_1", "action_2", "action_3"]], ["Three strategies", ["retention_risk", "retention_build", "referral", "reengage_who", "reengage_how", "reengage_new"]]];
+    const by = Object.fromEntries(S.boxes.map(b => [b.key, b]));
+    pane.replaceChildren(h(`${headHtml(editing ? "Change anything, then remake your plan. The new version replaces the old one." : "Here is your plan as I wrote it. Read it over and change anything that isn't right. It saves as you go.")}
+      ${groups.map(([title, keys]) => `<div class="card stack" style="gap:12px"><div style="font-weight:800;font-size:18px">${title}</div>
+        ${keys.map(k => by[k]).filter(Boolean).map(b => `<label class="stack" style="gap:4px"><span style="font-weight:700;font-size:14px">${esc(b.label)}</span>
+          ${b.max <= 20 ? `<input data-box="${b.key}" value="${esc(b.text)}" maxlength="${b.max}" style="max-width:160px">` : `<textarea data-box="${b.key}" rows="${b.max > 600 ? 6 : 4}" maxlength="${b.max}" style="width:100%;font:inherit;font-size:15px;line-height:1.5;padding:10px;border:1px solid var(--line2);border-radius:10px;resize:vertical;background:var(--surface);color:var(--text)">${esc(b.text)}</textarea>`}</label>`).join("")}</div>`).join("")}
+      <div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:18px">Partnerships</div>
+        ${S.partners.length ? S.partners.map(p => `<div style="font-size:15px;line-height:1.5"><strong>${esc(p.group)}${p.items.length ? ": " + esc(p.items.join(", ")) : ""}.</strong> ${esc(p.contact_outcome)} <span class="muted">${esc(p.quarters.join(", "))}</span></div>`).join("") : `<div class="muted">None listed.</div>`}</div>
+      <div class="card stack" style="gap:8px"><div style="font-size:15px;line-height:1.5">The monthly and quarterly check-ins print blank. You fill those in as the year goes.</div>
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="shotfinish">${editing ? "Remake my plan" : "Finish and make my plan"}</button>${editing ? `<button type="button" class="btn ghost" id="shotback">Back</button>` : ""}<span id="shotmsg" class="faint" style="font-size:13px"></span></div></div>`));
+    pane.querySelectorAll("[data-box]").forEach(el => el.onchange = async () => { try { const r = await api("/api/shot/box", {body: {key: el.dataset.box, text: el.value}}); el.value = r.text; const b = by[el.dataset.box]; if (b) b.text = r.text; } catch(e){ if (e.message !== "signed out") document.getElementById("shotmsg").textContent = e.message; } });
+    const fin = document.getElementById("shotfinish");
+    fin.onclick = async () => { fin.disabled = true; document.getElementById("shotmsg").textContent = "Writing your one-page summary. About 20 seconds.";
+      try { S = await api("/api/shot/finish", {method: "POST"}); PRACTICES = null; draw(); top(); } catch(e){ if (e.message === "signed out") return; fin.disabled = false; document.getElementById("shotmsg").textContent = e.message; } };
+    const back = document.getElementById("shotback"); if (back) back.onclick = () => { draw(); top(); };
+  }
+
+  function done(){
+    const cur = S.versions[0], older = S.versions.slice(1);
+    pane.replaceChildren(h(`${headHtml(`Your ${S.year} plan is written.`)}
+      ${S.quarter_due ? `<div class="card stack hl" style="gap:8px;align-items:flex-start"><div style="font-weight:800;font-size:18px">Your quarter ${S.quarter_due} check-in is open</div><div style="font-size:15px;line-height:1.5">A few questions on your numbers and what changed. It updates your plan and makes a fresh one-page summary.</div><button type="button" class="btn" id="shotq">Start the check-in</button></div>` : ""}
+      <div class="card stack" style="gap:12px"><div style="font-weight:800;font-size:18px">Print these</div>
+        ${cur ? files(cur) : `<div class="muted">Nothing made yet.</div>`}
+        <div class="muted" style="font-size:14px;line-height:1.5">The plan is Insperity's own form with your answers in it. The check-in pages are blank for you to use through the year. Your manager can see both.</div>
+        <div><button type="button" class="btn ghost small" id="shotedit">Edit my plan</button></div></div>
+      ${older.length ? `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">Earlier versions</div>${older.map(v => files(v)).join("")}</div>` : ""}`));
+    wireFiles(pane);
+    document.getElementById("shotedit").onclick = () => { review(true); top(); };
+    const q = document.getElementById("shotq"); if (q) q.onclick = async () => { q.disabled = true; try { S = await api("/api/shot/quarter", {method: "POST"}); draw(); } catch(e){ if (e.message !== "signed out"){ q.disabled = false; alertLine(q, e.message); } } };
+    team();
+  }
+
+  function draw(){
+    if (S.status === "new"){
+      pane.replaceChildren(h(`${headHtml(`Your business plan for ${S.year}, written as a conversation.`)}
+        <div class="card stack" style="gap:12px"><div style="font-size:16px;line-height:1.55">I'll ask you questions, one at a time. You answer the way you'd talk. Behind the scenes I write Insperity's Seller Business Plan form for you in clean language, and at the end you get the form ready to print and a one-page summary.</div>
+          <div style="font-size:15px;line-height:1.55;color:var(--text2)">Five parts: last year, an honest look at yourself, your goal, three strategies, and who you'll work with inside Insperity. About 30 minutes. You can stop and come back.${S.target ? ` Your number for the year is ${S.target} employees sold.` : ""}</div>
+          ${partsBar()}<div><button type="button" class="btn" id="shotstart">Start</button></div></div>`));
+      document.getElementById("shotstart").onclick = async e => { e.target.disabled = true; try { S = await api("/api/shot/start", {method: "POST"}); PRACTICES = null; draw(); } catch(err){ if (err.message !== "signed out"){ e.target.disabled = false; alertLine(e.target, err.message); } } };
+      return team();
+    }
+    if (S.status === "talking" || S.status === "quarter") return chat();
+    if (S.status === "review") return review(false);
+    done();
+  }
+  draw();
 }
 
 // ----------------------------------------------------------------------- P&L & People, step 6: a live call with a finance leader
