@@ -2794,10 +2794,13 @@ async function paneTabShot(pane){
     const m = T.math;
     pane.appendChild(h(`<div class="card stack" style="gap:12px" id="shotteam"><div style="font-weight:800;font-size:18px">Your team's plans</div>
       <div class="muted" style="font-size:14px;line-height:1.5">Set each person's number for the year, in employees sold. Their conversation opens with it. At the team's standard rates, 60 takes ${m["60"].deals} deals and ${m["60"].dcs} discovery calls, 80 takes ${m["80"].deals} and ${m["80"].dcs}, 100 takes ${m["100"].deals} and ${m["100"].dcs}.</div>
-      ${T.team.map(u => `<div style="padding-top:12px;border-top:1px solid var(--line)" class="stack" data-user="${u.id}"><div class="between" style="gap:10px;flex-wrap:wrap"><div><div style="font-weight:800">${esc(u.name)}</div>
+      ${(() => { const row = u => `<div style="padding-top:12px;border-top:1px solid var(--line)" class="stack" data-user="${u.id}"><div class="between" style="gap:10px;flex-wrap:wrap"><div><div style="font-weight:800">${esc(u.name)}${u.team && !u.mine ? ` <span class="faint" style="font-weight:600;font-size:12px">${esc(u.team)}</span>` : ""}</div>
           <div class="muted" style="font-size:13px">${u.status === "done" ? "Plan finished" + (u.month_due ? ` · ${esc((u.months.find(m => m.m === u.month_due) || {}).name || "")} check-in is due` : "") : u.status === "review" ? "Reading it over" : u.status === "talking" ? "In the conversation: " + esc(u.part || "") : u.status === "month" ? "In a monthly check-in" : "Not started"}</div><div style="margin-top:6px">${shotMonths(u.months)}</div></div>
           <div class="row" style="gap:6px;align-items:center"><input inputmode="numeric" value="${u.target || ""}" placeholder="${T.range[0]} to ${T.range[1]}" aria-label="Employees sold expected for ${esc(u.name)}" style="width:92px"><button type="button" class="btn ghost small" data-set="${u.id}">Set</button></div></div>
-        ${u.versions.map(v => files(v, u.name)).join("")}<span class="faint shot-msg" style="font-size:13px"></span></div>`).join("")}</div>`).firstElementChild);
+        ${u.versions.map(v => files(v, u.name)).join("")}<span class="faint shot-msg" style="font-size:13px"></span></div>`;
+        // Your own team first. The super admin also has every other team, kept folded away under one line.
+        const split = T.team.some(u => u.mine), mine = T.team.filter(u => u.mine || !split), rest = T.team.filter(u => split && !u.mine);
+        return mine.map(row).join("") + (rest.length ? `<details style="padding-top:12px;border-top:1px solid var(--line)"><summary style="cursor:pointer;font-weight:700">Other teams · ${rest.length}</summary><div class="stack" style="gap:12px;margin-top:10px">${rest.map(row).join("")}</div></details>` : ""); })()}</div>`).firstElementChild);
     const box = document.getElementById("shotteam"); wireFiles(box);
     box.querySelectorAll("[data-set]").forEach(b => b.onclick = async () => { const row = b.closest("[data-user]"), msg = row.querySelector(".shot-msg"), n = parseInt(row.querySelector("input").value, 10);
       if (!n){ msg.textContent = "Type a number of employees."; return; }
