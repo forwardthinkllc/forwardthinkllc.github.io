@@ -356,8 +356,8 @@ const isNet = x => (x && (x.practice || x)) === "networking";
 const isDisc = x => (x && (x.practice || x)) === "discovery";
 const isObj = x => String((x && x.practice) || x || "").startsWith("objections");
 const isNeg = x => ((x && x.practice) || x) === "negotiation";
-const isPnlCall = x => ["pnl_call", "pnlx_call"].includes((x && x.practice) || x);
-const pnlHome = x => (((x && x.practice) || x) === "pnlx_call" ? "#/p/pnlx/practice" : "#/p/pnl/practice");      // P&L & People, step 6: the live call
+const isPnlCall = x => ["pnl_call", "pnlx_call", "cover_call"].includes((x && x.practice) || x);
+const pnlHome = x => ({pnlx_call: "#/p/pnlx/practice", cover_call: "#/p/cover/practice"})[(x && x.practice) || x] || "#/p/pnl/practice";      // P&L & People, step 6: the live call
 const isAsk = x => ((x && x.practice) || x) === "asking";
 const isPrem = x => ((x && x.practice) || x) === "premium";
 const isChamp = x => ((x && x.practice) || x) === "champion";
@@ -601,9 +601,9 @@ const STAGES = [
   {id: "value", tag: "Value Build & Analysis", title: "Bring Receipts", sub: "Value Building & Analysis · Quantify the impact and build a business case your buyer can defend.", practices: []},
   {id: "close", tag: "Closing & Objections", title: "Close Like a Winner", sub: "Handle objections, negotiate the terms, and ask for the deal.", practices: ["objections_close", "negotiation", "asking", "premium", "champion"]},
   // Skills training, switched by team as the area "money" (Coaching > People & teams > Sales Tool Access). Trainings get added to practices here.
-  {id: "money", tag: "Skills Training", title: "Follow the Money", sub: "Skills Training · Know business before you talk business. Learn how owners and finance leaders read their numbers and decide where the money goes.", practices: ["pnlx"], empty: "Nothing here yet. Trainings for this section are being built."},
+  {id: "money", tag: "Skills Training", title: "Follow the Money", sub: "Skills Training · Know business before you talk business. Learn how owners and finance leaders read their numbers and decide where the money goes.", practices: ["pnlx", "cover"], empty: "Nothing here yet. Trainings for this section are being built."},
 ];
-const TOOL_BADGE = {pnlx: "FT", cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", hrcore: "HC", whybuy: "WB", story: "OS", abx_roe: "AX", gatekeeper: "FD", dm_call: "DM", pnl: "PL"};
+const TOOL_BADGE = {pnlx: "FT", cover: "CS", cold_call: "CC", networking: "NW", discovery: "DC", objections_discovery: "OD", objections_close: "OP", negotiation: "NG", asking: "AB", premium: "WE", champion: "AC", pitch: "EP", traits: "GP", hr360_overview: "HR", hr360_mastery: "HM", hr360: "C1", middle_market: "MM", hrscale: "HS", hrcore: "HC", whybuy: "WB", story: "OS", abx_roe: "AX", gatekeeper: "FD", dm_call: "DM", pnl: "PL"};
 function toolRow(p){
   const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
   const right = !p.available ? `<span class="tool-note"></span><span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`
@@ -1209,8 +1209,8 @@ async function renderPracticePage(practice, tab){
   const p = PRACTICES.find(x => x.id === practice);
   if (!p || !p.available) return go("#/");
   store.set("dial_last_practice", practice);
-  const pane = pageShell({brand: p.name, back: practice === "pnl_say" || practice === "pnl_call" ? {label: "P&L & People: all six steps", hash: "#/p/pnl/practice"} : practice === "pnlx_say" || practice === "pnlx_call" ? {label: "Field Test: all seven steps", hash: "#/p/pnlx/practice"} : {label: "All tools", hash: "#/"}});
-  if (practice === "pnl" || practice === "pnlx") return fill(pane, () => paneTabPnl(pane, practice === "pnlx"));      // P&L & People keeps its own six steps: no Progress or History tab
+  const pane = pageShell({brand: p.name, back: practice === "pnl_say" || practice === "pnl_call" ? {label: "P&L & People: all six steps", hash: "#/p/pnl/practice"} : practice === "pnlx_say" || practice === "pnlx_call" ? {label: "Field Test: all seven steps", hash: "#/p/pnlx/practice"} : practice === "cover_say" || practice === "cover_call" ? {label: "Cover Story: all four steps", hash: "#/p/cover/practice"} : {label: "All tools", hash: "#/"}});
+  if (practice === "pnl" || practice === "pnlx" || practice === "cover") return fill(pane, () => paneTabPnl(pane, practice === "cover" ? "/api/cover" : practice === "pnlx"));      // P&L & People keeps its own six steps: no Progress or History tab
   pane.before(tabBar([["practice","Practice"],["progress","Progress"],["history","History"]], tab, t => `#/p/${practice}/${t}`));
   await fill(pane, () => ({practice:paneTabPractice, progress:paneProgress, history:paneHistory})[tab](pane, practice));
 }
@@ -1253,7 +1253,7 @@ async function paneTabPracticeOpen(pane, practice){
   if (isWhy(practice)) return paneTabWhy(pane, practice);
   if (isStory(practice)) return paneTabStory(pane, practice);
   if (isLesson(practice)) return paneTabLesson(pane, practice);
-  if (practice === "pnl" || practice === "pnlx") return paneTabPnl(pane, practice === "pnlx");
+  if (practice === "pnl" || practice === "pnlx" || practice === "cover") return paneTabPnl(pane, practice === "cover" ? "/api/cover" : practice === "pnlx");
   const [card, lines, prog] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines?practice=" + encodeURIComponent(practice)), api("/api/progress?practice=" + encodeURIComponent(practice))]);
   const free = Math.max(0, lines.total - lines.busy);
   const rc = card.rep_card;
@@ -1866,7 +1866,7 @@ function whyPanel(r){
 // Built from the team's documents. Three steps in order: the training screens, a multiple-choice test, then a recorded
 // answer to one question. Only the recording is scored. The content comes from the practice server for people who have
 // the training; none of it ships in this page. To add a training, add its id here (and on the server).
-const LESSONS = new Set(["hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore", "abx_roe", "pnl_say", "pnlx_say"]);
+const LESSONS = new Set(["hr360_overview", "hr360_mastery", "hr360", "middle_market", "hrscale", "hrcore", "abx_roe", "pnl_say", "pnlx_say", "cover_say"]);
 const isLesson = x => LESSONS.has((x && x.practice) || x);
 const isLQuiz = a => !!(a && a.rep_card && a.rep_card.quiz_only);     // a lesson training scored on its quiz: nothing is recorded
 function mountRecorder(box, o){      // o: {S, cardId, practice, label, done}
@@ -1938,7 +1938,7 @@ function plModel(B, v){
           margin: (same + hire1) / revenue * 100, value: (same + hire1) * B.multiple, cutLost: Math.max(0, v.cut - B.cut_safe) * (1 - B.cut_past_safe_keeps), insp};
 }
 async function paneTabPnl(pane, FIELD){      // FIELD: the Field Test (Follow the Money), same pane on its own API
-  const API = FIELD ? "/api/pnlx" : "/api/pnl", NSTEPS = FIELD ? "seven" : "six";
+  const API = typeof FIELD === "string" ? FIELD : FIELD ? "/api/pnlx" : "/api/pnl", NSTEPS = API === "/api/cover" ? "four" : FIELD ? "seven" : "six";
   const top = () => window.scrollTo({top: 0});
   let GLOSS = [];
   const defOf = t => (GLOSS.find(g => g.term === t) || {}).means || "";
@@ -2007,7 +2007,7 @@ async function paneTabPnl(pane, FIELD){      // FIELD: the Field Test (Follow th
       const ch = L.chapters[ci], n = ch.cards.length;
       if (page < 0){
         pane.replaceChildren(h(`<div class="between" style="gap:10px;flex-wrap:wrap">${backBtn}${glossBtn}</div>
-          <div class="card stack" style="gap:12px"><div class="eyebrow" style="color:var(--pink-t)">Step ${stepN} · ${FIELD ? (path === "deeper" ? "The deeper read" : "The basics") : "Learn"} · chapter ${ci + 1} of ${L.chapters.length}</div>
+          <div class="card stack" style="gap:12px"><div class="eyebrow" style="color:var(--pink-t)">Step ${stepN} · ${esc(L.label || (FIELD ? (path === "deeper" ? "The deeper read" : "The basics") : "Learn"))} · chapter ${ci + 1} of ${L.chapters.length}</div>
             <h2 style="margin:0;font-size:26px;font-weight:800;line-height:1.15">${esc(ch.title)}</h2>
             <div style="font-size:17px;line-height:1.5;color:var(--text2)">${esc(ch.intro)}</div>
             <div class="row" style="gap:8px;flex-wrap:wrap">${L.chapters.map((c, i) => `<button type="button" class="pill pl-chip${i === ci ? " on" : ""}" data-ch="${i}"${i > 0 && !L.chapters[i - 1].done && !(ME && ME.super_admin) ? " disabled" : ""}>${c.done ? "✓ " : ""}Chapter ${i + 1}</button>`).join("")}</div>
@@ -2247,7 +2247,7 @@ async function paneTabPnl(pane, FIELD){      // FIELD: the Field Test (Follow th
         <div class="card stack" style="gap:8px;align-items:flex-start;border-color:${r.ok ? "var(--green-line)" : "var(--amber-line)"};background:${r.ok ? "var(--green-bg)" : "var(--amber-bg)"}">
           <div style="font-size:24px;font-weight:800;color:${r.ok ? "var(--green-t)" : "var(--amber-t)"}">${r.score} of ${r.of}${r.ok ? ". Passed." : ". Not passed."}</div>
           <div style="font-size:15px;line-height:1.5">${r.ok ? (r.rounds ? (r.step_done ? `That's all ${r.rounds} companies. Step ${S.n} is done.` : `That's ${r.rounds_done} of ${r.rounds} companies.`) : `Step ${S.n} is done.`) : `Passing takes ${r.need}. The next try is a new set.`}</div>
-          <div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="plagain">${r.ok && r.step_done ? "Back to the seven steps" : r.ok ? "Next company" : "Try a new set"}</button></div></div>
+          <div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="plagain">${r.ok && r.step_done ? `Back to the ${NSTEPS} steps` : r.ok ? "Next company" : "Try a new set"}</button></div></div>
         ${missed.length ? `<div class="card stack" style="gap:14px"><div style="font-weight:800;font-size:17px">What you missed</div>
           ${missed.map(x => `<div style="padding-top:12px;border-top:1px solid var(--line)"><div style="font-size:15px;font-weight:700;line-height:1.4">${esc(x.q)}</div>
             <div style="font-size:14px;line-height:1.5;margin-top:4px"><span class="muted">You answered:</span> ${esc(x.yours == null || x.yours === "" ? "left blank" : x.yours)}</div>
@@ -2672,20 +2672,26 @@ async function paneTabPnlCall(pane, practice){
   const [card, lines] = await Promise.all([api("/api/calls", {body:{mode:"voice", practice}}), api("/api/lines?practice=" + encodeURIComponent(practice))]);
   const free = Math.max(0, lines.total - lines.busy), c = (card.rep_card.rounds || [])[0] || {};
   pane.replaceChildren(h(`
-    <div class="between"><div class="muted" style="font-size:14px">${c.field ? "Step 7 of 7 · about 10 minutes" : "Step 6 of 6 · about 8 minutes"}</div>
+    <div class="between"><div class="muted" style="font-size:14px">${c.cover ? `Step 4 of 4 · about 10 minutes · level ${c.level} of 4` : c.field ? "Step 7 of 7 · about 10 minutes" : "Step 6 of 6 · about 8 minutes"}</div>
       <span class="pill">${lines.available ? `${free} of ${lines.total} line${lines.total===1?"":"s"} free` : "Lines paused"}</span></div>
     <div>
-      <h2 style="margin:6px 0 4px;font-size:27px;font-weight:800;line-height:1.15">A first conversation with a finance leader</h2>
-      <div style="font-size:16px;color:var(--text2);line-height:1.5">${c.field ? "This one is scored like a real meeting. They will not share revenue or profit, they volunteer nothing, and they will not help you. Earn each answer, and earn the census." : "They are friendly and they know you are new. They will not tell you their revenue or profit, and that is normal. Ask which way things are heading, offer the typical numbers below as guesses, and let them correct you."}</div>
+      <h2 style="margin:6px 0 4px;font-size:27px;font-weight:800;line-height:1.15">${c.cover ? "They came to talk about price" : "A first conversation with a finance leader"}</h2>
+      <div style="font-size:16px;color:var(--text2);line-height:1.5">${c.cover ? "They think this is a benefits meeting. Keep it one. You have four spokes, three questions each, to find two business needs. Some spokes will be dry. Leave those in one question." : c.field ? "This one is scored like a real meeting. They will not share revenue or profit, they volunteer nothing, and they will not help you. Earn each answer, and earn the census." : "They are friendly and they know you are new. They will not tell you their revenue or profit, and that is normal. Ask which way things are heading, offer the typical numbers below as guesses, and let them correct you."}</div>
     </div>
     ${objCard(c)}
-    <div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">Worth asking about</div>
+    <div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">${c.cover ? "The seven spokes. Two are live." : "Worth asking about"}</div>
       ${(c.ask_about || []).map(x => `<div style="font-size:15px;line-height:1.5">${esc(x)}</div>`).join("")}</div>
-    <div class="ngrid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+    ${c.cover ? "" : `    <div class="ngrid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
       <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:15px">Where people cost sits for them</div><div style="font-size:14px;line-height:1.5;color:var(--text2)">${esc(c.people_sit || "")}</div></div>
       <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:15px">What squeezes their margin</div><div style="font-size:14px;line-height:1.5;color:var(--text2)">${esc(c.squeeze || "")}</div></div>
-    </div>
-    ${c.field ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">You are scored on</div>
+    </div>`}
+    ${c.cover ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">You are scored on</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Leaving from benefits.</strong> Every trip out starts with a question about the plan, the renewal, the cost or claims.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Finding the needs.</strong> A need counts when they say it and say how much it matters. If you said it, it does not count.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Reading the dry spokes.</strong> A no is an answer. One question and you are back at the plan.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Choosing the next spoke.</strong> From what they just said, not from a list.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>Coming home.</strong> Three questions out, then back. If they have to ask about the rates, you stayed too long.</div>
+      <div style="font-size:15px;line-height:1.5"><strong>The next step.</strong> The census, asked for with both needs as the reason. No price and no promise of savings.</div></div>` : c.field ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">You are scored on</div>
       <div style="font-size:15px;line-height:1.5"><strong>Questions that earn answers.</strong> No pitch first. Find which way they are leaning and what is pressing on them this year.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Working without their numbers.</strong> Never ask for revenue or profit twice. Benchmarks are guesses for them to correct.</div>
       <div style="font-size:15px;line-height:1.5"><strong>People tied to their numbers.</strong> Put a yearly figure on a people cost from what they tell you, and tie it to what this seat answers for.</div>
@@ -2697,12 +2703,32 @@ async function paneTabPnlCall(pane, practice){
       <div style="font-size:15px;line-height:1.5"><strong>No numbers needed.</strong> If they will not share one, ask about direction instead.</div>
       <div style="font-size:15px;line-height:1.5"><strong>People tied to money.</strong> When someone leaves or a seat sits open, where does that show up?</div>
       <div style="font-size:15px;line-height:1.5"><strong>The cost as a swap.</strong> We replace what they already spend above payroll. The aim is to land within roughly 3% of payroll, up or down. No price and no promise. To know for sure you need their census, the list of employees with pay and benefits.</div></div>`}
-    <p class="faint" style="font-size:13px;margin:0">${c.field ? "Use headphones if you can. They speak first. How open they are changes from call to call. The company is invented for practice." : "Use headphones if you can. They speak first. If you get stuck, say so. They will help. The company is invented for practice."}</p>
+    <p class="faint" style="font-size:13px;margin:0">${c.cover ? "Use headphones if you can. They speak first. The prospect gets harder as your scores hold. The company is invented for practice." : c.field ? "Use headphones if you can. They speak first. How open they are changes from call to call. The company is invented for practice." : "Use headphones if you can. They speak first. If you get stuck, say so. They will help. The company is invented for practice."}</p>
     <div class="stack" style="align-items:center;gap:8px;margin-top:8px">
       <button id="dial" class="dialbtn" type="button" aria-label="Start">${ICON.phone}</button>
       <div style="font-size:14px;font-weight:600;color:var(--text2)">Start the conversation</div>
     </div>`));
   document.getElementById("dial").onclick = () => startCall(card);
+}
+
+// Price Is the Cover Story: the wheel. Used for its live call (r.cover) and for a benefits-led Discovery meeting (r.wheel).
+function coverPanel(r){
+  const L = r.cover || r.wheel; if (!L) return "";
+  const mark = ok => `<span class="mark ${ok ? "y" : "n"}" style="flex-shrink:0">${ok ? "✓" : "✗"}</span>`;
+  const stat = (n, label, bad) => `<div><div class="mono" style="font-size:26px;color:${bad && n ? "var(--red-t)" : "inherit"}">${n ?? "–"}</div><div class="muted" style="font-size:13px">${label}</div></div>`;
+  return `
+    ${r.cover ? `<div class="card stack" style="gap:6px;border-color:${r.passed ? "var(--green-line)" : "var(--amber-line)"};background:${r.passed ? "var(--green-bg)" : "var(--amber-bg)"}">
+      <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed. Meeting-ready." : "Below the pass line"}${L.level ? ` <span class="pill" style="margin-left:6px">Level ${esc(L.level)} prospect</span>` : ""}</div>
+      <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall ${L.pass_mark} or better, with nothing under ${L.floor}.` : String(r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div></div>` : ""}
+    <div class="card stack" style="gap:12px">
+      <div style="font-weight:800;font-size:16px">${r.cover ? "The wheel" : "They led with benefit cost: the wheel"}</div>
+      ${r.wheel ? `<div class="muted" style="font-size:13px;line-height:1.45">Shown beside your score. It does not change it.</div>` : ""}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px">
+        ${stat(L.spokes_run, "spokes run")}${stat(L.pull_backs, "times they pulled you back to price", true)}${stat(L.pushes, "times you pushed after a no", true)}${r.cover ? stat(L.not_from_benefits, "spokes that did not start from benefits", true) : ""}</div>
+      <div><div class="eyebrow">What was really there</div>
+        ${(L.needs || []).map(n => `<div class="row" style="gap:10px;align-items:flex-start;margin-top:8px">${mark(n.named && n.sized)}<div style="font-size:14px;line-height:1.45"><strong>${esc(n.spoke)}.</strong> ${r.cover ? esc(n.need) + " " : ""}<span class="muted">${n.named && n.sized ? "They said it and sized it." : n.named ? "They said it. You did not get how much it matters." : n.reached ? "You reached it, but they never said it." : "You did not reach this one."}</span></div></div>`).join("")}</div>
+      ${L.note ? `<div style="font-size:14px;line-height:1.5;color:var(--text2)">${esc(L.note)}</div>` : ""}
+    </div>`;
 }
 
 // What the rep found on the live call, and whether it passed.
@@ -2882,6 +2908,7 @@ function preStart(pane, card, home){
       ${[0,1].map(i => `<input name="g${i}" maxlength="200" placeholder="Guess ${i + 1}" value="${esc(saved[i] || "")}" aria-label="Guess ${i + 1}" ${started ? "disabled" : ""}>`).join("")}
       <div id="pmsg"></div>
     </form>
+    ${typeof card !== "undefined" && card && card.rep_card && card.rep_card.benefits_led ? `<div class="note"><strong>They are leading with benefit cost.</strong> Expect the meeting to open on price. Use benefits questions to reach the business, and come back to the plan within three.</div>` : ""}
     <details class="card"><summary style="cursor:pointer;font-weight:700">Your assessment</summary>
       ${list("Suggested questions", b.planned_questions)}
       ${b.overview ? `<div style="margin-top:12px"><div class="eyebrow" style="margin-bottom:6px">The company</div><div style="font-size:14px;line-height:1.5;color:var(--text2)">${esc(b.overview)}</div></div>` : ""}
@@ -5021,7 +5048,7 @@ async function renderDebrief(id, a){
     <div class="row" style="gap:16px">
       <div style="width:84px;height:84px;border-radius:50%;border:6px solid ${scoreColor(r.overall)};display:flex;align-items:center;justify-content:center;flex-shrink:0" class="mono"><span style="font-size:22px">${r.overall == null ? "–" : r.overall.toFixed(2)}</span></div>
       <div class="stack" style="gap:4px"><div style="font-size:20px;font-weight:800">${esc(r.band || "")}</div>
-        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : isPnlCall(a) ? "A first conversation with a finance leader · " + esc(a.rep_card.company || "") : isAsk(a) ? "Five closing moments" : isPrem(a) ? "One question, five buyers" : isChamp(a) ? "Five decision makers you haven't met" : isLesson(a) ? (a.rep_card.chapter ? "Chapter " + a.rep_card.chapter.number + " of " + a.rep_card.chapter.of + " · " + esc(a.rep_card.chapter.title) : isLQuiz(a) ? "Training and a quiz, no voice" : "Training, test and recorded answer") : isStory(a) ? "Client story " + (a.rep_card.number || "") + " of " + (a.rep_card.of || 3) + " · " + esc(a.rep_card.story_title || "") : isTraits(a) ? "Three rounds, no voice" : isWhy(a) ? "Three people, typed" : isGate(a) ? "Front desk · " + esc(a.rep_card.company || "") : isPitch(a) ? "Elevator pitch · " + esc(a.rep_card.target || "") + ", " + esc((a.rep_card.company || "").replace(/^A /, "a ")) : (net || disc || isNeg(a) ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
+        <div style="font-size:14px;color:var(--text2)">${isObj(a) ? "Four objections · " + esc(a.rep_card.stage_label || "") : isPnlCall(a) ? (a.practice === "cover_call" ? "They came to talk about price · " : "A first conversation with a finance leader · ") + esc(a.rep_card.company || "") : isAsk(a) ? "Five closing moments" : isPrem(a) ? "One question, five buyers" : isChamp(a) ? "Five decision makers you haven't met" : isLesson(a) ? (a.rep_card.chapter ? "Chapter " + a.rep_card.chapter.number + " of " + a.rep_card.chapter.of + " · " + esc(a.rep_card.chapter.title) : isLQuiz(a) ? "Training and a quiz, no voice" : "Training, test and recorded answer") : isStory(a) ? "Client story " + (a.rep_card.number || "") + " of " + (a.rep_card.of || 3) + " · " + esc(a.rep_card.story_title || "") : isTraits(a) ? "Three rounds, no voice" : isWhy(a) ? "Three people, typed" : isGate(a) ? "Front desk · " + esc(a.rep_card.company || "") : isPitch(a) ? "Elevator pitch · " + esc(a.rep_card.target || "") + ", " + esc((a.rep_card.company || "").replace(/^A /, "a ")) : (net || disc || isNeg(a) ? esc(a.rep_card.target) + " · " : "") + esc(a.rep_card.company)} · ${esc(OUTCOMES[r.outcome] || r.outcome || "")}</div>
         ${isQuiz(a) || isStory(a) || isLesson(a) ? "" : `<div style="font-size:14px;color:var(--text2)">Best possible outcome reached: ${esc(r.reached_best || "–")}</div>`}</div>
     </div>
     ${!isQuiz(a) && !isStory(a) && !isLesson(a) && (r.gap || r.strength) ? `<div class="card stack" style="gap:12px">
@@ -5032,6 +5059,7 @@ async function renderDebrief(id, a){
     ${objPanel(r)}
     ${negPanel(r)}
     ${pnlCallPanel(r)}
+    ${coverPanel(r)}
     ${askPanel(r)}
     ${premPanel(r)}
     ${champPanel(r)}
