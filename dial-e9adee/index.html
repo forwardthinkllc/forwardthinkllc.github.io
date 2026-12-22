@@ -2774,7 +2774,7 @@ async function shotOnePager(vid){
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
   window.SHOT_LAST = {bytes, fs};
 }
-async function paneTabShot(pane){
+async function paneTabShot(pane, TEAM_ONLY){      // TEAM_ONLY: the Coaching view, just the team's plans
   const top = () => window.scrollTo({top: 0});
   let S = await api("/api/shot");
   const files = (v, who) => `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn small" data-plan="${v.id}" data-who="${esc(who || "")}">The plan (PDF)</button><button type="button" class="btn ghost small" data-one="${v.id}">One-page summary (PDF)</button><span class="muted" style="font-size:13px">${esc(v.label)} · ${fmtDate(v.created_at)}</span></div>`;
@@ -2790,7 +2790,7 @@ async function paneTabShot(pane){
   async function team(){
     if (!S.manager) return;
     let T; try { T = await api("/api/shot/team"); } catch(e){ return; }
-    if (!T.team.length) return;
+    if (!T.team.length){ if (TEAM_ONLY) pane.appendChild(h(`<div class="card muted">Nobody on your team has Call Your Shot yet. It is switched on by team under Admin, People & teams.</div>`).firstElementChild); return; }
     const m = T.math;
     pane.appendChild(h(`<div class="card stack" style="gap:12px" id="shotteam"><div style="font-weight:800;font-size:18px">Your team's plans</div>
       <div class="muted" style="font-size:14px;line-height:1.5">Set each person's number for the year, in employees sold. Their conversation opens with it. At the team's standard rates, 60 takes ${m["60"].deals} deals and ${m["60"].dcs} discovery calls, 80 takes ${m["80"].deals} and ${m["80"].dcs}, 100 takes ${m["100"].deals} and ${m["100"].dcs}.</div>
@@ -2875,6 +2875,8 @@ async function paneTabShot(pane){
     if (S.status === "review") return review(false);
     done();
   }
+  if (TEAM_ONLY){ pane.replaceChildren(h(`<div class="stack" style="gap:6px"><h2 style="margin:0;font-size:24px;font-weight:800">Call Your Shot</h2>
+      <div class="muted" style="font-size:15px;line-height:1.5">Each rep's business plan for ${S.year}: their number, where the plan stands, the monthly check-ins, and the plan and one-page summary to open. There are no scores here. A plan is written once, updated each month, and its summary is rewritten each quarter.</div></div>`)); return team(); }
   draw();
 }
 
@@ -3939,7 +3941,8 @@ async function renderAdminPage(section, tab){
   // (and Prospector under Prospecting). Usage, Reports and People & teams stay as plain buttons. It wraps on small
   // screens, so nothing is ever scrolled out of sight.
   const item = p => ({id: p.id, label: practiceShort(p) + (p.available ? "" : " · soon"), off: !p.available});
-  const groups = STAGES.map(st => ({id: st.id, label: st.tag, items: st.practices.map(id => PRACTICES.find(p => p.id === id)).filter(Boolean).map(item)
+  const SCORED_PARTS = {pnlx: ["pnlx_call", "pnlx_say"], cover: ["cover_call", "cover_say"]};      // step trainings: their scored pieces are what a manager reviews
+  const groups = STAGES.map(st => ({id: st.id, label: st.tag, items: st.practices.flatMap(id => SCORED_PARTS[id] || [id]).map(id => PRACTICES.find(p => p.id === id)).filter(Boolean).map(item)
     .concat(st.id === "prospect" && PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [])})).filter(g => g.items.length && g.id !== "earn");
   const loose = PRACTICES.filter(p => !p.hidden && !STAGES.some(st => st.practices.includes(p.id))).map(item);
   if (loose.length) groups.push({id: "other", label: "Other", items: loose});
@@ -3951,6 +3954,7 @@ async function renderAdminPage(section, tab){
   if (ME.super_admin) serverBar(pane);
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
+  if (section === "shot") return fill(pane, () => paneTabShot(pane, true));
   if (section === "people") return fill(pane, () => panePeople(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
   if (section === "archive") return fill(pane, () => paneAssessments(pane, true));
