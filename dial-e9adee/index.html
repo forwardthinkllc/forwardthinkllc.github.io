@@ -266,6 +266,7 @@ html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 16.6%,var(
 .bind-sec{border-left:4px solid var(--pink)}.bind-sec.s-earn{border-left-color:#1F51FF}.bind-sec.s-discover{border-left-color:#00808B}.bind-sec.s-close{border-left-color:#6B3FBF}.bind-sec.s-money{border-left-color:#2E7D32}
 @media (max-width:900px){.bind-head{display:none}.bind-row{grid-template-columns:1fr 1fr;gap:10px 14px}.bind-row > :first-child{grid-column:1/-1}.bind-row:first-of-type{border-top:none}
   .bind-row [data-l]::before{content:attr(data-l);display:block;font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:1px}}
+.ahead{font-size:15px;margin:2px 2px 0}
 .mboxes{display:inline-flex;gap:3px;flex-wrap:wrap;vertical-align:middle}
 .mbox{width:20px;height:22px;border-radius:5px;display:grid;place-items:center;font-size:11.5px;font-weight:800;background:var(--line);color:var(--text2);border:1px solid var(--line2)}
 .mbox.done{background:var(--green);color:#fff;border-color:var(--green)}
@@ -3889,7 +3890,7 @@ async function paneShotRep(pane, uid){
       + (P.partners.length ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:17px">Partnerships</div>${P.partners.map(p => `<div style="font-size:15px;line-height:1.5"><strong>${esc(p.group)}${p.items.length ? ": " + esc(p.items.join(", ")) : ""}.</strong> ${esc(p.contact_outcome)} <span class="muted">${esc(p.quarters.join(", "))}</span></div>`).join("")}</div>` : "")
       : `<div class="card muted">${P.status === "new" ? `${esc(first)} hasn't started the plan.` : "Nothing is written yet."}</div>`}
     ${older.length ? `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">Earlier versions</div>${older.map(x => files(x, false)).join("")}</div>` : ""}
-    <div class="faint" style="font-size:13px">This page is for reading. To set ${esc(first)}'s number or start the plan over, use Call Your Shot in the Coaching menu, under Follow the Money.</div>`));
+    <div class="faint" style="font-size:13px">This page is for reading. To set ${esc(first)}'s number or start the plan over, use Call Your Shot in the Coaching menu, under Skills Training.</div>`));
   document.getElementById("sprback").onclick = () => go(`#/admin/binder/${uid}`);
   pane.querySelectorAll("[data-plan],[data-one]").forEach(b => b.onclick = async () => { const old = b.textContent, msg = document.getElementById("sprmsg"); b.disabled = true; b.textContent = "Making it..."; msg.textContent = "";
     try { if (b.dataset.plan) await shotFile(`/api/shot/version/${b.dataset.plan}/plan.pdf`, `Seller Business Plan ${P.year} - ${P.name}.pdf`); else await shotOnePager(b.dataset.one); }
@@ -3912,7 +3913,7 @@ async function paneBinder(pane){
   const team = BINDER.d, firsts = team.reps.map(r => r.name.split(/\s+/)[0]);
   const tabName = (r, i) => firsts.filter(f => f === firsts[i]).length > 1 ? r.name : firsts[i];
   const top = document.createElement("div"); top.className = "stack"; top.style.gap = "12px";
-  top.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">Binder</h2>
+  top.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">Team Details</h2>
       <div class="muted" style="font-size:15px;line-height:1.5">One tab per rep. Their whole history: where they stand, every practice they have run, and what to coach.</div></div>${teamPicker(T)}</div>`));
   top.append(tabBar([["team", "Team"]].concat(team.reps.map((r, i) => [String(r.id), tabName(r, i)])), uid || "team", t => t === "team" ? "#/admin/binder" : `#/admin/binder/${t}`));
   const body = document.createElement("div"); body.className = "stack";
@@ -3959,7 +3960,7 @@ async function paneBinder(pane){
   const csv = () => { const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
     const rows = [["Section", "Practice", "Part", "Date", "Score", "Passed", "Result", "Note"]].concat(d.sections.flatMap(s => s.lines.flatMap(t => (t.sessions || []).filter(x => x.status === "graded").map(x => [s.title, t.name, x.part || "", (x.at || "").slice(0, 10), x.overall ?? "", x.passed ? "yes" : "", x.band || "", x.note || ""]))));
     const url = URL.createObjectURL(new Blob([rows.map(r => r.map(q).join(",")).join("\r\n")], {type: "text/csv"})), a = document.createElement("a");
-    a.href = url; a.download = `Binder - ${d.name} - sessions.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); };
+    a.href = url; a.download = `Team Details - ${d.name} - sessions.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); };
   const sumText = s => [`${s.title}: coaching summary for ${s.name}`, "", s.standing, "", ...(s.strengths || []).length ? ["Doing well", ...s.strengths.map(x => "  " + x), ""] : [],
     ...(s.coachable || []).length ? ["What to coach", ...s.coachable.flatMap((c, i) => [`  ${i + 1}. ${c.point}`, `     What shows it: ${c.evidence}`, `     What to do: ${c.how}`]), ""] : [],
     ...(s.next_steps || []).length ? ["Before the next one-on-one", ...s.next_steps.map(x => "  " + x), ""] : [], s.watch ? "Keep an eye on: " + s.watch : ""].join("\n").trim();
@@ -4176,7 +4177,7 @@ function adminNav(entries, current, hashFor){
     if (!e.items) return `<div class="ai"><button type="button" data-go="${e.id}" aria-current="${e.id === current ? "page" : "false"}">${esc(e.label)}</button></div>`;
     const here = e.items.find(i => i.id === current);
     return `<div class="ai s-${e.id}"><button type="button" data-menu="${e.id}" aria-haspopup="true" aria-expanded="false" aria-current="${here ? "page" : "false"}">
-        <i class="adot"></i>${esc(e.label)}${here ? `<span class="ahere"> · ${esc(here.label)}</span>` : ""}<span class="acaret" aria-hidden="true">▾</span></button>
+        <i class="adot"></i>${esc(e.label)}<span class="acaret" aria-hidden="true">▾</span></button>
       <div class="amenu hidden" role="menu">${e.items.map(i => `<button type="button" role="menuitem" data-go="${i.id}" ${i.off ? "disabled" : ""} aria-current="${i.id === current ? "page" : "false"}">${esc(i.label)}</button>`).join("")}</div></div>`;
   }).join("")}</nav>`).firstElementChild;
   const closeAll = except => nav.querySelectorAll(".amenu").forEach(m => { if (m !== except){ m.classList.add("hidden"); m.previousElementSibling.setAttribute("aria-expanded", "false"); } });
@@ -4203,11 +4204,17 @@ async function renderAdminPage(section, tab){
   const loose = PRACTICES.filter(p => !p.hidden && !STAGES.some(st => st.practices.includes(p.id))).map(item);
   if (loose.length) groups.push({id: "other", label: "Other", items: loose});
   const pane = pageShell({wide: true, title: "Coaching", sub: ME.super_admin ? "Every team" : (ME.team_code || "")});
-  pane.before(adminNav([{id: "usage", label: "Usage"}, {id: "binder", label: "Binder"}, {id: "newbpa", label: "New BPA Training"}].concat(groups, [{id: "acct", label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]},
+  // New BPA Training sits under Skills Training (Kevin, 2026-12-23).
+  const skills = groups.find(g => g.id === "money");
+  if (skills) skills.items.unshift({id: "newbpa", label: "New BPA Training"}); else groups.push({id: "money", label: "Skills Training", items: [{id: "newbpa", label: "New BPA Training"}]});
+  pane.before(adminNav([{id: "usage", label: "Usage"}, {id: "binder", label: "Team Details"}].concat(groups, [{id: "acct", label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]},
       {id: "adm", label: "Admin", items: [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]}]),
     section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   if (ME.super_admin) voiceUsageBar(pane.previousElementSibling);
   if (ME.super_admin) serverBar(pane);
+  // The menu button stays one width whatever is picked (Kevin, 2026-12-23): the choice inside a dropdown is named here instead.
+  const inGroup = groups.concat([{label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]}, {label: "Admin", items: [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]}]).find(g => g.items.some(i => i.id === section));
+  if (inGroup) document.querySelector("nav.anav").after(h(`<div class="ahead"><span class="muted">${esc(inGroup.label)}</span> <span class="muted">·</span> <strong>${esc(inGroup.items.find(i => i.id === section).label)}</strong></div>`).firstElementChild);
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "binder") return fill(pane, () => paneBinder(pane));
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
