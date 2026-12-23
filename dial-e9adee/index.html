@@ -3951,6 +3951,7 @@ async function paneBinder(pane){
       <span class="muted" style="font-size:13px;white-space:nowrap;min-width:52px">${esc(bDay(s.at))}</span>
       <span class="mono" style="font-size:14px;min-width:34px;color:${s.overall == null ? "var(--muted)" : scoreColor(s.overall)}">${s.overall == null ? "–" : s.overall.toFixed(2)}</span>
       <span style="font-size:14px;line-height:1.4;flex:1;min-width:0">${s.part ? `<strong>${esc(s.part)}.</strong> ` : ""}${s.status !== "graded" ? `<span class="muted">${s.status === "grading" ? "Being scored" : "Not scored"}</span>` : (s.passed ? `<strong style="color:var(--green-t)">Passed.</strong> ` : "") + esc(s.note || s.band || (OUTCOMES[s.outcome] || ""))}</span></button>`;
+  (d.packages || []).forEach(x => { if (x.active == null) x.active = !!((x.assessment && x.assessment.status === "ready") || x.needs || x.closed); });      // a server that has not restarted yet does not send it
   const PK = d.packages || [], usd = n => "$" + Math.round(n).toLocaleString();
   const chip = (label, done) => `<span class="pill" style="${done ? "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)" : "border:1px dashed var(--line2);background:transparent;color:var(--muted)"}">${done ? "✓ " : ""}${label}</span>`;
   const pctColor = v => v >= 50 ? "var(--green-t)" : v >= 25 ? "var(--mid, var(--text))" : "var(--amber-t)";
