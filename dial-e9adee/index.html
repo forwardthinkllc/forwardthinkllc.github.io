@@ -4018,9 +4018,10 @@ async function paneBinder(pane){
     return `<div data-tr="${esc(t.id)}" style="border-top:1px solid var(--line);padding:12px 16px${quiet ? ";opacity:.62" : ""}">
       <div class="row" style="gap:12px;align-items:center">${mark(t)}
         <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15px;line-height:1.3">${esc(t.name)}</div>
-          <div class="muted" style="font-size:13px;line-height:1.45">${esc(sub(t))}</div>${t.kind === "plan" && t.plan && !quiet ? `<div style="margin-top:5px">${shotMonths(t.plan.months)}</div>` : ""}</div>
+          <div class="muted" style="font-size:13px;line-height:1.45">${esc(sub(t))}</div></div>
         ${t.kind !== "plan" ? `<div style="min-width:46px;text-align:right;flex-shrink:0" title="${t.avg != null ? "Average score, all time" : ""}">${t.avg != null ? `<span class="mono" style="font-size:19px;font-weight:800;color:${scoreColor(t.avg)}">${num(t.avg)}</span>` : `<span class="faint">–</span>`}</div>` : ""}
         <div style="width:${t.kind === "plan" ? "auto" : "86px"};flex-shrink:0;display:flex;justify-content:flex-end">${t.kind === "plan" ? (quiet ? "" : `<button type="button" class="btn ghost small" data-plans>Open ${esc(d.name.split(/\s+/)[0])}'s plan</button>`) : more ? `<button type="button" class="btn ghost small" data-more aria-expanded="false" style="width:100%">Details</button>` : ""}</div></div>
+      ${t.kind === "plan" && t.plan && !quiet ? `<div style="margin-top:10px">${shotMonths(t.plan.months)}</div>` : ""}
       <div class="stack hidden" style="gap:10px;margin-top:12px" data-detail>
         ${t.steps && t.steps.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${t.steps.map(x => `<span class="pill" style="${x.done ? "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)" : ""}">${x.done ? "✓ " : ""}${esc(x.title)}</span>`).join("")}</div>` : ""}
         ${ses.length ? `<div>${ses.map(sesRow).join("")}</div>
