@@ -2790,7 +2790,11 @@ async function paneTabShot(pane, TEAM_ONLY){      // TEAM_ONLY: the Coaching vie
     catch(e){ if (e.message !== "signed out") alertLine(b, e.message); }
     b.disabled = false; b.textContent = old; }); };
   const alertLine = (el, msg) => { let m = el.parentElement.querySelector(".shot-err"); if (!m){ m = h(`<span class="shot-err" style="color:var(--red-t);font-size:13px"></span>`).firstElementChild; el.parentElement.appendChild(m); } m.textContent = msg; };
-  const partsBar = () => `<div class="row" style="gap:6px;flex-wrap:wrap">${S.parts.map((p, i) => `<span class="pill" style="${S.status === "talking" && i === S.part ? "background:var(--pink-bg);color:var(--pink-t);font-weight:800;border:1px solid var(--pink)" : (S.status === "talking" ? i < S.part : S.status !== "new") ? "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)" : ""}">${(S.status === "talking" ? i < S.part : S.status !== "new") ? "✓ " : ""}${esc(p.title)}</span>`).join("")}</div>`;
+  // Finished parts can be reopened (Kevin, 2026-12-23): tap one to talk it through again, then you return to where you were.
+  const partsBar = () => { const reached = S.reached == null ? (S.status === "talking" ? S.part : S.status !== "new" ? S.parts.length : 0) : S.reached;
+    return `<div class="row" style="gap:6px;flex-wrap:wrap">${S.parts.map((p, i) => { const here = S.status === "talking" && i === S.part, was = !here && i < reached, style = here ? "background:var(--pink-bg);color:var(--pink-t);font-weight:800;border:1px solid var(--pink)" : was ? "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)" : "";
+      return was && S.status === "talking" ? `<button type="button" class="pill" data-back="${esc(p.id)}" style="${style};cursor:pointer;font:inherit;font-size:inherit" title="Go back to this part">✓ ${esc(p.title)}</button>` : `<span class="pill" style="${style}">${was ? "✓ " : ""}${esc(p.title)}</span>`; }).join("")}</div>`; };
+  const goBack = async (part, el) => { if (el) el.disabled = true; try { S = await api("/api/shot/back", {body: {part}}); PRACTICES = null; draw(); } catch(e){ if (e.message !== "signed out"){ if (el){ el.disabled = false; alertLine(el, e.message); } } } };
   const headHtml = sub => `<div class="stack" style="gap:6px"><div class="eyebrow" style="color:var(--pink-t)">Follow the Money</div>
     <h1 style="margin:0;font-size:28px;font-weight:800;line-height:1.15">Call Your Shot</h1><div style="font-size:16px;line-height:1.5;color:var(--text2)">${sub}</div></div>`;
 
@@ -2804,11 +2808,16 @@ async function paneTabShot(pane, TEAM_ONLY){      // TEAM_ONLY: the Coaching vie
       ${(() => { const row = u => `<div style="padding-top:12px;border-top:1px solid var(--line)" class="stack" data-user="${u.id}"><div class="between" style="gap:10px;flex-wrap:wrap"><div><div style="font-weight:800">${esc(u.name)}${u.team && !u.mine ? ` <span class="faint" style="font-weight:600;font-size:12px">${esc(u.team)}</span>` : ""}</div>
           <div class="muted" style="font-size:13px">${u.status === "done" ? "Plan finished" + (u.month_due ? ` · ${esc((u.months.find(m => m.m === u.month_due) || {}).name || "")} check-in is due` : "") : u.status === "review" ? "Reading it over" : u.status === "talking" ? "In the conversation: " + esc(u.part || "") : u.status === "month" ? "In a monthly check-in" : "Not started"}</div><div style="margin-top:6px">${shotMonths(u.months)}</div></div>
           <div class="row" style="gap:6px;align-items:center"><input inputmode="numeric" value="${u.target || ""}" placeholder="${T.range[0]} to ${T.range[1]}" aria-label="Employees sold expected for ${esc(u.name)}" style="width:92px"><button type="button" class="btn ghost small" data-set="${u.id}">Set</button></div></div>
-        ${u.versions.map(v => files(v, u.name)).join("")}<span class="faint shot-msg" style="font-size:13px"></span></div>`;
+        ${u.versions.map(v => files(v, u.name)).join("")}${u.status !== "new" ? `<div><button type="button" class="btn ghost small" data-reset="${u.id}" data-name="${esc(u.name)}">Start their plan over</button></div>` : ""}<span class="faint shot-msg" style="font-size:13px"></span></div>`;
         // Your own team first. The super admin also has every other team, kept folded away under one line.
         const split = T.team.some(u => u.mine), mine = T.team.filter(u => u.mine || !split), rest = T.team.filter(u => split && !u.mine);
         return mine.map(row).join("") + (rest.length ? `<details style="padding-top:12px;border-top:1px solid var(--line)"><summary style="cursor:pointer;font-weight:700">Other teams · ${rest.length}</summary><div class="stack" style="gap:12px;margin-top:10px">${rest.map(row).join("")}</div></details>` : ""); })()}</div>`).firstElementChild);
     const box = document.getElementById("shotteam"); wireFiles(box);
+    box.querySelectorAll("[data-reset]").forEach(b => b.onclick = async () => { const msg = b.closest("[data-user]").querySelector(".shot-msg");
+      if (!b.dataset.armed){ b.dataset.armed = "1"; b.textContent = "Tap again to clear it"; msg.textContent = `This clears ${b.dataset.name}'s conversation, plan boxes and monthly check-ins. Their number stays. It can't be undone from here.`; setTimeout(() => { if (b.isConnected && b.dataset.armed){ delete b.dataset.armed; b.textContent = "Start their plan over"; msg.textContent = ""; } }, 8000); return; }
+      b.disabled = true;
+      try { await api(`/api/shot/reset/${b.dataset.reset}`, {method: "POST"}); PRACTICES = null; document.getElementById("shotteam").remove(); await team(); }
+      catch(e){ if (e.message !== "signed out"){ b.disabled = false; msg.textContent = e.message; } } });
     box.querySelectorAll("[data-set]").forEach(b => b.onclick = async () => { const row = b.closest("[data-user]"), msg = row.querySelector(".shot-msg"), n = parseInt(row.querySelector("input").value, 10);
       if (!n){ msg.textContent = "Type a number of employees."; return; }
       try { const r = await api(`/api/shot/target/${b.dataset.set}`, {method: "PUT", body: {ees: n}}); msg.textContent = `Saved. ${n} employees takes about ${r.math.deals} deals, ${r.math.bps} business profiles and ${r.math.dcs} discovery calls.`; }
@@ -2818,7 +2827,8 @@ async function paneTabShot(pane, TEAM_ONLY){      // TEAM_ONLY: the Coaching vie
   function chat(){
     const mine = S.messages.filter(m => S.status === "month" ? m.part === "month:" + S.month : !String(m.part || "").startsWith("month"));
     pane.replaceChildren(h(`${headHtml(S.status === "month" ? `Your ${esc(S.month_name)} check-in. A couple of questions and it's done.` : `Your business plan for ${S.year}. Just talk. I'll write the form.`)}
-      ${S.status === "talking" ? partsBar() : ""}
+      ${S.status === "talking" ? partsBar() + `<div class="faint" style="font-size:13px">${S.returning ? "You came back to this part. When you're done here, you go back to where you were." : (S.reached || S.part) > 0 ? "Tap a finished part to go back and change it." : ""}</div>` : ""}
+      ${S.status === "month" && S.redo ? `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><span class="muted" style="font-size:14px">You're correcting a check-in you already did.</span><button type="button" class="btn ghost small" id="shotcancel">Never mind, keep it as it was</button></div>` : ""}
       <div class="stack" style="gap:10px" id="shotlog">${mine.map(m => `<div style="max-width:88%;align-self:${m.role === "user" ? "flex-end" : "flex-start"};background:${m.role === "user" ? "var(--pink-bg)" : "var(--surface)"};border:1px solid ${m.role === "user" ? "var(--pink)" : "var(--line)"};border-radius:14px;padding:10px 14px;font-size:16px;line-height:1.5;white-space:pre-wrap">${esc(m.text)}</div>`).join("")}</div>
       <div class="card stack" style="gap:8px"><textarea id="shottext" rows="4" maxlength="4000" placeholder="Type your answer. Rough is fine." aria-label="Your answer" style="width:100%;font:inherit;font-size:16px;line-height:1.5;padding:10px;border:1px solid var(--line2);border-radius:10px;resize:vertical;background:var(--surface);color:var(--text)"></textarea>
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="shotsend">Send</button><span id="shotmsg" class="faint" style="font-size:13px">You can stop any time. It keeps your place.</span></div></div>`));
@@ -2829,17 +2839,20 @@ async function paneTabShot(pane, TEAM_ONLY){      // TEAM_ONLY: the Coaching vie
       catch(e){ if (e.message === "signed out") return; btn.disabled = ta.disabled = false; msg.textContent = e.message; } };
     btn.onclick = send;
     ta.onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); };
+    pane.querySelectorAll("[data-back]").forEach(b => b.onclick = () => goBack(b.dataset.back, b));
+    const cancel = document.getElementById("shotcancel"); if (cancel) cancel.onclick = async () => { cancel.disabled = true; try { S = await api("/api/shot/month/cancel", {method: "POST"}); draw(); top(); } catch(e){ if (e.message !== "signed out"){ cancel.disabled = false; msg.textContent = e.message; } } };
   }
 
   function review(editing){
+    const PART_OF = {"Last year": "lookback", "Sizing yourself up": "swot", "The goal": "goal", "Three strategies": "strategies"};
     const groups = [["Last year", ["achievements", "success_factors", "growth_gaps", "lessons", "prev_dc", "prev_bp", "prev_deals", "prev_ees", "prev_sam"]], ["Sizing yourself up", ["strengths", "weaknesses", "opportunities", "threats"]],
       ["The goal", ["goal", "goal_dc", "goal_bp", "goal_deals", "goal_ees", "action_1", "action_2", "action_3"]], ["Three strategies", ["retention_risk", "retention_build", "referral", "reengage_who", "reengage_how", "reengage_new"]]];
     const by = Object.fromEntries(S.boxes.map(b => [b.key, b]));
     pane.replaceChildren(h(`${headHtml(editing ? "Change anything, then remake your plan. The new version replaces the old one." : "Here is your plan as I wrote it. Read it over and change anything that isn't right. It saves as you go.")}
-      ${groups.map(([title, keys]) => `<div class="card stack" style="gap:12px"><div style="font-weight:800;font-size:18px">${title}</div>
+      ${groups.map(([title, keys]) => `<div class="card stack" style="gap:12px"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:18px">${title}</div><button type="button" class="btn ghost small" data-back="${PART_OF[title]}">Talk this through again</button></div>
         ${keys.map(k => by[k]).filter(Boolean).map(b => `<label class="stack" style="gap:4px"><span style="font-weight:700;font-size:14px">${esc(b.label)}</span>
           ${b.max <= 20 ? `<input data-box="${b.key}" value="${esc(b.text)}" maxlength="${b.max}" style="max-width:160px">` : `<textarea data-box="${b.key}" rows="${b.max > 600 ? 6 : 4}" maxlength="${b.max}" style="width:100%;font:inherit;font-size:15px;line-height:1.5;padding:10px;border:1px solid var(--line2);border-radius:10px;resize:vertical;background:var(--surface);color:var(--text)">${esc(b.text)}</textarea>`}</label>`).join("")}</div>`).join("")}
-      <div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:18px">Partnerships</div>
+      <div class="card stack" style="gap:8px"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:18px">Partnerships</div><button type="button" class="btn ghost small" data-back="partners">Talk this through again</button></div>
         ${S.partners.length ? S.partners.map(p => `<div style="font-size:15px;line-height:1.5"><strong>${esc(p.group)}${p.items.length ? ": " + esc(p.items.join(", ")) : ""}.</strong> ${esc(p.contact_outcome)} <span class="muted">${esc(p.quarters.join(", "))}</span></div>`).join("") : `<div class="muted">None listed.</div>`}</div>
       <div class="card stack" style="gap:8px"><div style="font-size:15px;line-height:1.5">The monthly and quarterly check-ins print blank. You fill those in as the year goes.</div>
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="shotfinish">${editing ? "Remake my plan" : "Finish and make my plan"}</button>${editing ? `<button type="button" class="btn ghost" id="shotback">Back</button>` : ""}<span id="shotmsg" class="faint" style="font-size:13px"></span></div></div>`));
@@ -2848,6 +2861,7 @@ async function paneTabShot(pane, TEAM_ONLY){      // TEAM_ONLY: the Coaching vie
     fin.onclick = async () => { fin.disabled = true; document.getElementById("shotmsg").textContent = "Writing your one-page summary. About 20 seconds.";
       try { S = await api("/api/shot/finish", {method: "POST"}); PRACTICES = null; draw(); top(); } catch(e){ if (e.message === "signed out") return; fin.disabled = false; document.getElementById("shotmsg").textContent = e.message; } };
     const back = document.getElementById("shotback"); if (back) back.onclick = () => { draw(); top(); };
+    pane.querySelectorAll("[data-back]").forEach(b => b.onclick = () => goBack(b.dataset.back, b));
   }
 
   function done(){
@@ -2856,7 +2870,8 @@ async function paneTabShot(pane, TEAM_ONLY){      // TEAM_ONLY: the Coaching vie
     pane.replaceChildren(h(`${headHtml(`Your ${S.year} plan is written.`)}
       <div class="card stack" style="gap:8px"><div class="between" style="gap:10px;flex-wrap:wrap"><div style="font-weight:800;font-size:16px">Monthly check-ins</div>${shotMonths(S.months)}</div>
         <div class="muted" style="font-size:14px;line-height:1.5">On the first of each month, tell me how the last one came out. I work out what's left for the year and fill in that month's row on your plan. At the end of each quarter your one-page summary is rewritten too.</div>
-        ${lastM && !S.month_due ? `<div style="font-size:15px;line-height:1.5"><strong>Where you stand.</strong> ${esc(lastM.text)}</div>` : ""}</div>
+        ${lastM && !S.month_due ? `<div style="font-size:15px;line-height:1.5"><strong>Where you stand.</strong> ${esc(lastM.text)}</div>` : ""}
+        ${S.months.some(m => m.done) ? `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="muted" style="font-size:14px">Wrong numbers in a month?</span><select id="shotredom" aria-label="Month to redo" style="width:auto">${S.months.filter(m => m.done).map(m => `<option value="${m.m}">${esc(m.name)}</option>`).join("")}</select><button type="button" class="btn ghost small" id="shotredo">Redo that check-in</button></div>` : ""}</div>
       ${S.month_due ? `<div class="card stack hl" style="gap:8px;align-items:flex-start"><div style="font-weight:800;font-size:18px">Your ${esc(S.month_due_name)} check-in is due</div><div style="font-size:15px;line-height:1.5">${S.month_due % 3 === 0 ? "This one closes the quarter, so there are a few more questions and you get a fresh one-page summary." : "Your numbers for the month and one question. About a minute."}</div><button type="button" class="btn" id="shotq">Start the check-in</button></div>` : ""}
       <div class="card stack" style="gap:12px"><div style="font-weight:800;font-size:18px">Print these</div>
         ${cur ? files(cur) : `<div class="muted">Nothing made yet.</div>`}
@@ -2865,6 +2880,7 @@ async function paneTabShot(pane, TEAM_ONLY){      // TEAM_ONLY: the Coaching vie
       ${older.length ? `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">Earlier versions</div>${older.map(v => files(v)).join("")}</div>` : ""}`));
     wireFiles(pane);
     document.getElementById("shotedit").onclick = () => { review(true); top(); };
+    const redo = document.getElementById("shotredo"); if (redo) redo.onclick = async () => { redo.disabled = true; try { S = await api("/api/shot/month/redo", {body: {m: +document.getElementById("shotredom").value}}); draw(); } catch(e){ if (e.message !== "signed out"){ redo.disabled = false; alertLine(redo, e.message); } } };
     const q = document.getElementById("shotq"); if (q) q.onclick = async () => { q.disabled = true; try { S = await api("/api/shot/month", {method: "POST"}); draw(); } catch(e){ if (e.message !== "signed out"){ q.disabled = false; alertLine(q, e.message); } } };
     team();
   }
