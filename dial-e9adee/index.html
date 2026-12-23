@@ -3860,6 +3860,43 @@ function teamPicker(T){
 }
 function wireTeamPicker(){ const s = document.getElementById("tsel"); if (s) s.onchange = e => { store.set("dial_team", e.target.value); renderHome(); }; }
 
+// Coaching: one rep's Call Your Shot plan, to read (Kevin, 2026-12-23). Opened from the Binder. Nothing here changes the plan.
+async function paneShotRep(pane, uid){
+  let P;
+  try { P = await api(`/api/shot/plan/${uid}`); }
+  catch(e){ if (e.message === "signed out") return; pane.replaceChildren(h(`<div class="card stack" style="gap:10px"><div style="font-size:15px;line-height:1.5">This rep's plan page isn't available yet. It turns on with the next server restart. Their plan and one-page summary are on the team page for now.</div><div><button type="button" class="btn ghost small" id="sprteam">Open the team's plans</button></div></div>`)); document.getElementById("sprteam").onclick = () => go("#/admin/shot"); return; }
+  const first = P.name.split(/\s+/)[0], v = P.versions[0], older = P.versions.slice(1);
+  const state = P.status === "done" ? "Plan finished" + (P.month_due ? `. ${P.month_due_name} check-in is due` : "") : P.status === "review" ? "Reading it over before finishing" : P.status === "talking" ? "In the conversation: " + (P.part || "") : P.status === "month" ? "In a monthly check-in" : "Not started";
+  const files = (x, lead) => `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn ${lead ? "" : "ghost "}small" data-plan="${x.id}">The plan (PDF)</button><button type="button" class="btn ghost small" data-one="${x.id}">One-page summary (PDF)</button><span class="muted" style="font-size:13px">${esc(x.label)} · ${fmtDate(x.created_at)}</span></div>`;
+  const groups = [["Last year", ["achievements", "success_factors", "growth_gaps", "lessons", "prev_dc", "prev_bp", "prev_deals", "prev_ees", "prev_sam"]], ["Sizing themselves up", ["strengths", "weaknesses", "opportunities", "threats"]],
+    ["The goal", ["goal", "goal_dc", "goal_bp", "goal_deals", "goal_ees", "action_1", "action_2", "action_3"]], ["Three strategies", ["retention_risk", "retention_build", "referral", "reengage_who", "reengage_how", "reengage_new"]]];
+  const by = Object.fromEntries(P.boxes.map(b => [b.key, b])), short = k => by[k] && by[k].max <= 20;
+  pane.replaceChildren(h(`
+    <div><button type="button" class="btn ghost small" id="sprback">← Back to ${esc(first)}'s tab</button></div>
+    <div class="card stack" style="gap:12px"><div><h2 style="margin:0;font-size:24px;font-weight:800">${esc(P.name)}: Call Your Shot ${P.year}</h2>
+        <div class="muted" style="font-size:14px">${esc(state)}${P.target ? ` · number for the year: ${P.target} EEs` : " · no number set"}</div></div>
+      <div>${shotMonths(P.months)}</div>
+      ${v ? files(v, true) : `<div class="muted" style="font-size:14px">No printable plan yet. It is made when ${esc(first)} finishes the conversation.</div>`}
+      <div class="faint shot-msg" style="font-size:13px" id="sprmsg"></div></div>
+    ${P.actuals.length ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:17px">Monthly check-ins</div>
+      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:420px"><thead><tr style="text-align:right;color:var(--muted);font-size:12px"><th style="text-align:left;padding:4px 6px 4px 0">Month</th><th style="padding:4px 6px">DCs</th><th style="padding:4px 6px">BPs</th><th style="padding:4px 6px">Deals</th><th style="padding:4px 6px">EEs</th><th style="padding:4px 6px">SAM</th><th style="padding:4px 0 4px 6px">EEs left</th></tr></thead>
+        <tbody>${P.actuals.map(m => `<tr style="border-top:1px solid var(--line);text-align:right"><td style="text-align:left;padding:6px 6px 6px 0;font-weight:700">${esc(m.name)}</td><td class="mono" style="padding:6px">${m.dc}</td><td class="mono" style="padding:6px">${m.bp}</td><td class="mono" style="padding:6px">${m.deals}</td><td class="mono" style="padding:6px">${m.ees}</td><td class="mono" style="padding:6px">${m.sam}</td><td class="mono" style="padding:6px 0 6px 6px">${m.left_ees == null ? "–" : m.left_ees}</td></tr>${m.note ? `<tr><td colspan="7" class="muted" style="font-size:13px;line-height:1.45;padding:0 0 8px">${esc(m.note)}</td></tr>` : ""}`).join("")}</tbody></table></div></div>` : ""}
+    ${P.boxes.some(b => b.text) ? groups.map(([title, keys]) => { const rows = keys.map(k => by[k]).filter(b => b && b.text); if (!rows.length) return "";
+      const nums = rows.filter(b => short(b.key)), text = rows.filter(b => !short(b.key));
+      return `<div class="card stack" style="gap:12px"><div style="font-weight:800;font-size:17px">${title}</div>
+        ${nums.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px 16px">${nums.map(b => `<div><div class="muted" style="font-size:12px;font-weight:700">${esc(b.label)}</div><div style="font-size:18px;font-weight:800">${esc(b.text)}</div></div>`).join("")}</div>` : ""}
+        ${text.map(b => `<div><div style="font-weight:700;font-size:14px">${esc(b.label)}</div><div style="font-size:15px;line-height:1.55;margin-top:2px;white-space:pre-wrap">${esc(b.text)}</div></div>`).join("")}</div>`; }).join("")
+      + (P.partners.length ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:17px">Partnerships</div>${P.partners.map(p => `<div style="font-size:15px;line-height:1.5"><strong>${esc(p.group)}${p.items.length ? ": " + esc(p.items.join(", ")) : ""}.</strong> ${esc(p.contact_outcome)} <span class="muted">${esc(p.quarters.join(", "))}</span></div>`).join("")}</div>` : "")
+      : `<div class="card muted">${P.status === "new" ? `${esc(first)} hasn't started the plan.` : "Nothing is written yet."}</div>`}
+    ${older.length ? `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">Earlier versions</div>${older.map(x => files(x, false)).join("")}</div>` : ""}
+    <div class="faint" style="font-size:13px">This page is for reading. To set ${esc(first)}'s number or start the plan over, use Call Your Shot in the Coaching menu, under Follow the Money.</div>`));
+  document.getElementById("sprback").onclick = () => go(`#/admin/binder/${uid}`);
+  pane.querySelectorAll("[data-plan],[data-one]").forEach(b => b.onclick = async () => { const old = b.textContent, msg = document.getElementById("sprmsg"); b.disabled = true; b.textContent = "Making it..."; msg.textContent = "";
+    try { if (b.dataset.plan) await shotFile(`/api/shot/version/${b.dataset.plan}/plan.pdf`, `Seller Business Plan ${P.year} - ${P.name}.pdf`); else await shotOnePager(b.dataset.one); }
+    catch(e){ if (e.message !== "signed out") msg.textContent = e.message; }
+    b.disabled = false; b.textContent = old; });
+}
+
 // ----------------------------------------------------------------------- Coaching: the Binder, one tab per rep
 // Coaching by person instead of by topic (Kevin, 2026-12-22). A Team tab with every rep in one table, then a tab per
 // rep: where they stand in each section of the site, one line per practice with its runs behind it, their Call Your
@@ -3917,7 +3954,7 @@ async function paneBinder(pane){
   const where = t => t.kind === "plan" ? planText(t.plan)
     : t.passed != null ? (t.state === "passed" ? "Passed" : t.steps ? `${t.steps_done} of ${t.steps.length} parts` : t.state === "started" ? "Started" : "Not started")
     : t.tries ? "" : t.on ? "Never run" : "Not switched on";
-  const sub = t => [where(t), t.scored ? `${t.scored} scored` : "", t.avg != null ? `avg ${num(t.avg)}` : "", t.best != null && t.scored > 1 ? `best ${num(t.best)}` : "", t.last_score != null && t.scored > 1 ? `last ${num(t.last_score)}` : "",
+  const sub = t => [where(t), t.scored ? `${t.scored} scored` : "", t.best != null && t.scored > 1 ? `best ${num(t.best)}` : "", t.last_score != null && t.scored > 1 ? `last ${num(t.last_score)}` : "",
     t.tries > t.scored ? `${t.tries - t.scored} not scored` : "", t.level || "", t.last ? bDay(t.last) : ""].filter(Boolean).join(" · ");
   const csv = () => { const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
     const rows = [["Section", "Practice", "Part", "Date", "Score", "Passed", "Result", "Note"]].concat(d.sections.flatMap(s => s.lines.flatMap(t => (t.sessions || []).filter(x => x.status === "graded").map(x => [s.title, t.name, x.part || "", (x.at || "").slice(0, 10), x.overall ?? "", x.passed ? "yes" : "", x.band || "", x.note || ""]))));
@@ -3982,9 +4019,9 @@ async function paneBinder(pane){
       <div class="row" style="gap:12px;align-items:center">${mark(t)}
         <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15px;line-height:1.3">${esc(t.name)}</div>
           <div class="muted" style="font-size:13px;line-height:1.45">${esc(sub(t))}</div></div>
-        ${more && !(t.kind === "plan" && quiet) ? `<button type="button" class="btn ghost small" data-more aria-expanded="false">Details</button>` : ""}</div>
+        ${t.kind === "plan" ? (quiet ? "" : `<button type="button" class="btn ghost small" data-plans>Open ${esc(d.name.split(/\s+/)[0])}'s plan</button>`) : more ? `<button type="button" class="btn ghost small" data-more aria-expanded="false">Details</button>` : ""}
+        ${t.kind !== "plan" ? `<div style="min-width:46px;text-align:right;flex-shrink:0" title="${t.avg != null ? "Average score, all time" : ""}">${t.avg != null ? `<span class="mono" style="font-size:19px;font-weight:800;color:${scoreColor(t.avg)}">${num(t.avg)}</span>` : `<span class="faint">–</span>`}</div>` : ""}</div>
       <div class="stack hidden" style="gap:10px;margin-top:12px" data-detail>
-        ${t.kind === "plan" && t.plan ? `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">${shotMonths(t.plan.months)}<span class="muted" style="font-size:14px">${t.plan.target ? `Number: ${t.plan.target} EEs.` : "No number set."}</span><button type="button" class="btn ghost small" data-plans>Open the team's plans</button></div>` : ""}
         ${t.steps && t.steps.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${t.steps.map(x => `<span class="pill" style="${x.done ? "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)" : ""}">${x.done ? "✓ " : ""}${esc(x.title)}</span>`).join("")}</div>` : ""}
         ${ses.length ? `<div>${ses.map(sesRow).join("")}</div>
           <div class="row" style="gap:8px;flex-wrap:wrap">${ses.length > SHOW ? `<button type="button" class="btn ghost small" data-all>Show all ${ses.length}</button>` : ""}${t.scored ? `<button type="button" class="btn ghost small" data-sum>Coaching summary: this one</button>` : ""}</div><div class="stack hidden" style="gap:12px" data-sumbox></div>`
@@ -4050,7 +4087,7 @@ async function paneBinder(pane){
     if (more) more.onclick = () => { const open = det.classList.toggle("hidden") === false; more.setAttribute("aria-expanded", String(open)); more.textContent = open ? "Hide" : "Details"; };
     const all = row.querySelector("[data-all]"); if (all) all.onclick = () => { row.querySelectorAll("[data-extra]").forEach(x => x.classList.remove("hidden")); all.remove(); };
     const sum = row.querySelector("[data-sum]"); if (sum) sum.onclick = () => summarize(row.dataset.tr, row.querySelector("[data-sumbox]"), sum);
-    const plans = row.querySelector("[data-plans]"); if (plans) plans.onclick = () => go("#/admin/shot");
+    const plans = row.querySelector("[data-plans]"); if (plans) plans.onclick = () => go(`#/admin/shot/${uid}`);
     row.querySelectorAll("[data-ses]:not([disabled])").forEach(b => b.onclick = () => renderDebrief(+b.dataset.ses));
   });
 }
@@ -4173,7 +4210,7 @@ async function renderAdminPage(section, tab){
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "binder") return fill(pane, () => paneBinder(pane));
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
-  if (section === "shot") return fill(pane, () => paneTabShot(pane, true));
+  if (section === "shot"){ const one = location.hash.split("/")[3] || ""; return fill(pane, () => /^\d+$/.test(one) ? paneShotRep(pane, one) : paneTabShot(pane, true)); }
   if (section === "people") return fill(pane, () => panePeople(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
   if (section === "archive") return fill(pane, () => paneAssessments(pane, true));
