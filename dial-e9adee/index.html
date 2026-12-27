@@ -4253,7 +4253,8 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const FLAT = ["usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : []);
+  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}] : []);
+  const FLAT = ["usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office"] : []);
   if (!section || (!FLAT.includes(section) && !avail.find(p => p.id === section))) return go("#/admin/usage");
   // The menu follows the four sections on the home page: one dropdown per section, holding that section's practices
   // (and Prospector under Prospecting). Usage, Reports and People & teams stay as plain buttons. It wraps on small
@@ -4269,18 +4270,19 @@ async function renderAdminPage(section, tab){
   const skills = groups.find(g => g.id === "money");
   if (skills) skills.items.unshift({id: "newbpa", label: "New BPA Training"}); else groups.push({id: "money", label: "Skills Training", items: [{id: "newbpa", label: "New BPA Training"}]});
   pane.before(adminNav([{id: "usage", label: "Usage"}, {id: "binder", label: "Team Details"}].concat(groups, [{id: "acct", label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]},
-      {id: "adm", label: "Admin", items: [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]}]),
+      {id: "adm", label: "Admin", items: ADMIN_ITEMS}]),
     section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   if (ME.super_admin) voiceUsageBar(pane.previousElementSibling);
   if (ME.super_admin) serverBar(pane);
   // The menu button stays one width whatever is picked (Kevin, 2026-12-23): the choice inside a dropdown is named here instead.
-  const inGroup = groups.concat([{label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]}, {label: "Admin", items: [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}]}]).find(g => g.items.some(i => i.id === section));
+  const inGroup = groups.concat([{label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]}, {label: "Admin", items: ADMIN_ITEMS}]).find(g => g.items.some(i => i.id === section));
   if (inGroup) document.querySelector("nav.anav").after(h(`<div class="ahead"><span class="muted">${esc(inGroup.label)}</span> <span class="muted">·</span> <strong>${esc(inGroup.items.find(i => i.id === section).label)}</strong></div>`).firstElementChild);
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "binder") return fill(pane, () => paneBinder(pane));
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
   if (section === "shot"){ const one = location.hash.split("/")[3] || ""; return fill(pane, () => /^\d+$/.test(one) ? paneShotRep(pane, one) : paneTabShot(pane, true)); }
   if (section === "people") return fill(pane, () => panePeople(pane));
+  if (section === "office") return fill(pane, () => paneOffice(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
   if (section === "archive") return fill(pane, () => paneAssessments(pane, true));
   if (section === "research") return fill(pane, () => paneTeamResearch(pane));
@@ -5722,6 +5724,70 @@ async function renderDebrief(id, a){
   const next = document.getElementById("next");
   if (next) next.onclick = () => go(`#/p/${a.practice || "cold_call"}/practice`);
   window.scrollTo(0,0);
+}
+
+// ======================================================================= Admin: the office budget and out-of-market splits (super admin only)
+// Twelve months of employees sold. The budget is the office's goal and also the weight of each month: the Annual Plan widget
+// measures employees sold against it. Splits count for the office only, never for a rep.
+let OFFICE_YEAR = null;
+async function paneOffice(pane){
+  const MN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const now = new Date(), y0 = now.getFullYear();
+  if (!OFFICE_YEAR) OFFICE_YEAR = now.getMonth() >= 10 ? y0 + 1 : y0;
+  const D = await api(`/api/admin/office/${OFFICE_YEAR}`);
+  const num = v => { const t = String(v).replace(/[,\s$]/g, ""); return t === "" ? null : /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
+  const show = v => v == null ? "" : String(v), fmt = v => (Math.round(v * 10) / 10).toLocaleString();
+  const td = 'style="padding:5px 8px"', box = (kind, i, v, label) => `<input inputmode="decimal" data-${kind}="${i}" value="${show(v)}" aria-label="${label}" style="width:104px;padding:9px 10px;text-align:right">`;
+  pane.replaceChildren(h(`
+    <div class="card stack" style="gap:14px">
+      <div class="between" style="flex-wrap:wrap;gap:12px"><div style="flex:1 1 380px"><div style="font-weight:800;font-size:18px">Office budget and splits</div>
+        <div class="muted" style="font-size:14px;line-height:1.5;margin-top:4px">All numbers are employees sold. Each month's share of the budget sets how much of a rep's yearly number should be sold by then. Splits count toward the office total only. Only you can see this page.</div></div>
+        <select id="ofyear" aria-label="Year" style="width:120px">${[...new Set([y0, y0 + 1, OFFICE_YEAR])].sort().map(y => `<option${y === OFFICE_YEAR ? " selected" : ""}>${y}</option>`).join("")}</select></div>
+      <div class="stack" style="gap:10px;padding:14px;border:1px dashed var(--line2);border-radius:12px">
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><label class="btn ghost small" style="display:inline-flex;align-items:center;cursor:pointer">Upload the budget<input type="file" id="offile" accept=".xlsx,.csv,.tsv,.txt" style="position:absolute;width:1px;height:1px;opacity:0;padding:0"></label>
+          <span class="muted" style="font-size:14px">Excel or CSV with January to December. Or paste the rows here:</span></div>
+        <div class="row" style="gap:8px"><input id="ofpaste" placeholder="Paste twelve months copied from Excel" aria-label="Paste the budget" style="flex:1"><button type="button" class="btn ghost small" id="ofread">Read it</button></div>
+        <div id="ofnote" role="status" style="font-size:14px"></div></div>
+      <div class="scroll-x"><table style="min-width:620px"><thead><tr><th>Month</th><th>Budget</th><th>Share of year</th><th>Splits</th><th>Your reps</th><th>Office total</th></tr></thead>
+        <tbody>${MN.map((m, i) => `<tr><td ${td}>${m}</td><td ${td}>${box("b", i, D.months[i], m + " budget")}</td><td ${td} class="mono" data-w="${i}"></td><td ${td}>${box("s", i, D.splits[i], m + " splits")}</td><td ${td} class="mono">${fmt(D.reps[i])}</td><td ${td} class="mono" data-t="${i}"></td></tr>`).join("")}
+        <tr style="font-weight:800"><td ${td}>Year</td><td ${td}><input inputmode="decimal" id="ofannual" value="${show(D.annual)}" aria-label="Budget for the year" style="width:104px;padding:9px 10px;text-align:right;font-weight:800"></td><td ${td} class="mono" id="ofw"></td><td ${td} class="mono" id="ofs"></td><td ${td} class="mono">${fmt(D.reps.reduce((a, b) => a + b, 0))}</td><td ${td} class="mono" id="oft"></td></tr></tbody></table></div>
+      <div id="ofcheck" style="font-size:14px;color:var(--amber-t);font-weight:600"></div>
+      <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap"><button type="button" class="btn" id="ofsave" style="width:auto">Save</button><span id="ofmsg" role="status" class="muted" style="font-size:14px">${D.at ? "Last saved " + esc(fmtDate(D.at)) : "Nothing saved for this year yet."}</span></div>
+      <div class="muted" style="font-size:13.5px;line-height:1.5">On pace for discovery calls and BPs doesn't use the budget: every rep owes ${D.dc_min} calls and ${D.bp_min} BPs each month, and an extra one later makes up for an earlier shortage. Rep numbers come from their monthly check-ins.</div>
+    </div>`));
+  const $ = id => document.getElementById(id), all = k => [...pane.querySelectorAll(`[data-${k}]`)];
+  let annualTouched = D.annual != null, dirty = false;
+  const draw = () => {
+    const b = all("b").map(e => num(e.value)), s = all("s").map(e => num(e.value)), sum = v => v.reduce((a, x) => a + (x || 0), 0), total = sum(b);
+    if (!annualTouched) $("ofannual").value = total ? show(Math.round(total * 100) / 100) : "";
+    b.forEach((v, i) => { pane.querySelector(`[data-w="${i}"]`).textContent = total ? (100 * (v || 0) / total).toFixed(1) + "%" : "";
+      pane.querySelector(`[data-t="${i}"]`).textContent = fmt(D.reps[i] + (s[i] || 0)); });
+    $("ofw").textContent = total ? "100%" : ""; $("ofs").textContent = fmt(sum(s)); $("oft").textContent = fmt(sum(D.reps) + sum(s));
+    const bad = [...all("b"), ...all("s"), $("ofannual")].filter(e => { const x = Number.isNaN(num(e.value)); e.style.borderColor = x ? "var(--red)" : ""; return x; });
+    const year = num($("ofannual").value);
+    $("ofcheck").textContent = bad.length ? "Use numbers only in the boxes outlined in red." : year != null && total && Math.abs(year - total) >= 0.5 ? `The months add up to ${fmt(total)}, but the year says ${fmt(year)}. The office is measured against the year; the months set the weighting.` : "";
+    $("ofsave").disabled = bad.length > 0;
+  };
+  pane.oninput = e => { if (e.target.matches("[data-b],[data-s],#ofannual")){ if (e.target.id === "ofannual") annualTouched = e.target.value.trim() !== ""; dirty = true; $("ofmsg").textContent = "Not saved yet."; draw(); } };
+  $("ofyear").onchange = e => { if (dirty && !confirm("Leave without saving your changes?")){ e.target.value = OFFICE_YEAR; return; } OFFICE_YEAR = Number(e.target.value); fill(pane, () => paneOffice(pane)); };
+  const take = async (body, from) => {
+    const note = $("ofnote"); note.style.color = ""; note.textContent = "Reading...";
+    try { const r = await api("/api/admin/office/read", {body});
+      all("b").forEach((e, i) => { e.value = show(r.months[i]); }); annualTouched = r.annual != null; if (annualTouched) $("ofannual").value = show(r.annual);
+      dirty = true; draw(); note.style.color = "var(--green-t)"; note.textContent = `Filled in from ${from}. Check the numbers, then save.`; $("ofmsg").textContent = "Not saved yet."; }
+    catch(e){ if (e.message === "signed out") return; note.style.color = "var(--red-t)"; note.textContent = e.message; }
+  };
+  $("offile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    if (f.size > 2.5e6){ $("ofnote").style.color = "var(--red-t)"; $("ofnote").textContent = "That file is over 2.5 MB. Copy the budget rows and paste them instead."; return; }
+    const rd = new FileReader(); rd.onload = () => take({name: f.name.slice(0, 200), data: String(rd.result).split(",")[1] || ""}, f.name); rd.readAsDataURL(f); };
+  $("ofpaste").onpaste = e => { const t = (e.clipboardData || {getData: () => ""}).getData("text"); if (/[\t\n]/.test(t)){ e.preventDefault(); take({text: t}, "what you pasted"); } };      // a text box would drop the line breaks
+  $("ofread").onclick = () => { const t = $("ofpaste").value.trim(); if (t) take({text: t.replace(/ +/g, "\t")}, "what you pasted"); };
+  $("ofsave").onclick = async () => { const b = $("ofsave"); b.disabled = true; $("ofmsg").textContent = "Saving...";
+    try { await api(`/api/admin/office/${OFFICE_YEAR}`, {method: "PUT", body: {months: all("b").map(e => num(e.value)), annual: num($("ofannual").value), splits: all("s").map(e => num(e.value))}});
+      dirty = false; $("ofmsg").textContent = "Saved. The Annual Plan widget picks it up at its next update."; }
+    catch(e){ if (e.message !== "signed out") $("ofmsg").textContent = e.message; }
+    b.disabled = false; };
+  draw();
 }
 
 // ======================================================================= boot
