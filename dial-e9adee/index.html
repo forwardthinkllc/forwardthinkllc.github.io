@@ -456,6 +456,7 @@ const ICON = {
 
 // ======================================================================= auth screens
 function renderLogin(msg){
+  setManifest(false);
   $app.className = "wrap narrow";
   $app.replaceChildren(h(`
     <div class="stack" style="margin-top:8vh">
@@ -564,6 +565,46 @@ async function renderHome(){
   }
 }
 
+// ---- Super admin only: installing Sales Tools as an app, and the numbers behind the tablet widgets ----
+// The browser only offers an install when the page carries a manifest. It is added after the super admin signs in and
+// taken away at sign-out, so nobody else gets an install button or prompt.
+let INSTALL = null;
+const isInstalled = () => matchMedia("(display-mode: standalone)").matches;
+function setManifest(on){
+  const el = document.getElementById("appmanifest");
+  if (on && !el){ const l = document.createElement("link"); l.id = "appmanifest"; l.rel = "manifest"; l.href = "app.webmanifest"; document.head.append(l); }
+  if (!on && el){ el.remove(); INSTALL = null; }
+}
+function showInstall(){ const b = document.getElementById("install"); if (b) b.hidden = !INSTALL || isInstalled(); }
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  if (!(ME && ME.super_admin)) return;
+  INSTALL = e; showInstall();
+});
+window.addEventListener("appinstalled", () => { INSTALL = null; showInstall(); });
+async function doInstall(){
+  if (!INSTALL) return;
+  const e = INSTALL; INSTALL = null;
+  try { await e.prompt(); await e.userChoice; } catch(x){}
+  showInstall();
+}
+// Prospector idle counts live in the lead sheet, which the practice server can't read. When the super admin has the page
+// open it passes the counts along (rep and two numbers, no companies). Quiet: a failure here never shows or signs anyone out.
+let PULSE_TRIED = 0;
+async function sendIdle(reps){
+  await api("/api/admin/widget/idle", {body: {reps: reps.filter(r => r.rep !== "(open pool)").map(r => ({rep: String(r.rep), idle_leads: r.idle_leads || 0, idle_days: r.idle_days || 0}))}, noAuthRedirect: true});
+  store.set("dial_pulse_at", String(Date.now()));
+}
+async function pulseSync(){
+  if (!(ME && ME.super_admin && PROS_API) || Date.now() - PULSE_TRIED < 5 * 60e3 || Date.now() - Number(store.get("dial_pulse_at") || 0) < 30 * 60e3) return;
+  PULSE_TRIED = Date.now();
+  try {
+    const res = await fetch(PROS_API, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({t: TOKEN, action: "coaching"})});
+    const d = await res.json();
+    if (d && d.ok) await sendIdle(d.summary.reps);
+  } catch(e){}
+}
+
 // The bar at the top of every signed-in page.
 function pageShell({wide, title, sub, back, extra, brand}){
   $app.className = "wrap" + (wide ? " wide" : "");
@@ -578,6 +619,7 @@ function pageShell({wide, title, sub, back, extra, brand}){
           <div style="font-size:15px;font-weight:700;margin-top:2px">${esc(ME.name)}${ME.team_code || ME.super_admin ? `<span class="faint" style="font-size:12px;font-weight:600;white-space:nowrap"> · ${ME.super_admin ? "Super admin" : esc(ME.team_code)}</span>` : ""}</div>
         </button>
         <div class="row" style="gap:8px;flex-shrink:0">
+          ${ME.super_admin ? `<button id="install" class="btn ghost small" type="button" hidden>Install</button>` : ""}
           ${ME.role === "admin" ? `<button id="coach" class="btn ghost small" type="button">${onAdmin ? "My practice" : "Coaching"}</button>` : ""}
           <button id="out" class="btn ghost small" type="button">Sign out</button>
         </div>
@@ -592,6 +634,8 @@ function pageShell({wide, title, sub, back, extra, brand}){
   const coach = document.getElementById("coach");
   if (coach) coach.onclick = () => go(onAdmin ? "#/" : "#/admin");
   if (back) document.getElementById("back").onclick = () => go(back.hash);
+  setManifest(!!ME.super_admin);
+  if (ME.super_admin){ document.getElementById("install").onclick = doInstall; showInstall(); pulseSync(); }
   return document.getElementById("pane");
 }
 function tabBar(tabs, current, hashFor){
@@ -3676,6 +3720,7 @@ function prosPanel(slot, kind, save, rerender){
 async function paneProspectorAdmin(pane){
   // One request for the summary and the lead list (without the long email text), so the page opens in one step.
   const d = await papi("coaching"), qd = d;
+  if (ME.super_admin) sendIdle(d.summary.reps).catch(() => {});
   const reps = d.summary.reps.sort((a, b) => a.rep === "(open pool)" ? 1 : b.rep === "(open pool)" ? -1 : a.rep.localeCompare(b.rep));
   const tot = k => reps.reduce((n, r) => n + (r[k] || 0), 0);
   const st = d.summary.stages || {};
