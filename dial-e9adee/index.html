@@ -5726,9 +5726,9 @@ async function renderDebrief(id, a){
   window.scrollTo(0,0);
 }
 
-// ======================================================================= Admin: the office budget and out-of-market splits (super admin only)
+// ======================================================================= Admin: the office budget and OOM Adds, employees from out-of-market splits (super admin only)
 // Twelve months of employees sold. The budget is the office's goal and also the weight of each month: the Annual Plan widget
-// measures employees sold against it. Splits count for the office only, never for a rep.
+// measures employees sold against it. OOM Adds count for the office only, never for a rep.
 let OFFICE_YEAR = null;
 async function paneOffice(pane){
   const MN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -5740,20 +5740,15 @@ async function paneOffice(pane){
   const td = 'style="padding:5px 8px"', box = (kind, i, v, label) => `<input inputmode="decimal" data-${kind}="${i}" value="${show(v)}" aria-label="${label}" style="width:104px;padding:9px 10px;text-align:right">`;
   pane.replaceChildren(h(`
     <div class="card stack" style="gap:14px">
-      <div class="between" style="flex-wrap:wrap;gap:12px"><div style="flex:1 1 380px"><div style="font-weight:800;font-size:18px">Office budget and splits</div>
-        <div class="muted" style="font-size:14px;line-height:1.5;margin-top:4px">All numbers are employees sold. Each month's share of the budget sets how much of a rep's yearly number should be sold by then. Splits count toward the office total only. Only you can see this page.</div></div>
+      <div class="between" style="flex-wrap:wrap;gap:12px"><div style="flex:1 1 380px"><div style="font-weight:800;font-size:18px">Office budget and OOM Adds</div>
+        <div class="muted" style="font-size:14px;line-height:1.5;margin-top:4px">All numbers are employees sold. Each month's share of the budget sets how much of a rep's yearly number should be sold by then. OOM Adds count toward the office total only. Only you can see this page.</div></div>
         <select id="ofyear" aria-label="Year" style="width:120px">${[...new Set([y0, y0 + 1, OFFICE_YEAR])].sort().map(y => `<option${y === OFFICE_YEAR ? " selected" : ""}>${y}</option>`).join("")}</select></div>
-      <div class="stack" style="gap:10px;padding:14px;border:1px dashed var(--line2);border-radius:12px">
-        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><label class="btn ghost small" style="display:inline-flex;align-items:center;cursor:pointer">Upload the budget<input type="file" id="offile" accept=".xlsx,.csv,.tsv,.txt" style="position:absolute;width:1px;height:1px;opacity:0;padding:0"></label>
-          <span class="muted" style="font-size:14px">Excel or CSV with January to December. Or paste the rows here:</span></div>
-        <div class="row" style="gap:8px"><input id="ofpaste" placeholder="Paste twelve months copied from Excel" aria-label="Paste the budget" style="flex:1"><button type="button" class="btn ghost small" id="ofread">Read it</button></div>
-        <div id="ofnote" role="status" style="font-size:14px"></div></div>
-      <div class="scroll-x"><table style="min-width:620px"><thead><tr><th>Month</th><th>Budget</th><th>Share of year</th><th>Splits</th><th>Your reps</th><th>Office total</th></tr></thead>
-        <tbody>${MN.map((m, i) => `<tr><td ${td}>${m}</td><td ${td}>${box("b", i, D.months[i], m + " budget")}</td><td ${td} class="mono" data-w="${i}"></td><td ${td}>${box("s", i, D.splits[i], m + " splits")}</td><td ${td} class="mono">${fmt(D.reps[i])}</td><td ${td} class="mono" data-t="${i}"></td></tr>`).join("")}
+      <div class="scroll-x"><table style="min-width:620px"><thead><tr><th>Month</th><th>Budget</th><th>Share of year</th><th>OOM Adds</th><th>Your reps</th><th>Office total</th></tr></thead>
+        <tbody>${MN.map((m, i) => `<tr><td ${td}>${m}</td><td ${td}>${box("b", i, D.months[i], m + " budget")}</td><td ${td} class="mono" data-w="${i}"></td><td ${td}>${box("s", i, D.splits[i], m + " OOM Adds")}</td><td ${td} class="mono">${fmt(D.reps[i])}</td><td ${td} class="mono" data-t="${i}"></td></tr>`).join("")}
         <tr style="font-weight:800"><td ${td}>Year</td><td ${td}><input inputmode="decimal" id="ofannual" value="${show(D.annual)}" aria-label="Budget for the year" style="width:104px;padding:9px 10px;text-align:right;font-weight:800"></td><td ${td} class="mono" id="ofw"></td><td ${td} class="mono" id="ofs"></td><td ${td} class="mono">${fmt(D.reps.reduce((a, b) => a + b, 0))}</td><td ${td} class="mono" id="oft"></td></tr></tbody></table></div>
       <div id="ofcheck" style="font-size:14px;color:var(--amber-t);font-weight:600"></div>
       <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap"><button type="button" class="btn" id="ofsave" style="width:auto">Save</button><span id="ofmsg" role="status" class="muted" style="font-size:14px">${D.at ? "Last saved " + esc(fmtDate(D.at)) : "Nothing saved for this year yet."}</span></div>
-      <div class="muted" style="font-size:13.5px;line-height:1.5">On pace for discovery calls and BPs doesn't use the budget: every rep owes ${D.dc_min} calls and ${D.bp_min} BPs each month, and an extra one later makes up for an earlier shortage. Rep numbers come from their monthly check-ins.</div>
+      <div class="muted" style="font-size:13.5px;line-height:1.5">On pace for discovery calls and BPs doesn't use the budget: every rep owes ${D.dc_min} calls and ${D.bp_min} BPs each month, counted as a running total. Extras are banked and cover a short month once that month closes. Rep numbers come from their monthly check-ins.</div>
     </div>`));
   const $ = id => document.getElementById(id), all = k => [...pane.querySelectorAll(`[data-${k}]`)];
   let annualTouched = D.annual != null, dirty = false;
@@ -5770,18 +5765,6 @@ async function paneOffice(pane){
   };
   pane.oninput = e => { if (e.target.matches("[data-b],[data-s],#ofannual")){ if (e.target.id === "ofannual") annualTouched = e.target.value.trim() !== ""; dirty = true; $("ofmsg").textContent = "Not saved yet."; draw(); } };
   $("ofyear").onchange = e => { if (dirty && !confirm("Leave without saving your changes?")){ e.target.value = OFFICE_YEAR; return; } OFFICE_YEAR = Number(e.target.value); fill(pane, () => paneOffice(pane)); };
-  const take = async (body, from) => {
-    const note = $("ofnote"); note.style.color = ""; note.textContent = "Reading...";
-    try { const r = await api("/api/admin/office/read", {body});
-      all("b").forEach((e, i) => { e.value = show(r.months[i]); }); annualTouched = r.annual != null; if (annualTouched) $("ofannual").value = show(r.annual);
-      dirty = true; draw(); note.style.color = "var(--green-t)"; note.textContent = `Filled in from ${from}. Check the numbers, then save.`; $("ofmsg").textContent = "Not saved yet."; }
-    catch(e){ if (e.message === "signed out") return; note.style.color = "var(--red-t)"; note.textContent = e.message; }
-  };
-  $("offile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-    if (f.size > 2.5e6){ $("ofnote").style.color = "var(--red-t)"; $("ofnote").textContent = "That file is over 2.5 MB. Copy the budget rows and paste them instead."; return; }
-    const rd = new FileReader(); rd.onload = () => take({name: f.name.slice(0, 200), data: String(rd.result).split(",")[1] || ""}, f.name); rd.readAsDataURL(f); };
-  $("ofpaste").onpaste = e => { const t = (e.clipboardData || {getData: () => ""}).getData("text"); if (/[\t\n]/.test(t)){ e.preventDefault(); take({text: t}, "what you pasted"); } };      // a text box would drop the line breaks
-  $("ofread").onclick = () => { const t = $("ofpaste").value.trim(); if (t) take({text: t.replace(/ +/g, "\t")}, "what you pasted"); };
   $("ofsave").onclick = async () => { const b = $("ofsave"); b.disabled = true; $("ofmsg").textContent = "Saving...";
     try { await api(`/api/admin/office/${OFFICE_YEAR}`, {method: "PUT", body: {months: all("b").map(e => num(e.value)), annual: num($("ofannual").value), splits: all("s").map(e => num(e.value))}});
       dirty = false; $("ofmsg").textContent = "Saved. The Annual Plan widget picks it up at its next update."; }
