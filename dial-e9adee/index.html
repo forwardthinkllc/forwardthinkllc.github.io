@@ -266,6 +266,9 @@ html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 16.6%,var(
 .bind-sec{border-left:4px solid var(--pink)}.bind-sec.s-earn{border-left-color:#1F51FF}.bind-sec.s-discover{border-left-color:#00808B}.bind-sec.s-close{border-left-color:#6B3FBF}.bind-sec.s-money{border-left-color:#2E7D32}
 @media (max-width:900px){.bind-head{display:none}.bind-row{grid-template-columns:1fr 1fr;gap:10px 14px}.bind-row > :first-child{grid-column:1/-1}.bind-row:first-of-type{border-top:none}
   .bind-row [data-l]::before{content:attr(data-l);display:block;font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:1px}}
+.da-t{border-collapse:separate;border-spacing:0;width:100%}.da-t th{font-size:12px;font-weight:800;color:var(--muted);text-align:center;padding:4px 6px 8px;vertical-align:bottom;line-height:1.25;min-width:86px}
+.da-t td{padding:6px;vertical-align:top;border-top:1px solid var(--line);text-align:center}.da-t td.da-rep{text-align:left;font-weight:700;white-space:nowrap;position:sticky;left:0;background:var(--surface);z-index:1;padding-top:16px}
+.da-t input{width:84px;text-align:center;padding:9px 6px;height:auto}.da-u{font-size:11.5px;margin-top:3px;white-space:nowrap}
 .ahead{font-size:15px;margin:2px 2px 0}
 .mboxes{display:inline-flex;gap:3px;flex-wrap:wrap;vertical-align:middle}
 .mbox{width:20px;height:22px;border-radius:5px;display:grid;place-items:center;font-size:11.5px;font-weight:800;background:var(--line);color:var(--text2);border:1px solid var(--line2)}
@@ -562,6 +565,7 @@ async function renderHome(){
   try {
     if (!ME) ME = await api("/api/me");
     const r = parseRoute();
+    if (ME.role === "da") return await renderDistrict();      // one page, whatever the address says
     setStageColor(r);
     if (r.page === "admin"){
       if (ME.role !== "admin") return go("#/");
@@ -3959,6 +3963,73 @@ async function paneShotRep(pane, uid){
     b.disabled = false; b.textContent = old; });
 }
 
+// ----------------------------------------------------------------------- District Administrator: the weekly numbers
+// A District Administrator signs in to this page and nothing else (Kevin, 2026-12-27). Every Monday they type in each
+// rep's numbers: Prospecting Activity is last week's count and adds up; Sales Activity and Sales Results are month to
+// date and replace. After a month ends they close it out with the final numbers. The super admin has the same page
+// under Coaching > Admin, with a team picker.
+async function renderDistrict(){
+  const pane = pageShell({wide: true, title: "Weekly numbers", sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
+  await fill(pane, () => paneDistrict(pane));
+}
+async function paneDistrict(pane, T){
+  const teamQ = T && T.SUPER && T.sel !== "all" ? T.sel : null;
+  let D, TAB = "prospecting", WEEK = null, dirty = false;
+  const qs = () => [WEEK ? "week=" + WEEK : "", teamQ ? "team=" + teamQ : ""].filter(Boolean).join("&");
+  const load = async () => { D = await api("/api/da" + (qs() ? "?" + qs() : "")); WEEK = D.week.start; dirty = false; };
+  await load();
+  const short = n => n.split(/\s+/)[0] + (n.split(/\s+/)[1] ? " " + n.split(/\s+/)[1][0] + "." : "");
+  const mon = () => D.week.month_label.split(" ")[0].slice(0, 3);
+  const closing = () => D.close.find(c => c.month === TAB.slice(6));
+  function table(tab, vals, under, attr){      // one table: a row per rep, a box per number
+    return `<div class="scroll-x"><table class="da-t"><thead><tr><th style="text-align:left">Rep</th>${tab.metrics.map(m => `<th>${esc(m.label)}</th>`).join("")}</tr></thead>
+      <tbody>${D.reps.map(r => `<tr><td class="da-rep">${esc(short(r.name))}</td>${tab.metrics.map(m => { const v = (vals(r.id) || {})[m.key], u = under(r.id, m.key);
+        return `<td><input type="number" inputmode="numeric" min="0" step="1" ${attr} data-rep="${r.id}" data-key="${m.key}" value="${v == null ? "" : v}" aria-label="${esc(m.label)} for ${esc(r.name)}">${u ? `<div class="faint da-u">${esc(u)}</div>` : ""}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+  }
+  function draw(note){
+    const isClose = TAB.startsWith("close:"), tab = D.tabs.find(t => t.id === TAB), C = isClose ? closing() : null;
+    const totals = (rid, k) => { const t = D.totals[rid]; return t && t.values[k] != null ? `${mon()}: ${t.values[k]}` : ""; };
+    const body = isClose ? `
+        <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:18px">Close out ${esc(C.label)}${C.done ? ` <span class="pill" style="background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line);margin-left:6px">✓ Final</span>` : ""}</div>
+          <div class="muted" style="font-size:14px;line-height:1.5">Type each rep's final numbers for the whole month. They replace what the weeks added up to, and they fill the rep's monthly check-in in their plan. A box you leave empty keeps what the weeks came to.</div></div>
+        ${D.tabs.map(t => `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">${esc(t.title)}</div>
+          ${table(t, rid => C.finals[rid], (rid, k) => { const w = (C.weekly[rid] || {})[k], f = (C.finals[rid] || {})[k]; return w == null ? "" : f != null && f !== w ? `weeks: ${w} (${f - w > 0 ? "+" : ""}${f - w})` : `weeks: ${w}`; }, "data-final")}</div>`).join("")}
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="dasave">${C.started ? "Save the final numbers" : `Close out ${esc(C.label.split(" ")[0])}`}</button><span class="muted" style="font-size:14px" id="damsg">${esc(note || "")}</span></div>`
+      : `
+        <div class="card stack" style="gap:10px"><div class="between" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div><div style="font-weight:800;font-size:18px">${esc(tab.title)}</div>
+            <div class="muted" style="font-size:14px;line-height:1.5">${esc(tab.how)}</div></div>
+            <div class="faint" style="font-size:13px">Week of ${esc(D.week.label)} · counts toward ${esc(D.week.month_label)}</div></div>
+          ${table(tab, rid => (D.entries[rid] || {})[tab.id], totals, "data-week")}
+          <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="dasave">Save ${esc(tab.title)}</button><span class="muted" style="font-size:14px" id="damsg">${esc(note || "")}</span></div>
+          <div class="faint" style="font-size:13px">${tab.mode === "add" ? `The small number under a box is the month so far, with every saved week added in.` : `The small number under a box is the last figure saved for the month.`} An empty box is not counted. Type 0 if the answer is zero.</div></div>`;
+    pane.replaceChildren(h(`
+      <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end">
+        <div style="min-width:230px"><label for="daweek">Week</label><select id="daweek">${D.weeks.map(w => `<option value="${w.start}"${w.start === WEEK ? " selected" : ""}>${esc(w.label)}${w.tabs_entered.length === 3 ? " · entered" : w.tabs_entered.length ? ` · ${w.tabs_entered.length} of 3 entered` : ""}</option>`).join("")}</select></div>
+        <div class="muted" style="font-size:14px">${esc(D.team.code)} · ${D.reps.length} rep${D.reps.length === 1 ? "" : "s"}</div></div>
+      <div class="tabs" role="tablist" id="databs">${D.tabs.map(t => `<button role="tab" data-t="${t.id}" aria-selected="${t.id === TAB}">${esc(t.title)}${D.weeks.find(w => w.start === WEEK).tabs_entered.includes(t.id) ? " ✓" : ""}</button>`).join("")}
+        ${D.close.map(c => `<button role="tab" data-t="close:${c.month}" aria-selected="${TAB === "close:" + c.month}">${c.done ? "✓ " : ""}Close out ${esc(c.label.split(" ")[0])}${c.done ? "" : c === D.close[0] ? " · due" : ""}</button>`).join("")}</div>
+      ${D.reps.length ? body : `<div class="card muted">There are no active reps on this team yet.</div>`}`));
+    pane.querySelectorAll("input[type=number]").forEach(i => i.oninput = () => { dirty = true; const m = document.getElementById("damsg"); if (m) m.textContent = "Not saved yet."; });
+    document.getElementById("daweek").onchange = async e => { if (!(await save(true))) { e.target.value = WEEK; return; } WEEK = e.target.value; if (TAB.startsWith("close:")) TAB = "prospecting"; await load(); draw(); };
+    document.querySelectorAll("#databs [data-t]").forEach(b => b.onclick = async () => { if (!(await save(true))) return; TAB = b.dataset.t; draw(); });
+    const sv = document.getElementById("dasave"); if (sv) sv.onclick = () => save(false);
+  }
+  async function save(quiet){      // quiet: only if something changed, before moving to another tab or week
+    if (quiet && !dirty) return true;
+    const isClose = TAB.startsWith("close:"), rows = {}, msg = document.getElementById("damsg"), btn = document.getElementById("dasave");
+    pane.querySelectorAll("input[type=number]").forEach(i => { (rows[i.dataset.rep] = rows[i.dataset.rep] || {})[i.dataset.key] = i.value.trim() === "" ? null : Number(i.value); });
+    if (btn) btn.disabled = true; if (msg) msg.textContent = "Saving...";
+    try {
+      if (isClose){ const r = await api("/api/da/close", {method: "PUT", body: {month: TAB.slice(6), rows, team: teamQ}}); await load();
+        draw(`Saved. ${r.closed} rep${r.closed === 1 ? "" : "s"} closed out${r.plans_updated ? `, ${r.plans_updated} plan${r.plans_updated === 1 ? "" : "s"} updated` : ""}.`); }
+      else { await api("/api/da/week", {method: "PUT", body: {week: WEEK, tab: TAB, rows, team: teamQ}}); await load(); draw("Saved " + new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + "."); }
+      return true;
+    } catch(e){ if (e.message === "signed out") return false; if (btn) btn.disabled = false; if (msg) msg.textContent = e.message; return false; }
+  }
+  if (D.close.length && !D.close[0].done && !D.weeks[0].tabs_entered.length && D.close[0].started) TAB = "close:" + D.close[0].month;
+  draw();
+}
+
 // ----------------------------------------------------------------------- Coaching: the Binder, one tab per rep
 // Coaching by person instead of by topic (Kevin, 2026-12-22). A Team tab with every rep in one table, then a tab per
 // rep: where they stand in each section of the site, one line per practice with its runs behind it, their Call Your
@@ -3984,6 +4055,20 @@ async function paneBinder(pane){
   const sec = (r, id) => (r.sections || []).find(s => s.id === id);
   const planText = p => !p ? "" : p.month_due ? "Check-in due" : p.status === "done" || p.status === "month" ? `${p.year} plan written` : p.status === "new" ? "No plan yet" : "Plan in progress";
 
+  // The month's prospecting and sales numbers, typed in weekly by the District Administrator.
+  const ACT_COLS = [["touches", "Touches"], ["calls", "Calls"], ["dc_done", "DCs done"], ["bp", "BPs"], ["sam", "SAMs"], ["proposals", "Proposals"], ["ees", "EEs sold"], ["deals", "Deals"]];
+  const actVal = (a, k) => { for (const t of (a && a.tabs) || []) for (const m of t.metrics) if (m.key === k) return m.value; return null; };
+  const actState = a => a.status === "final" ? `<span class="pill" style="background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)">Final</span>` : `<span class="pill">Weekly count · ${a.weeks} week${a.weeks === 1 ? "" : "s"}</span>`;
+  const actTeam = () => [0, 1].map(i => { const rows = team.reps.filter(r => r.activity && r.activity[i] && r.activity[i].status); if (!rows.length) return "";
+    return `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">${esc(rows[0].activity[i].label)}: weekly numbers</div>
+      <div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:560px"><thead><tr style="color:var(--muted);font-size:12px;text-align:right"><th style="text-align:left;padding:4px 6px 4px 0">Rep</th>${ACT_COLS.map(c => `<th style="padding:4px 6px">${c[1]}</th>`).join("")}<th style="padding:4px 0 4px 6px;text-align:left"></th></tr></thead>
+        <tbody>${rows.map(r => `<tr style="border-top:1px solid var(--line);text-align:right"><td style="text-align:left;padding:7px 6px 7px 0;font-weight:700;white-space:nowrap">${esc(r.name)}</td>${ACT_COLS.map(c => { const v = actVal(r.activity[i], c[0]); return `<td class="mono" style="padding:7px 6px">${v == null ? `<span class="faint">–</span>` : v}</td>`; }).join("")}<td style="padding:7px 0 7px 6px;text-align:left;white-space:nowrap">${actState(r.activity[i])}</td></tr>`).join("")}</tbody></table></div>
+      <div class="faint" style="font-size:13px">Entered by the District Administrator. A weekly count is the running total until the month is closed out.</div></div>`; }).join("");
+  const actRep = d => { const months = (d.activity || []).filter(a => a.status); if (!months.length) return "";
+    return `<div class="card stack" style="gap:14px"><div style="font-size:17px;font-weight:800">Weekly numbers</div>
+      ${months.map(a => `<div class="stack" style="gap:10px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span style="font-weight:800;font-size:15px">${esc(a.label)}</span>${actState(a)}</div>
+        ${a.tabs.map(t => `<div><div class="muted" style="font-size:12px;font-weight:800;margin-bottom:4px">${esc(t.title)}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px 14px">${t.metrics.map(m => `<div><div style="font-size:19px;font-weight:800;line-height:1.15">${m.value == null ? `<span class="faint">–</span>` : m.value}</div><div class="muted" style="font-size:12px;line-height:1.25">${esc(m.label)}</div></div>`).join("")}</div></div>`).join("")}</div>`).join(`<div style="border-top:1px solid var(--line)"></div>`)}
+      <div class="faint" style="font-size:13px">Entered by the District Administrator. Final numbers also fill this rep's monthly check-in in Call Your Shot.</div></div>`; };
   const rateHtml = pr => !pr || pr.percent == null ? `<span class="faint">No assessments</span>` : `<span style="font-weight:800;color:${pr.percent >= 100 ? "var(--green-t)" : "var(--amber-t)"}">${pr.percent}%</span><span class="muted" style="font-size:13px"> ${pr.practices} for ${pr.assessments}</span>`;
   if (!uid){
     if (!team.reps.length){ body.replaceChildren(h(`<div class="card muted">No active reps on ${esc(team.team || "this team")}.</div>`)); return; }
@@ -4002,6 +4087,7 @@ async function paneBinder(pane){
           ${cell("Open accounts", a.assessments || a.needs ? `<span style="font-size:14px">${[a.assessments ? `${a.assessments} assessment${a.assessments === 1 ? "" : "s"}` : "", a.needs ? `${a.needs} needs analys${a.needs === 1 ? "is" : "es"}` : ""].filter(Boolean).join(" · ")}</span>` : `<span class="faint">None</span>`)}
         </button>`; }).join("")}</div>
       <div class="faint" style="font-size:13px">Scored counts every scored session across all practices. Open a rep for the detail.</div>
+      ${actTeam()}
       ${team.record && team.record.closed ? `<div class="card stack" style="gap:4px"><div style="font-weight:800;font-size:15px">Deal likelihood against real outcomes</div>
         <div style="font-size:14px;line-height:1.5">${team.record.closed} closed deal${team.record.closed === 1 ? "" : "s"} on file. ${["won", "lost"].map(o => `${team.record[o].n} ${o}${team.record[o].avg_scored != null ? ` (scored ${team.record[o].avg_scored}% on average before close)` : ""}`).join(", ")}${team.record.unmarked ? `. ${team.record.unmarked} not marked yet` : ""}.</div>
         <div class="faint" style="font-size:13px">Mark each closed deal won or lost on the rep's tab. Marked deals are shown to the model the next time it scores one.</div></div>` : ""}`));
@@ -4101,6 +4187,7 @@ async function paneBinder(pane){
       ${d.plan ? `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><span style="font-weight:700;font-size:14px">Call Your Shot</span>${d.plan.status === "done" || d.plan.status === "month" ? shotMonths(d.plan.months) : ""}<span class="muted" style="font-size:14px">${esc(planText(d.plan))}${d.plan.target ? ` · ${d.plan.target} EEs` : ""}</span></div>` : ""}
       <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn small" id="bnall" ${d.scored ? "" : "disabled"}>Coaching summary: everything</button><button type="button" class="btn ghost small" id="bncsv" ${d.scored ? "" : "disabled"}>Download sessions (CSV)</button></div>
       <div class="stack hidden" style="gap:12px" id="bnallbox"></div></div>
+    ${actRep(d)}
     ${d.sections.map(s => `<div class="card bind-sec s-${esc(s.id)}" data-sec="${esc(s.id)}" style="padding:0;overflow:hidden">
         <div class="between" style="gap:10px;flex-wrap:wrap;padding:12px 16px"><div><div style="font-size:17px;font-weight:800;line-height:1.25">${esc(s.title)}</div>
             <div class="muted" style="font-size:13px">${esc([s.tag, s.of != null ? `${s.passed} of ${s.of} passed` : "", s.scored ? `${s.scored} scored` : "No scored sessions", s.last ? "last " + bDay(s.last) : ""].filter(Boolean).join(" · "))}</div></div>
@@ -4253,8 +4340,8 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}] : []);
-  const FLAT = ["usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office"] : []);
+  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "weekly", label: "Weekly numbers"}] : []);
+  const FLAT = ["usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "weekly"] : []);
   if (!section || (!FLAT.includes(section) && !avail.find(p => p.id === section))) return go("#/admin/usage");
   // The menu follows the four sections on the home page: one dropdown per section, holding that section's practices
   // (and Prospector under Prospecting). Usage, Reports and People & teams stay as plain buttons. It wraps on small
@@ -4282,6 +4369,9 @@ async function renderAdminPage(section, tab){
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
   if (section === "shot"){ const one = location.hash.split("/")[3] || ""; return fill(pane, () => /^\d+$/.test(one) ? paneShotRep(pane, one) : paneTabShot(pane, true)); }
   if (section === "people") return fill(pane, () => panePeople(pane));
+  if (section === "weekly") return fill(pane, async () => { const T = await adminTeams(), holder = document.createElement("div"), inner = document.createElement("div"); holder.className = inner.className = "stack";
+    holder.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="muted" style="font-size:15px;line-height:1.5;max-width:560px">What each team's District Administrator sees. You can enter or correct numbers here too.${T.sel === "all" ? " Showing your own team: pick a team to see another." : ""}</div>${teamPicker(T)}</div>`), inner);
+    pane.replaceChildren(holder); wireTeamPicker(); await paneDistrict(inner, T); });
   if (section === "office") return fill(pane, () => paneOffice(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
   if (section === "archive") return fill(pane, () => paneAssessments(pane, true));
@@ -4697,7 +4787,7 @@ async function panePeople(pane){
         <form id="invf" class="stack" style="gap:10px">
           <div><label for="in">Name</label><input id="in" required></div>
           <div><label for="ie">Email</label><input id="ie" type="email" required></div>
-          <div><label for="ir">Role</label><select id="ir"><option value="rep">Rep</option><option value="admin">Admin</option></select></div>
+          <div><label for="ir">Role</label><select id="ir"><option value="rep">Rep</option><option value="admin">Admin</option><option value="da">District Administrator (weekly numbers only)</option></select></div>
           <div><label for="it">Team</label><select id="it">${teamOpts(ALL ? (ME.team_id || teams[0]?.id) : sel)}</select></div>
           <button class="btn small" type="submit">Create invite link</button>
         </form>
@@ -4710,12 +4800,12 @@ async function panePeople(pane){
       <tbody>${live.map(u => `<tr>
         <td><div style="font-weight:700">${esc(u.name)}</div><div class="faint" style="font-size:12px">${esc(u.email)}</div></td>
         ${SUPER ? `<td><select data-move="${u.id}" aria-label="Team for ${esc(u.name)}" style="min-width:130px">${teams.map(t => `<option value="${t.id}"${t.id===u.team_id?" selected":""}>${esc(t.code)}</option>`).join("")}</select></td>` : ""}
-        <td>${u.super_admin ? "Super admin" : u.role === "admin" ? "Admin" : "Rep"}</td>
+        <td>${u.super_admin ? "Super admin" : u.role === "admin" ? "Admin" : u.da ? "District Administrator" : "Rep"}</td>
         <td>${u.status === "active" ? "Active" : u.status === "invited" ? "Invited" : "Disabled"}</td>
         <td class="faint" style="font-size:13px">${esc(fmtDate(u.last_login_at)) || "never"}</td>
         <td><div class="row" style="gap:6px;justify-content:flex-end">
-          ${u.status==="active" && u.role==="rep" && !u.super_admin && !u.earn305 ? `<button class="btn ghost small" type="button" data-pov="${u.id}" data-on="${u.prospector_override ? 1 : 0}" data-name="${esc(u.name)}" title="Opens Prospector for this rep without a practice run. Ends at midnight." style="${u.prospector_override ? "border-color:#E6217A;color:#E6217A;font-weight:800" : ""}">${u.prospector_override ? "Prospector open today · Undo" : "Open Prospector today"}</button>` : ""}
-          ${u.status==="active" && u.role==="rep" && !u.super_admin ? `<button class="btn ghost small" type="button" data-earn="${u.id}" data-on="${u.earn305 ? 1 : 0}" data-name="${esc(u.name)}" title="New BPA Training, switched on for this person only. Stays on until you switch it off." style="white-space:nowrap;${u.earn305 ? "border-color:#1F51FF;color:#1F51FF;font-weight:800" : ""}">${u.earn305 ? "Earn the 305: on" : "Earn the 305: off"}</button>` : ""}
+          ${u.status==="active" && u.role==="rep" && !u.super_admin && !u.earn305 && !u.da ? `<button class="btn ghost small" type="button" data-pov="${u.id}" data-on="${u.prospector_override ? 1 : 0}" data-name="${esc(u.name)}" title="Opens Prospector for this rep without a practice run. Ends at midnight." style="${u.prospector_override ? "border-color:#E6217A;color:#E6217A;font-weight:800" : ""}">${u.prospector_override ? "Prospector open today · Undo" : "Open Prospector today"}</button>` : ""}
+          ${u.status==="active" && u.role==="rep" && !u.super_admin && !u.da ? `<button class="btn ghost small" type="button" data-earn="${u.id}" data-on="${u.earn305 ? 1 : 0}" data-name="${esc(u.name)}" title="New BPA Training, switched on for this person only. Stays on until you switch it off." style="white-space:nowrap;${u.earn305 ? "border-color:#1F51FF;color:#1F51FF;font-weight:800" : ""}">${u.earn305 ? "Earn the 305: on" : "Earn the 305: off"}</button>` : ""}
           ${u.status==="active" && u.id!==ME.id ? `<button class="btn danger small" type="button" data-act="disable" data-id="${u.id}">Disable</button>` : ""}
           ${u.status!=="disabled" && u.id!==ME.id ? `<button class="btn ghost small" type="button" data-reset="${u.id}" data-name="${esc(u.name)}">Reset password</button>` : ""}
           ${SUPER && u.status==="disabled" ? `<button class="btn ghost small" type="button" data-act="enable" data-id="${u.id}">Enable</button>` : ""}
@@ -4728,7 +4818,7 @@ async function panePeople(pane){
       <tbody>${gone.map(u => `<tr>
         <td><div style="font-weight:700">${esc(u.name)}</div><div class="faint" style="font-size:12px">${esc(u.email)}</div></td>
         <td class="faint" style="font-size:13px">${esc(u.team_code || "")}</td>
-        <td>${u.role === "admin" ? "Admin" : "Rep"}</td>
+        <td>${u.role === "admin" ? "Admin" : u.da ? "District Administrator" : "Rep"}</td>
         <td class="faint" style="font-size:13px">${esc(fmtDate(u.last_login_at)) || "never"}</td>
         <td><div class="row" style="gap:6px;justify-content:flex-end">${u.role === "rep" && PROS_API ? `<button class="btn ghost small" type="button" data-realloc="${u.id}" title="Moves their untouched Prospector leads to the active reps on their team and takes them out of the lead rotation. Disabling does this by itself now; this is for someone disabled before it did.">Move Prospector leads</button>` : ""}${SUPER ? `<button class="btn ghost small" type="button" data-act="enable" data-id="${u.id}">Enable</button>` : ""}</div></td></tr>`).join("")}</tbody></table></div></details>` : ""}`));
   wireTeamPicker();
