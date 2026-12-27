@@ -1161,7 +1161,7 @@ const NEED_FORM = {acctX: 174, acctR: 589, acctY: [106.6, 128.9, 151.6, 174.2], 
 function loadScript(src){ return new Promise((res, rej) => { if (window.PDFLib) return res(); const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("the PDF library didn't load")); document.head.appendChild(s); }); }
 async function needsPdf(v, total){
   await loadScript(window.PDFLIB_URL || "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js");
-  const res = await fetch(API + "/api/needs/template.pdf", {headers: {"Authorization": "Bearer " + TOKEN}});
+  const res = await fetch(API + (ME && ME.role === "da" ? "/api/da/needs-template.pdf" : "/api/needs/template.pdf"), {headers: {"Authorization": "Bearer " + TOKEN}});
   if (!res.ok) throw new Error("the blank form isn't on the practice server");
   const {PDFDocument, StandardFonts, rgb} = window.PDFLib;
   const doc = await PDFDocument.load(await res.arrayBuffer()), page = doc.getPages()[0], H = page.getHeight();
@@ -3981,15 +3981,53 @@ async function paneDistrict(pane, T){
   const short = n => n.split(/\s+/)[0] + (n.split(/\s+/)[1] ? " " + n.split(/\s+/)[1][0] + "." : "");
   const mon = () => D.week.month_label.split(" ")[0].slice(0, 3);
   const closing = () => D.close.find(c => c.month === TAB.slice(6));
+  // Accounts: what was completed behind the numbers, by company, to match and tick off (Kevin, 2026-12-27).
+  let ACC = null, ACCM = null;
+  const tq = extra => [extra, teamQ ? "team=" + teamQ : ""].filter(Boolean).join("&");
+  const state = (logged, done, gap) => logged == null ? `<span class="pill">not logged yet</span>` : gap > 0 ? `<span class="pill" style="background:var(--amber-bg);color:var(--amber-t);border:1px solid var(--amber-t)">${gap} missing</span>`
+    : gap < 0 ? `<span class="pill" style="background:var(--amber-bg);color:var(--amber-t);border:1px solid var(--amber-t)">${-gap} more than logged · check</span>` : `<span class="pill" style="background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)">✓ matches</span>`;
+  const accRow = x => `<div class="row da-acc" style="gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0;flex-wrap:wrap">
+      <span class="muted" style="font-size:13px;min-width:48px">${esc(bDay(x.at))}</span>
+      <span style="flex:1;min-width:150px;font-size:15px"><strong>${esc(x.company)}</strong>${x.kind !== "oa" ? ` <span class="muted" style="font-size:13px">${x.needs_filled} need${x.needs_filled === 1 ? "" : "s"}${x.closed_as ? " · " + esc(x.closed_as) : ""}</span>` : ""}</span>
+      ${x.has_form ? `<button type="button" class="btn ghost small" data-pdf="${x.kind}" data-id="${x.id}" data-co="${esc(x.company)}">PDF</button>` : `<span class="faint" style="font-size:13px">${x.kind === "closed" ? "Closed: form not kept" : "No form"}</span>`}
+      <label style="display:flex;gap:6px;align-items:center;margin:0;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap"><input type="checkbox" data-val="${x.kind}" data-id="${x.id}" ${x.validated ? "checked" : ""} style="width:20px;height:20px"> Validated</label></div>`;
+  function drawAccounts(){
+    const A = ACC;
+    return `<div class="card stack" style="gap:10px"><div class="between" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div><div style="font-weight:800;font-size:18px">Accounts</div>
+          <div class="muted" style="font-size:14px;line-height:1.5;max-width:640px">Every discovery call logged should have an Opportunity Assessment, and every business profile a Critical Needs Analysis. Match each one below to your report, then tick Validated.</div></div>
+        <div style="min-width:190px"><label for="daaccm">Month</label><select id="daaccm">${A.months.map(m => `<option value="${m.month}"${m.month === A.month ? " selected" : ""}>${esc(m.label)}</option>`).join("")}</select></div></div>
+      <div class="faint" style="font-size:13px" id="daaccmsg"></div></div>
+      ${A.reps.map(r => { const c = r.coverage;
+        return `<div class="card stack" style="gap:12px"><div style="font-weight:800;font-size:17px">${esc(r.name)}</div>
+          <div><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span style="font-weight:800;font-size:15px">Opportunity Assessments</span><span class="muted" style="font-size:14px">${r.assessments.length} completed${c.dc_total == null ? "" : ` · ${c.dc_total} discovery call${c.dc_total === 1 ? "" : "s"} logged`}</span>${state(c.dc_total, c.assessments, c.dc_gap)}</div>
+            ${r.assessments.length ? `<div style="margin-top:6px">${r.assessments.map(accRow).join("")}</div>` : `<div class="muted" style="font-size:14px;margin-top:4px">None completed in ${esc(A.label)}.</div>`}</div>
+          <div><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span style="font-weight:800;font-size:15px">Critical Needs Analyses</span><span class="muted" style="font-size:14px">${r.needs.length} completed${c.bp == null ? "" : ` · ${c.bp} business profile${c.bp === 1 ? "" : "s"} logged`}</span>${state(c.bp, c.needs, c.bp_gap)}</div>
+            ${r.needs.length ? `<div style="margin-top:6px">${r.needs.map(accRow).join("")}</div>` : `<div class="muted" style="font-size:14px;margin-top:4px">None completed in ${esc(A.label)}.</div>`}</div></div>`; }).join("")}`;
+  }
+  async function loadAccounts(month){ ACC = await api("/api/da/accounts" + (tq(month ? "month=" + month : "") ? "?" + tq(month ? "month=" + month : "") : "")); ACCM = ACC.month; }
+  function wireAccounts(){
+    const msg = document.getElementById("daaccmsg");
+    document.getElementById("daaccm").onchange = async e => { try { await loadAccounts(e.target.value); draw(); } catch(err){ if (err.message !== "signed out") msg.textContent = err.message; } };
+    pane.querySelectorAll("[data-val]").forEach(b => b.onchange = async () => { b.disabled = true;
+      try { await api("/api/da/validate", {method: "PUT", body: {kind: b.dataset.val, id: +b.dataset.id, on: b.checked, team: teamQ}}); const all = ACC.reps.flatMap(r => r.assessments.concat(r.needs)), x = all.find(i => i.kind === b.dataset.val && i.id === +b.dataset.id); if (x) x.validated = b.checked; msg.textContent = ""; }
+      catch(err){ b.checked = !b.checked; if (err.message !== "signed out") msg.textContent = err.message; }
+      b.disabled = false; });
+    pane.querySelectorAll("[data-pdf]").forEach(b => b.onclick = async () => { const was = b.textContent, co = b.dataset.co.replace(/[^\w .&-]+/g, "").slice(0, 60); b.disabled = true; b.textContent = "Making it..."; msg.textContent = "";
+      try { if (b.dataset.pdf === "oa"){ const res = await fetch(API + `/api/da/oa/${b.dataset.id}/pdf` + (tq("") ? "?" + tq("") : ""), {headers: {"Authorization": "Bearer " + TOKEN}}); if (!res.ok) throw new Error("Couldn't make the assessment PDF.");
+          const url = URL.createObjectURL(await res.blob()), el = document.createElement("a"); el.href = url; el.download = `Opportunity Assessment - ${co}.pdf`; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); }
+        else { const v = await api(`/api/da/needs/${b.dataset.id}` + (tq("") ? "?" + tq("") : "")), n = t => parseFloat(String(t || "").replace(/[^0-9.]/g, "")) || 0; await needsPdf(v, n((v.money || {}).enrollment) + n((v.money || {}).residual)); } }
+      catch(err){ if (err.message !== "signed out") msg.textContent = err.message === "Failed to fetch" ? "Can't reach the practice server." : err.message; }
+      b.disabled = false; b.textContent = was; });
+  }
   function table(tab, vals, under, attr){      // one table: a row per rep, a box per number
     return `<div class="scroll-x"><table class="da-t"><thead><tr><th style="text-align:left">Rep</th>${tab.metrics.map(m => `<th>${esc(m.label)}</th>`).join("")}</tr></thead>
       <tbody>${D.reps.map(r => `<tr><td class="da-rep">${esc(short(r.name))}</td>${tab.metrics.map(m => { const v = (vals(r.id) || {})[m.key], u = under(r.id, m.key);
         return `<td><input type="number" inputmode="numeric" min="0" step="1" ${attr} data-rep="${r.id}" data-key="${m.key}" value="${v == null ? "" : v}" aria-label="${esc(m.label)} for ${esc(r.name)}">${u ? `<div class="faint da-u">${esc(u)}</div>` : ""}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
   }
   function draw(note){
-    const isClose = TAB.startsWith("close:"), tab = D.tabs.find(t => t.id === TAB), C = isClose ? closing() : null;
+    const isClose = TAB.startsWith("close:"), isAcc = TAB === "accounts", tab = D.tabs.find(t => t.id === TAB), C = isClose ? closing() : null;
     const totals = (rid, k) => { const t = D.totals[rid]; return t && t.values[k] != null ? `${mon()}: ${t.values[k]}` : ""; };
-    const body = isClose ? `
+    const body = isAcc ? drawAccounts() : isClose ? `
         <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:18px">Close out ${esc(C.label)}${C.done ? ` <span class="pill" style="background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line);margin-left:6px">✓ Final</span>` : ""}</div>
           <div class="muted" style="font-size:14px;line-height:1.5">Type each rep's final numbers for the whole month. They replace what the weeks added up to, and they fill the rep's monthly check-in in their plan. A box you leave empty keeps what the weeks came to.</div></div>
         ${D.tabs.map(t => `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">${esc(t.title)}</div>
@@ -4007,15 +4045,19 @@ async function paneDistrict(pane, T){
         <div style="min-width:230px"><label for="daweek">Week</label><select id="daweek">${D.weeks.map(w => `<option value="${w.start}"${w.start === WEEK ? " selected" : ""}>${esc(w.label)}${w.tabs_entered.length === 3 ? " · entered" : w.tabs_entered.length ? ` · ${w.tabs_entered.length} of 3 entered` : ""}</option>`).join("")}</select></div>
         <div class="muted" style="font-size:14px">${esc(D.team.code)} · ${D.reps.length} rep${D.reps.length === 1 ? "" : "s"}</div></div>
       <div class="tabs" role="tablist" id="databs">${D.tabs.map(t => `<button role="tab" data-t="${t.id}" aria-selected="${t.id === TAB}">${esc(t.title)}${D.weeks.find(w => w.start === WEEK).tabs_entered.includes(t.id) ? " ✓" : ""}</button>`).join("")}
+        <button role="tab" data-t="accounts" aria-selected="${TAB === "accounts"}">Accounts</button>
         ${D.close.map(c => `<button role="tab" data-t="close:${c.month}" aria-selected="${TAB === "close:" + c.month}">${c.done ? "✓ " : ""}Close out ${esc(c.label.split(" ")[0])}${c.done ? "" : c === D.close[0] ? " · due" : ""}</button>`).join("")}</div>
       ${D.reps.length ? body : `<div class="card muted">There are no active reps on this team yet.</div>`}`));
+    if (isAcc && D.reps.length) wireAccounts();
     pane.querySelectorAll("input[type=number]").forEach(i => i.oninput = () => { dirty = true; const m = document.getElementById("damsg"); if (m) m.textContent = "Not saved yet."; });
-    document.getElementById("daweek").onchange = async e => { if (!(await save(true))) { e.target.value = WEEK; return; } WEEK = e.target.value; if (TAB.startsWith("close:")) TAB = "prospecting"; await load(); draw(); };
-    document.querySelectorAll("#databs [data-t]").forEach(b => b.onclick = async () => { if (!(await save(true))) return; TAB = b.dataset.t; draw(); });
+    document.getElementById("daweek").onchange = async e => { if (!(await save(true))) { e.target.value = WEEK; return; } WEEK = e.target.value; if (TAB.startsWith("close:") || TAB === "accounts") TAB = "prospecting"; await load(); draw(); };
+    document.querySelectorAll("#databs [data-t]").forEach(b => b.onclick = async () => { if (!(await save(true))) return;
+      if (b.dataset.t === "accounts"){ try { await loadAccounts(ACCM || D.week.month); } catch(err){ if (err.message !== "signed out"){ const m = document.getElementById("damsg"); if (m) m.textContent = err.message; } return; } }
+      TAB = b.dataset.t; draw(); });
     const sv = document.getElementById("dasave"); if (sv) sv.onclick = () => save(false);
   }
   async function save(quiet){      // quiet: only if something changed, before moving to another tab or week
-    if (quiet && !dirty) return true;
+    if ((quiet && !dirty) || TAB === "accounts") return true;
     const isClose = TAB.startsWith("close:"), rows = {}, msg = document.getElementById("damsg"), btn = document.getElementById("dasave");
     pane.querySelectorAll("input[type=number]").forEach(i => { (rows[i.dataset.rep] = rows[i.dataset.rep] || {})[i.dataset.key] = i.value.trim() === "" ? null : Number(i.value); });
     if (btn) btn.disabled = true; if (msg) msg.textContent = "Saving...";
@@ -4060,8 +4102,9 @@ async function paneBinder(pane){
   const actVal = (a, k) => { for (const t of (a && a.tabs) || []) for (const m of t.metrics) if (m.key === k) return m.value; return null; };
   const actState = a => a.status === "final" ? `<span class="pill" style="background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)">Final</span>` : `<span class="pill">Weekly count · ${a.weeks} week${a.weeks === 1 ? "" : "s"}</span>`;
   // What should match one to one: every discovery call logged has an assessment, every business profile has a Critical Needs Analysis.
-  const gapCell = (logged, done, gap) => logged == null ? `<span class="faint">–</span>` : `<span class="mono">${done} of ${logged}</span> ${gap > 0 ? `<span class="pill" style="background:var(--amber-bg);color:var(--amber-t);border:1px solid var(--amber-t)">${gap} missing</span>` : `<span class="pill" style="background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)">✓</span>`}`;
-  const gapLine = (what, need, needs, logged, done, gap) => logged == null ? "" : `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;font-size:14px;line-height:1.45"><span>${gap > 0 ? `<strong style="color:var(--amber-t)">${gap} ${what}${gap === 1 ? "" : "s"} with no ${need}.</strong>` : `<strong style="color:var(--green-t)">Every ${what} has its ${need}.</strong>`}</span><span class="muted">${logged} logged, ${done} ${done === 1 ? need : needs} completed${gap < 0 ? ` (${-gap} more than logged so far)` : ""}.</span></div>`;
+  const gapCell = (logged, done, gap) => logged == null ? `<span class="faint">–</span>` : `<span class="mono">${done} of ${logged}</span> ${gap > 0 ? `<span class="pill" style="background:var(--amber-bg);color:var(--amber-t);border:1px solid var(--amber-t)">${gap} missing</span>` : gap < 0 ? `<span class="pill" style="background:var(--amber-bg);color:var(--amber-t);border:1px solid var(--amber-t)">${-gap} extra · check</span>` : `<span class="pill" style="background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)">✓</span>`}`;
+  const gapLine = (what, need, needs, logged, done, gap, valid) => logged == null ? "" : `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;font-size:14px;line-height:1.45"><span>${gap > 0 ? `<strong style="color:var(--amber-t)">${gap} ${what}${gap === 1 ? "" : "s"} with no ${need}.</strong>`
+    : gap < 0 ? `<strong style="color:var(--amber-t)">${-gap} more ${-gap === 1 ? need : needs} than ${what}s logged. Check the count.</strong>` : `<strong style="color:var(--green-t)">Every ${what} has its ${need}.</strong>`}</span><span class="muted">${logged} logged, ${done} ${done === 1 ? need : needs} completed${valid ? `, ${valid} validated by the administrator` : ""}.</span></div>`;
   const actTeam = () => [0, 1].map(i => { const rows = team.reps.filter(r => r.activity && r.activity[i] && r.activity[i].status); if (!rows.length) return "";
     return `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">${esc(rows[0].activity[i].label)}: weekly numbers</div>
       <div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:860px"><thead><tr style="color:var(--muted);font-size:12px;text-align:right"><th style="text-align:left;padding:4px 6px 4px 0">Rep</th>${ACT_COLS.map(c => `<th style="padding:4px 6px">${c[1]}</th>`).join("")}<th style="padding:4px 6px;text-align:left">Assessments of DCs logged</th><th style="padding:4px 6px;text-align:left">Critical Needs of BPs</th><th style="padding:4px 0 4px 6px;text-align:left"></th></tr></thead>
@@ -4070,7 +4113,7 @@ async function paneBinder(pane){
   const actRep = d => { const months = (d.activity || []).filter(a => a.status); if (!months.length) return "";
     return `<div class="card stack" style="gap:14px"><div style="font-size:17px;font-weight:800">Weekly numbers</div>
       ${months.map(a => `<div class="stack" style="gap:10px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span style="font-weight:800;font-size:15px">${esc(a.label)}</span>${actState(a)}</div>
-        ${a.coverage && (a.coverage.dc_total != null || a.coverage.bp != null) ? `<div class="stack" style="gap:4px">${gapLine("discovery call", "assessment", "assessments", a.coverage.dc_total, a.coverage.assessments, a.coverage.dc_gap)}${gapLine("business profile", "Critical Needs Analysis", "Critical Needs Analyses", a.coverage.bp, a.coverage.needs, a.coverage.bp_gap)}</div>` : ""}
+        ${a.coverage && (a.coverage.dc_total != null || a.coverage.bp != null) ? `<div class="stack" style="gap:4px">${gapLine("discovery call", "assessment", "assessments", a.coverage.dc_total, a.coverage.assessments, a.coverage.dc_gap, a.coverage.assessments_validated)}${gapLine("business profile", "Critical Needs Analysis", "Critical Needs Analyses", a.coverage.bp, a.coverage.needs, a.coverage.bp_gap, a.coverage.needs_validated)}</div>` : ""}
         ${a.tabs.map(t => `<div><div class="muted" style="font-size:12px;font-weight:800;margin-bottom:4px">${esc(t.title)}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px 14px">${t.metrics.map(m => `<div><div style="font-size:19px;font-weight:800;line-height:1.15">${m.value == null ? `<span class="faint">–</span>` : m.value}</div><div class="muted" style="font-size:12px;line-height:1.25">${esc(m.label)}</div></div>`).join("")}</div></div>`).join("")}</div>`).join(`<div style="border-top:1px solid var(--line)"></div>`)}
       <div class="faint" style="font-size:13px">Entered by the District Administrator. Final numbers also fill this rep's monthly check-in in Call Your Shot.</div></div>`; };
   const rateHtml = pr => !pr || pr.percent == null ? `<span class="faint">No assessments</span>` : `<span style="font-weight:800;color:${pr.percent >= 100 ? "var(--green-t)" : "var(--amber-t)"}">${pr.percent}%</span><span class="muted" style="font-size:13px"> ${pr.practices} for ${pr.assessments}</span>`;
