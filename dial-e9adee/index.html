@@ -4012,6 +4012,31 @@ async function paneEffort(pane){
         : `<div class="muted" style="font-size:15px;line-height:1.5">Nothing to show yet. This fills in once the District Administrator has entered Calls, Total Touches and Discovery Calls Total for ${E.year}.</div>`}</div>`));
   wireTeamPicker();
   document.getElementById("efy").onchange = e => { store.set("dial_effort_year", e.target.value); renderHome(); };
+  touchGoal(pane);
+}
+// The touches required per workday: what the tablet's Touch Rank widget measures against. A new number starts on a week, so earlier weeks keep theirs.
+async function touchGoal(pane){
+  let G; try { G = await api("/api/admin/touchgoal"); } catch(e){ return; }      // a server that has not restarted yet doesn't have it
+  if (!pane.isConnected || !document.getElementById("efy")) return;
+  const card = h(`<div class="card stack" style="gap:12px" id="tgcard"></div>`).firstElementChild;
+  pane.append(card);
+  const label = d => new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}).format(new Date(d + "T12:00:00Z"));
+  const draw = msg => {
+    card.innerHTML = `<div><div style="font-weight:800;font-size:18px">Required touches per workday</div>
+        <div class="muted" style="font-size:14px;line-height:1.5">This week: ${G.now} a day. The Touch Rank widget on your tablet measures each BPA against it. Weeks before a change keep the number that was in force.</div></div>
+      <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div><label for="tgn">Touches a day</label><input id="tgn" inputmode="numeric" value="${G.now}" style="width:110px"></div>
+        <div><label for="tgw">Starting the week of</label><select id="tgw" style="width:auto">${G.weeks.map(w => `<option value="${esc(w.start)}"${w.start === G.this_week ? " selected" : ""}>${esc(w.label)}</option>`).join("")}</select></div>
+        <button type="button" class="btn" id="tgs" style="width:auto">Save</button><span id="tgm" role="status" class="muted" style="font-size:14px">${esc(msg || "")}</span></div>
+      ${G.history.length ? `<div class="muted" style="font-size:14px;line-height:1.5">Changes: ${G.history.map(x => `${x.n} from ${esc(label(x.from))}`).join(", ")}. Before that, ${G.first}.</div>` : ""}`;
+    document.getElementById("tgs").onclick = async e => {
+      const n = Number(document.getElementById("tgn").value.trim()), out = document.getElementById("tgm");
+      if (!Number.isInteger(n) || n < 1 || n > 1000){ out.textContent = "Enter a whole number from 1 to 1,000."; return; }
+      e.target.disabled = true; out.textContent = "Saving...";
+      try { G = await api("/api/admin/touchgoal", {method: "PUT", body: {n, start: document.getElementById("tgw").value}}); draw("Saved. The widget picks it up at its next update."); }
+      catch(err){ if (err.message !== "signed out") out.textContent = err.message; e.target.disabled = false; }
+    };
+  };
+  draw();
 }
 
 // ----------------------------------------------------------------------- District Administrator: the weekly numbers
