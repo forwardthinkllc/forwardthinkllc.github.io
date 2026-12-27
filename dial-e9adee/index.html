@@ -285,6 +285,21 @@ html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 16.6%,var(
   .stage.shut h2{font-size:21px}
 }
 @media (prefers-reduced-motion:reduce){.ring,.wave.on i,.wave.me i,.spin{animation:none}}
+/* The installed app on the super admin's tablet: use the whole screen, upright, sideways or beside another app.
+   html.fit is only set by fitScreen(); every browser tab and every rep keeps the layout above. */
+html.fit .wrap:not(.narrow):not(.read){max-width:none;padding:14px max(20px,env(safe-area-inset-right)) 24px max(20px,env(safe-area-inset-left))}
+html.fit .stack{gap:12px}
+html.fit .stage{grid-template-columns:230px minmax(0,1fr);gap:10px 14px;padding:12px 0 14px}
+html.fit .stage-panel{padding:14px 16px 12px;gap:6px}
+html.fit .stage h2{font-size:28px}
+html.fit .stage-sub{font-size:13.5px;line-height:1.4}
+html.fit .rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));align-content:start}
+html.fit .tool{grid-template-columns:44px minmax(0,1fr) auto;gap:4px 14px;height:100%}
+html.fit .tool > :first-child{grid-row:1 / span 2}
+html.fit .tool > .tool-stats,html.fit .tool > .tool-note{grid-column:2;grid-row:2}
+html.fit .tool > .tool-go,html.fit .tool > .pill{grid-column:3;grid-row:1 / span 2;align-self:center;display:inline-flex}
+html.fit .btn.small,html.fit .tabs button,html.fit .anav .ai > button{height:44px}
+@media (max-width:980px){html.fit .stage{grid-template-columns:minmax(0,1fr)}html.fit .stage-panel{padding:12px 16px}}
 
 /* Training: P&L & People */
 .pl-table{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
@@ -456,7 +471,7 @@ const ICON = {
 
 // ======================================================================= auth screens
 function renderLogin(msg){
-  setManifest(false);
+  setManifest(false); fitScreen(false);
   $app.className = "wrap narrow";
   $app.replaceChildren(h(`
     <div class="stack" style="margin-top:8vh">
@@ -575,6 +590,7 @@ function setManifest(on){
   if (on && !el){ const l = document.createElement("link"); l.id = "appmanifest"; l.rel = "manifest"; l.href = "app.webmanifest"; document.head.append(l); }
   if (!on && el){ el.remove(); INSTALL = null; }
 }
+function fitScreen(on){ document.documentElement.classList.toggle("fit", !!on && isInstalled()); }
 function showInstall(){ const b = document.getElementById("install"); if (b) b.hidden = !INSTALL || isInstalled(); }
 window.addEventListener("beforeinstallprompt", e => {
   e.preventDefault();
@@ -634,7 +650,7 @@ function pageShell({wide, title, sub, back, extra, brand}){
   const coach = document.getElementById("coach");
   if (coach) coach.onclick = () => go(onAdmin ? "#/" : "#/admin");
   if (back) document.getElementById("back").onclick = () => go(back.hash);
-  setManifest(!!ME.super_admin);
+  setManifest(!!ME.super_admin); fitScreen(ME.super_admin);
   if (ME.super_admin){ document.getElementById("install").onclick = doInstall; showInstall(); pulseSync(); }
   return document.getElementById("pane");
 }
