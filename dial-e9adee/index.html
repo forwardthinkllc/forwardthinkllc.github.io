@@ -3963,6 +3963,57 @@ async function paneShotRep(pane, uid){
     b.disabled = false; b.textContent = old; });
 }
 
+// ----------------------------------------------------------------------- Coaching (super admin): sources and effort
+// Where discovery calls came from, and what it takes to book one (Kevin, 2026-12-27). Sources are counted from the
+// "How did you book this DC" answer on every completed Opportunity Assessment, for the whole year. Effort is plain
+// division of the District Administrator's numbers: calls per discovery call and touches per discovery call, by month
+// and for the year. Colors follow the source, never its rank, so a source keeps its color whatever the mix.
+const SRC_COLORS = {"Cold call": "#257de0", "Referral": "#f47230", "Drop": "#00b894", "Networking": "#f2a600", "Inbound lead": "#ee7fac", "Not recorded": "#9aa7ae"};
+function srcPie(order, counts, total, size){
+  const R = size / 2 - 2, c = size / 2, pt = a => [c + R * Math.sin(a), c - R * Math.cos(a)];
+  let a0 = 0;
+  const parts = order.filter(k => counts[k]).map(k => { const frac = counts[k] / total, a1 = a0 + frac * 2 * Math.PI, mid = (a0 + a1) / 2, [x0, y0] = pt(a0), [x1, y1] = pt(a1);
+    const d = frac >= 0.9999 ? `M ${c} ${c - R} A ${R} ${R} 0 1 1 ${c - 0.01} ${c - R} Z` : `M ${c} ${c} L ${x0.toFixed(2)} ${y0.toFixed(2)} A ${R} ${R} 0 ${frac > 0.5 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
+    const lx = c + R * 0.62 * Math.sin(mid), ly = c - R * 0.62 * Math.cos(mid), pct = Math.round(frac * 100); a0 = a1;
+    return `<path d="${d}" fill="${SRC_COLORS[k]}" stroke="#fff" stroke-width="2" stroke-linejoin="round"><title>${esc(k)}: ${counts[k]} of ${total} (${pct}%)</title></path>${frac >= 0.08 ? `<text x="${lx.toFixed(1)}" y="${(ly + 5).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="800" fill="#0B2A3B" style="paint-order:stroke;stroke:#fff;stroke-width:2.5px;stroke-linejoin:round;pointer-events:none">${pct}%</text>` : ""}`; });
+  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="Sources of discovery calls, share of ${total}" style="max-width:100%;height:auto;flex-shrink:0">${parts.join("")}</svg>`;
+}
+async function paneEffort(pane){
+  const T = await adminTeams();
+  let year = +store.get("dial_effort_year") || null;
+  const E = await api("/api/admin/effort?" + [T.q, year ? "year=" + year : ""].filter(Boolean).join("&"));
+  const S = E.sources, pct = (n, t) => t ? Math.round(100 * n / t) : 0, sw = k => `<i style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${SRC_COLORS[k]};margin-right:7px;vertical-align:-1px"></i>`;
+  const bar = r => r.total ? `<div style="display:flex;gap:2px;height:14px;min-width:120px" role="img" aria-label="${esc(S.order.filter(k => r.counts[k]).map(k => `${k} ${pct(r.counts[k], r.total)}%`).join(", "))}">${S.order.filter(k => r.counts[k]).map(k => `<span title="${esc(k)}: ${r.counts[k]} of ${r.total} (${pct(r.counts[k], r.total)}%)" style="flex:${r.counts[k]} 0 0;background:${SRC_COLORS[k]};border-radius:3px;min-width:3px"></span>`).join("")}</div>` : `<span class="faint">No assessments</span>`;
+  const cell = (m, k, strong) => { const v = m[k], top = k === "calls_per_dc" ? m.calls : m.touches;
+    return `<td class="mono" style="padding:7px 6px;text-align:right${strong ? ";font-weight:800" : ""}" title="${top == null && m.dcs == null ? "Nothing entered" : `${top == null ? "no" : top} ${k === "calls_per_dc" ? "calls" : "touches"} / ${m.dcs == null ? "no" : m.dcs} discovery calls`}">${v == null ? `<span class="faint">–</span>` : v.toFixed(1)}</td>`; };
+  const ratioTable = (title, k, what) => `<div class="stack" style="gap:6px"><div style="font-weight:800;font-size:15px">${title}</div>
+      <div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:${220 + E.months.length * 58}px"><thead><tr style="color:var(--muted);font-size:12px"><th style="text-align:left;padding:4px 6px 4px 0">Rep</th>${E.months.map(m => `<th style="padding:4px 6px;text-align:right">${esc(m.label)}</th>`).join("")}<th style="padding:4px 0 4px 10px;text-align:right">${E.year}</th></tr></thead>
+        <tbody><tr style="border-top:1px solid var(--line);background:var(--surface2)"><td style="padding:7px 6px 7px 6px;font-weight:800;white-space:nowrap">${esc(E.team)}</td>${E.effort.team.months.map(m => cell(m, k, true)).join("")}${cell(E.effort.team.year, k, true)}</tr>
+          ${E.effort.reps.map(r => `<tr style="border-top:1px solid var(--line)"><td style="padding:7px 6px 7px 0;font-weight:700;white-space:nowrap">${esc(r.name)}</td>${r.months.map(m => cell(m, k)).join("")}${cell(r.year, k, true)}</tr>`).join("")}</tbody></table></div>
+      <div class="faint" style="font-size:13px">${what}</div></div>`;
+  const any = E.effort.team.year.dcs != null || E.effort.team.year.calls != null || E.effort.team.year.touches != null;
+  pane.replaceChildren(h(`
+    <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">Sources and effort</h2>
+        <div class="muted" style="font-size:15px;line-height:1.5">Where discovery calls came from, and what it took to book one.</div></div>
+      <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end">${teamPicker(T)}<div><label for="efy">Year</label><select id="efy" style="width:auto">${E.years.map(y => `<option${y === E.year ? " selected" : ""}>${y}</option>`).join("")}</select></div></div></div>
+    <div class="card stack" style="gap:14px"><div><div style="font-weight:800;font-size:18px">How discovery calls were booked, ${E.year}</div>
+        <div class="muted" style="font-size:14px;line-height:1.5">${S.total} completed Opportunity Assessment${S.total === 1 ? "" : "s"} for ${esc(E.team)}, by the "How did you book this DC" answer. Year to date.</div></div>
+      ${S.total ? `<div class="row" style="gap:28px;flex-wrap:wrap;align-items:center">${srcPie(S.order, S.team, S.total, 220)}
+        <table style="border-collapse:collapse;font-size:15px;width:auto;min-width:250px;flex:0 1 340px"><tbody>${S.order.filter(k => S.team[k] || k !== "Not recorded").map(k => `<tr style="border-top:1px solid var(--line)"><td style="padding:7px 14px 7px 0;white-space:nowrap">${sw(k)}${esc(k)}</td><td class="mono" style="padding:7px 10px;text-align:right">${S.team[k]}</td><td class="mono" style="padding:7px 0;text-align:right;font-weight:800">${pct(S.team[k], S.total)}%</td></tr>`).join("")}
+          <tr style="border-top:2px solid var(--line2)"><td style="padding:7px 14px 7px 0;font-weight:800">Total</td><td class="mono" style="padding:7px 10px;text-align:right;font-weight:800">${S.total}</td><td></td></tr></tbody></table></div>
+      <div class="stack" style="gap:6px"><div style="font-weight:800;font-size:15px">By rep</div>
+        <div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:720px"><thead><tr style="color:var(--muted);font-size:12px"><th style="text-align:left;padding:4px 6px 4px 0">Rep</th><th style="padding:4px 6px;text-align:right">Total</th><th style="padding:4px 10px;text-align:left">Mix</th>${S.order.filter(k => S.team[k] || k !== "Not recorded").map(k => `<th style="padding:4px 6px;text-align:right;white-space:nowrap">${sw(k)}${esc(k)}</th>`).join("")}</tr></thead>
+          <tbody>${S.reps.map(r => `<tr style="border-top:1px solid var(--line)"><td style="padding:8px 6px 8px 0;font-weight:700;white-space:nowrap">${esc(r.name)}</td><td class="mono" style="padding:8px 6px;text-align:right">${r.total}</td><td style="padding:8px 10px;width:26%">${bar(r)}</td>
+            ${S.order.filter(k => S.team[k] || k !== "Not recorded").map(k => `<td class="mono" style="padding:8px 6px;text-align:right;white-space:nowrap">${r.counts[k] ? `${r.counts[k]} <span class="muted" style="font-size:12px">${pct(r.counts[k], r.total)}%</span>` : `<span class="faint">–</span>`}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`
+        : `<div class="muted" style="font-size:15px">No completed assessments for ${esc(E.team)} in ${E.year}.</div>`}</div>
+    <div class="card stack" style="gap:16px"><div><div style="font-weight:800;font-size:18px">What it takes to book a discovery call, ${E.year}</div>
+        <div class="muted" style="font-size:14px;line-height:1.5">Plain division of the District Administrator's numbers, month by month. The ${E.year} column divides the year's totals. Hover or tap a figure for the numbers behind it.</div></div>
+      ${E.months.length && any ? ratioTable("Prospecting calls per discovery call", "calls_per_dc", "Calls divided by Discovery Calls Total.") + ratioTable("Prospecting touches per discovery call", "touches_per_dc", "Total Touches divided by Discovery Calls Total.")
+        : `<div class="muted" style="font-size:15px;line-height:1.5">Nothing to show yet. This fills in once the District Administrator has entered Calls, Total Touches and Discovery Calls Total for ${E.year}.</div>`}</div>`));
+  wireTeamPicker();
+  document.getElementById("efy").onchange = e => { store.set("dial_effort_year", e.target.value); renderHome(); };
+}
+
 // ----------------------------------------------------------------------- District Administrator: the weekly numbers
 // A District Administrator signs in to this page and nothing else (Kevin, 2026-12-27). Every Monday they type in each
 // rep's numbers: Prospecting Activity is last week's count and adds up; Sales Activity and Sales Results are month to
@@ -4387,8 +4438,8 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "weekly", label: "Weekly numbers"}] : []);
-  const FLAT = ["usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "weekly"] : []);
+  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
+  const FLAT = ["usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "weekly", "effort"] : []);
   if (!section || (!FLAT.includes(section) && !avail.find(p => p.id === section))) return go("#/admin/usage");
   // The menu follows the four sections on the home page: one dropdown per section, holding that section's practices
   // (and Prospector under Prospecting). Usage, Reports and People & teams stay as plain buttons. It wraps on small
@@ -4416,6 +4467,7 @@ async function renderAdminPage(section, tab){
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
   if (section === "shot"){ const one = location.hash.split("/")[3] || ""; return fill(pane, () => /^\d+$/.test(one) ? paneShotRep(pane, one) : paneTabShot(pane, true)); }
   if (section === "people") return fill(pane, () => panePeople(pane));
+  if (section === "effort") return fill(pane, () => paneEffort(pane));
   if (section === "weekly") return fill(pane, async () => { const T = await adminTeams(), holder = document.createElement("div"), inner = document.createElement("div"); holder.className = inner.className = "stack";
     holder.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="muted" style="font-size:15px;line-height:1.5;max-width:560px">What each team's District Administrator sees. You can enter or correct numbers here too.${T.sel === "all" ? " Showing your own team: pick a team to see another." : ""}</div>${teamPicker(T)}</div>`), inner);
     pane.replaceChildren(holder); wireTeamPicker(); await paneDistrict(inner, T); });
