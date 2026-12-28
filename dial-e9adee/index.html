@@ -4422,10 +4422,10 @@ async function renderDistrict(){
 }
 // Pending deals (Kevin, 2026-12-28): the two lists behind the TV's Paper Chase and Endgame slides, on a page of their own for
 // the District Administrator and for Kevin (Coaching > Admin > Digital Signage, second tab). One blank line shows at a time, the plus adds another, and
-// Close takes a line off the TV. server/pending.py stamps the day a BP is
-// entered and counts from there, so there is no days box to fill in.
+// Close takes a line off the TV. server/pending.py counts a BP's days
+// from its date, which is today unless another day is picked.
 const PENDING_KINDS = {
-  bp: {title: "Pending BPs", slide: "The Paper Chase", about: " · counts the days from when you add it", one: "pending BP", many: "pending BPs", none: "No pending BPs."},
+  bp: {title: "Pending BPs", slide: "The Paper Chase", about: " · days count from the BP date", one: "pending BP", many: "pending BPs", none: "No pending BPs."},
   decision: {title: "Pending Decisions", slide: "The Endgame", about: "", one: "pending decision", many: "pending decisions", none: "No pending decisions."}};
 async function panePending(pane){
   let S;
@@ -4448,13 +4448,16 @@ async function panePending(pane){
         <div style="flex:3 1 200px"><label for="${id}p">Prospect name</label><input id="${id}p" data-p maxlength="60" value="${it ? esc(it.prospect) : ""}"></div>
         <div style="flex:1.4 1 130px"><label for="${id}r">BPA</label><select id="${id}r" data-r><option value="">Choose</option>${reps.map(r => `<option value="${r.id}"${it && it.rep === r.id ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
         <div style="flex:1 1 110px"><label for="${id}e">Potential EEs</label><input id="${id}e" data-e type="number" inputmode="numeric" min="1" step="1" value="${it ? it.ees : ""}"></div>
-        ${kind === "bp" ? "" : `<div style="flex:1.2 1 140px"><label for="${id}d">Decision date</label><input id="${id}d" data-d type="date" value="${it ? it.date : ""}"></div>`}
+        ${kind === "bp" && !S.bp_date ? "" : `<div style="flex:1.2 1 140px"><label for="${id}d">${kind === "bp" ? "BP date" : "Decision date"}</label><input id="${id}d" data-d type="date"${kind === "bp" ? ` max="${S.today}"` : ""} value="${it ? it.date : kind === "bp" ? S.today : ""}"></div>`}
         <div class="row" style="gap:8px;flex:0 0 auto"><button type="submit" class="btn small" style="width:auto;min-height:44px;padding:0 20px">${it ? "Save" : "Add"}</button><button type="button" class="btn ghost small" data-x style="width:auto;min-height:44px">${it ? "Cancel" : "Clear"}</button></div>
       </div><div role="status" data-say style="font-size:14px;color:var(--red-t)"></div></form>`).firstElementChild;
     const $q = q => el.querySelector(q), say = t => { $q("[data-say]").textContent = t; };
+    const pick = $q("[data-d]"); let base = pick ? pick.value : "";      // base: the date the box came with
+    if (pick) pick.onclick = () => { try { pick.showPicker(); } catch(e){} };      // the whole box opens the calendar, not only its icon
     let tap = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
-    el.used = () => !![..."pred"].some(k => { const i = $q(`[data-${k}]`); return i && i.value.trim(); });
-    el.recent = () => { const p = $q("[data-pick]"); if (!p) return; const was = p.value;
+    el.used = () => !![..."pred"].some(k => { const i = $q(`[data-${k}]`); return i && i.value.trim() && !(k === "d" && i.value === base); });
+    el.recent = () => { if (kind === "bp" && !it && pick && base !== S.today){ if (pick.value === base) pick.value = S.today; base = pick.max = S.today; }      // left open past midnight
+      const p = $q("[data-pick]"); if (!p) return; const was = p.value;
       p.innerHTML = `<option value="">Type a name instead</option>` + S.recent.map(r => `<option value="${r.id}">${esc(r.prospect)}</option>`).join(""); if (S.recent.some(r => String(r.id) === was)) p.value = was;
       $q("[data-pickbox]").hidden = !S.recent.length; };
     el.recent();
@@ -4462,9 +4465,10 @@ async function panePending(pane){
       $q("[data-p]").value = r.prospect; $q("[data-e]").value = r.ees; $q("[data-r]").value = reps.some(x => x.id === r.rep) ? r.rep : ""; say(""); $q("[data-d]").focus(); };
     el.onsubmit = async e => { e.preventDefault();
       const n = k => { const v = $q(`[data-${k}]`).value.trim(); return /^\d+$/.test(v) ? Number(v) : null; };
-      const body = {prospect: $q("[data-p]").value.trim(), rep: n("r"), ees: n("e"), ...(kind === "bp" ? {} : {date: $q("[data-d]").value})};
+      const body = {prospect: $q("[data-p]").value.trim(), rep: n("r"), ees: n("e"), ...(kind === "bp" ? (pick && pick.value !== base ? {date: pick.value} : {}) : {date: $q("[data-d]").value})};
       const bad = !body.prospect ? ["p", "Enter the prospect's name."] : !body.rep ? ["r", "Pick the BPA."] : !body.ees ? ["e", "Enter the potential EEs as a whole number."]
-        : body.date === "" ? ["d", "Enter the decision date."] : null;
+        : body.date === "" ? ["d", kind === "bp" ? "Pick the BP date." : "Enter the decision date."]
+        : kind === "bp" && body.date > S.today ? ["d", "The BP date can't be in the future."] : null;
       if (bad){ say(bad[1]); $q(`[data-${bad[0]}]`).focus(); return; }
       const b = $q("[type=submit]"); b.disabled = true; say("");
       const send = () => it ? api("/api/da/pending/" + it.id, {method: "PUT", body}) : api("/api/da/pending", {body: {...body, kind, tap}});
