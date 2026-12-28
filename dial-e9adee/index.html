@@ -568,7 +568,7 @@ function parseRoute(){
   if (p[0] === "researched") return {page:"researched"};
   if (p[0] === "research") return {page:"research", id: /^\d+$/.test(p[1] || "") ? +p[1] : null};
   if (p[0] === "oa") return {page:"oa", id: /^\d+$/.test(p[1] || "") ? +p[1] : null, fresh: p[1] === "new"};
-  if (p[0] === "pending") return {page:"pending"};      // the District Administrator's second page
+  if (p[0] === "pending" || p[0] === "blast") return {page: p[0]};      // the District Administrator's other pages
   if (p[0] === "prospector") return {page:"prospector", tab:["mine","pool","expired","archived","all"].includes(p[1]) ? p[1] : "mine"};
   return {page:"home"};
 }
@@ -4410,13 +4410,13 @@ async function paneEffort(pane){
 // date and replace. After a month ends they close it out with the final numbers. The super admin has the same page
 // under Coaching > Admin, with a team picker.
 async function renderDistrict(){
-  const pending = parseRoute().page === "pending";
-  const pane = pageShell({wide: true, title: pending ? "Pending deals" : "Weekly numbers", sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
-  const tabs = tabBar([["home", "Weekly numbers"], ["pending", "Pending deals"]], pending ? "pending" : "home");
-  tabs.firstElementChild.style.maxWidth = "420px";
-  tabs.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { if (pane.unsaved && pane.unsaved() && !confirm("Leave without saving your changes?")) return; go(b.dataset.t === "pending" ? "#/pending" : "#/"); });
+  const at = ["pending", "blast"].includes(parseRoute().page) ? parseRoute().page : "home";
+  const pane = pageShell({wide: true, title: {home: "Weekly numbers", pending: "Pending deals", blast: "Sales Blast"}[at], sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
+  const tabs = tabBar([["home", "Weekly numbers"], ["pending", "Pending deals"], ["blast", "Sales Blast"]], at); slimTabs(tabs);
+  tabs.firstElementChild.style.maxWidth = "560px";
+  tabs.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { if (pane.unsaved && pane.unsaved() && !confirm("Leave without saving your changes?")) return; go(b.dataset.t === "home" ? "#/" : "#/" + b.dataset.t); });
   pane.before(tabs);
-  if (pending) return await fill(pane, () => panePending(pane));
+  if (at !== "home") return await fill(pane, () => at === "pending" ? panePending(pane) : paneBlast(pane));
   heistUpdate(pane);
   await fill(pane, () => paneDistrict(pane));
 }
@@ -4572,6 +4572,120 @@ async function heistUpdate(pane){
   draw();
   const timer = setInterval(async () => { if (!box.isConnected) return clearInterval(timer); if (waiting || document.hidden) return;
     try { const got = await api("/api/da/heist"); if (waiting) return; if (!got.on) return box.remove(); if (JSON.stringify(got) !== JSON.stringify(S)){ S = got; draw(); } } catch(e){} }, 30000);
+}
+// Sales Blast (Kevin, 2026-12-28): a new sale breaks into the office TV as a VCNN news broadcast, for Kevin and the District
+// Administrator. server/blast.py keeps the day's sales, wallboard/news.js airs them. A preview plays here and nowhere else.
+const BLAST_TIERS = [[150, "City Takeover", "maximum Miami neon"], [100, "Blockbuster Deal", "black and platinum"], [50, "Major Breaking News", "gold"], [25, "Developing Story", "blue and red"], [1, "Breaking News", "red and white"]];
+const blastTier = n => BLAST_TIERS.find(t => n >= t[0]);
+// Three names side by side on a phone: a little smaller, so the last one isn't cut off.
+function slimTabs(tabs){ if (innerWidth < 480) tabs.querySelectorAll("[data-t]").forEach(b => { b.style.fontSize = "13px"; b.style.paddingLeft = b.style.paddingRight = "4px"; b.style.flex = "1 1 0"; b.style.minWidth = "0"; }); }
+async function paneBlast(pane){
+  let S;
+  try { S = await api("/api/da/blast"); }
+  catch(e){ if (e.message === "signed out" || !/not found/i.test(e.message)) throw e;
+    pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The practice server doesn't have Sales Blast yet. ${ME.super_admin ? "Restart it from Admin, People &amp; teams, then come back to this page." : "It will be here after its next restart."}</div>`)); return; }
+  pane.replaceChildren(h(`<div class="muted" style="font-size:15px;line-height:1.5;max-width:680px">A new sale interrupts the office TV for 30 seconds, with the alert, then repeats silently every 10 minutes until midnight. It doesn't change the weekly numbers or the scoreboard.</div>
+    <section class="card stack" style="gap:14px" id="bl-new"><h2 style="margin:0;font-size:20px;font-weight:800">New sale</h2></section>
+    <section class="card stack" style="gap:10px;display:none" id="bl-show"><div class="between" style="gap:12px;align-items:center"><div><strong style="font-size:17px">Preview</strong><div class="muted" id="bl-psay" role="status" style="font-size:14px"></div></div><button type="button" class="btn ghost small" id="bl-pclose" style="width:auto;min-height:44px">Close preview</button></div>
+      <div id="bl-frame" style="aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;position:relative"></div></section>
+    <section class="card stack" style="gap:6px"><h2 style="margin:0;font-size:20px;font-weight:800">Today</h2><div id="bl-list"></div><div id="bl-say" role="status" style="font-size:14px;line-height:1.5"></div></section>
+    <section class="card stack" style="gap:12px" id="bl-sound"><div><h2 style="margin:0;font-size:20px;font-weight:800">Alert sound</h2><div id="bl-tv" style="font-size:14px;line-height:1.5"></div></div>
+      <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div style="flex:1 1 220px;max-width:340px"><label for="bl-vol">Volume <span id="bl-voln"></span></label><input id="bl-vol" type="range" min="0" max="100" step="1" style="width:100%;min-height:44px;padding:0"></div>
+        <button type="button" class="btn ghost small" id="bl-here" style="width:auto;min-height:44px">Play it here</button><button type="button" class="btn ghost small" id="bl-there" style="width:auto;min-height:44px">Test on the TV</button></div>
+      <div id="bl-ssay" role="status" style="font-size:14px;line-height:1.5"></div></section>`));
+  const $ = id => pane.querySelector("#" + id);
+  // ---- the form: a new sale, or a correction
+  const form = it => {
+    const id = "bl" + Math.random().toString(36).slice(2, 8);
+    const seller = (n, uid, name) => { const reps = S.reps.filter(r => r.portrait); if (uid && !reps.some(r => r.id === uid)) reps.push({id: uid, name: (it.sellers[n - 1] || {}).name});
+      return `<div style="flex:1 1 220px"><label for="${id}s${n}">${n === 1 ? "Primary seller" : "Second seller (optional)"}</label><select id="${id}s${n}" data-s${n}><option value="">${n === 1 ? "Choose" : "None"}</option><optgroup label="Miami">${reps.map(r => `<option value="${r.id}"${uid === r.id ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</optgroup><optgroup label="Outside Miami"><option value="x"${name ? " selected" : ""}>Someone outside Miami...</option></optgroup></select>
+        <div data-x${n}${name ? "" : " hidden"} style="margin-top:8px"><label for="${id}x${n}">Their name</label><input id="${id}x${n}" data-n${n} maxlength="40" value="${name ? esc(name) : ""}"></div></div>`; };
+    const el = h(`<form class="stack" style="gap:14px" novalidate autocomplete="off">
+      ${it ? "" : `<div data-pickbox><label for="${id}k">From a pending decision</label><select id="${id}k" data-pick></select></div>`}
+      <div class="row" style="gap:12px;flex-wrap:wrap"><div style="flex:3 1 240px"><label for="${id}c">Client name</label><input id="${id}c" data-c maxlength="80" value="${it ? esc(it.client) : ""}"></div>
+        <div style="flex:2 1 200px"><label for="${id}i">Industry</label><input id="${id}i" data-i maxlength="60" value="${it ? esc(it.industry) : ""}"></div>
+        <div style="flex:1 1 110px"><label for="${id}e">EEs sold</label><input id="${id}e" data-e inputmode="numeric" maxlength="5" value="${it ? it.ees : ""}"></div></div>
+      <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-start">${seller(1, it && it.rep1, it && it.name1)}${seller(2, it && it.rep2, it && it.name2)}</div>
+      <div data-tier class="muted" style="font-size:14px;min-height:21px"></div>
+      <label data-closebox hidden style="display:flex;gap:10px;align-items:center;font-size:15px;font-weight:500;min-height:44px"><input type="checkbox" data-close checked style="width:20px;height:20px;min-height:0;flex:none;margin:0"><span></span></label>
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn ghost small" data-prev style="width:auto;min-height:44px">Preview</button><button type="submit" class="btn small" style="width:auto;min-height:44px;padding:0 22px">${it ? "Save" : "Broadcast now"}</button>${it ? `<button type="button" class="btn ghost small" data-cancel style="width:auto;min-height:44px">Cancel</button>` : ""}
+        <span role="status" data-say style="font-size:14px;color:var(--red-t);flex:1 1 200px"></span></div></form>`).firstElementChild;
+    const q = a => el.querySelector(a), say = t => { q("[data-say]").textContent = t; };
+    let tap = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12), from = null;
+    const ees = () => /^\d+$/.test(q("[data-e]").value.trim()) ? Number(q("[data-e]").value) : 0;
+    const tier = () => { const t = ees() && blastTier(ees()); q("[data-tier]").innerHTML = t ? `Airs as <strong>${t[1]}</strong>, ${t[2]}.` : ""; };
+    const sync = () => { for (const n of [1, 2]) q(`[data-x${n}]`).hidden = q(`[data-s${n}]`).value !== "x"; };
+    const link = d => { from = d; if (it) return; q("[data-closebox]").hidden = !d; q("[data-closebox]").style.display = d ? "flex" : "none"; if (d) q("[data-closebox] span").textContent = `Take ${d.prospect} off Pending Decisions`; };
+    el.used = () => ["c", "i", "e"].some(k => q(`[data-${k}]`).value.trim());
+    el.decisions = () => { const p = q("[data-pick]"); if (!p) return; const was = p.value; p.innerHTML = `<option value="">Type it in instead</option>` + S.decisions.map(d => `<option value="${d.id}">${esc(d.prospect)}</option>`).join(""); p.value = S.decisions.some(d => String(d.id) === was) ? was : ""; q("[data-pickbox]").hidden = !S.decisions.length; if (!p.value) link(null); };
+    link(null); el.decisions(); tier();
+    q("[data-e]").oninput = tier; q("[data-s1]").onchange = q("[data-s2]").onchange = () => { sync(); const n = document.activeElement.dataset.s2 !== undefined ? 2 : 1; if (!q(`[data-x${n}]`).hidden) q(`[data-n${n}]`).focus(); };
+    if (q("[data-pick]")) q("[data-pick]").onchange = e => { const d = S.decisions.find(d => String(d.id) === e.target.value); link(d || null); if (!d) return;
+      q("[data-c]").value = d.prospect; q("[data-e]").value = d.ees; q("[data-s1]").value = S.reps.some(r => r.id === d.rep && r.portrait) ? d.rep : ""; sync(); tier(); say(""); q("[data-i]").focus(); };
+    const read = () => {      // {body, sale} or null, with the first thing missing said and focused
+      const no = (k, t) => { say(t); q(`[data-${k}]`).focus(); return null; }, val = k => q(`[data-${k}]`).value.trim().replace(/\s+/g, " ");
+      if (!val("c")) return no("c", "Enter the client's name."); if (!val("i")) return no("i", "Enter the industry."); if (!ees()) return no("e", "Enter the EEs sold as a whole number.");
+      if (!val("s1")) return no("s1", "Pick the primary seller.");
+      const body = {client: val("c"), industry: val("i"), ees: ees()}, sellers = [];
+      for (const n of [1, 2]){ const v = val("s" + n); if (!v) continue;
+        if (v === "x"){ if (!val("n" + n)) return no("n" + n, "Enter the seller's name."); body["name" + n] = val("n" + n); sellers.push({name: val("n" + n)}); }
+        else { const r = S.reps.find(r => String(r.id) === v), was = it && it.sellers[n - 1]; body["rep" + n] = Number(v); sellers.push(r ? {name: r.name, portrait: r.portrait} : was); } }
+      if (body.rep1 && body.rep1 === body.rep2) return no("s2", "The two sellers are the same person.");
+      if (!sellers.some(x => x.portrait)) return no("s2", "At least one seller has to be from Miami.");
+      say(""); return {body, sale: {client: body.client, industry: body.industry, ees: body.ees, sellers}}; };
+    q("[data-prev]").onclick = () => { const x = read(); if (x) preview(x.sale); };
+    el.onsubmit = async e => { e.preventDefault(); const x = read(); if (!x) return;
+      if (!it && !confirm(`Break into the TV now?\n\n${x.sale.client}, ${x.sale.ees} EEs, ${x.sale.sellers.map(s => s.name).join(" and ")}.\n\nThe alert plays once, out loud.`)) return;
+      const b = q("[type=submit]"); b.disabled = true;
+      const send = () => it ? api("/api/da/blast/" + it.key, {method: "PUT", body: x.body}) : api("/api/da/blast", {body: {...x.body, tap, ...(from && q("[data-close]").checked ? {decision: from.id} : {})}});
+      try { S = await send().catch(e => /reach/.test(e.message) ? send() : Promise.reject(e));      // the same id: a repeat is never two sales
+        if (it) editing = null; else fresh();
+        draw(it ? "Saved. The next repeat shows it, without the alert." : S.tv.on ? `${x.sale.client} is on the air.` : `${x.sale.client} is saved, but no TV is connected right now. If one comes back within 2 minutes it breaks in; after that it joins the silent repeats.`); }
+      catch(err){ b.disabled = false; if (err.message !== "signed out") say(err.message); } };
+    if (it) q("[data-cancel]").onclick = () => { editing = null; draw(""); };
+    return el;
+  };
+  // ---- preview: its own address, its own player, no sound and no schedule
+  let frame = null, ready = false, wanted = null;
+  const push = () => { if (ready && wanted){ frame.contentWindow.postMessage({sale: wanted}, "*"); wanted = null; $("bl-psay").textContent = "Playing here only. Nothing goes to the TV."; } };
+  const hear = e => { if (!pane.isConnected) return removeEventListener("message", hear); if (!frame || e.source !== frame.contentWindow || !e.data) return;
+    if (e.data.vcnn === "ready"){ ready = true; push(); } if (e.data.vcnn === "done") $("bl-psay").textContent = "That was the full 30 seconds. Nothing went to the TV."; if (e.data.vcnn === "bad") $("bl-psay").textContent = "The preview couldn't load. Try again."; };
+  addEventListener("message", hear);
+  const place = async () => (await api("/api/da/blast/preview", {method: "POST", body: {}})).path;
+  const shut = () => { frame = null; ready = false; $("bl-frame").replaceChildren(); $("bl-show").style.display = "none"; };
+  const preview = async sale => { $("bl-show").style.display = ""; $("bl-show").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest"}); wanted = sale;
+    if (frame) return push();
+    $("bl-psay").textContent = "Loading the studio...";
+    try { const src = API + await place(); frame = document.createElement("iframe"); frame.title = "Broadcast preview"; frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0"; frame.src = src; $("bl-frame").replaceChildren(frame); }
+    catch(e){ if (e.message !== "signed out") $("bl-psay").textContent = e.message; } };
+  $("bl-pclose").onclick = shut;
+  // ---- today's sales
+  let editing = null, current = null;
+  const fresh = () => { if (current) current.remove(); current = form(); $("bl-new").append(current); };
+  const act = async (it, what) => { try { S = await api(`/api/da/blast/${it.key}/${what}`, {method: "POST", body: {}}); draw(what === "stop" ? `${it.client} won't repeat again today.` : `${it.client} is deleted.`); } catch(e){ if (e.message !== "signed out") draw("That didn't save: " + e.message); } };
+  const draw = msg => {
+    if (current) current.decisions();
+    const keep = editing && $("bl-list").querySelector("form");
+    $("bl-list").replaceChildren(...(S.sales.length ? S.sales.map(it => {
+      if (editing === it.key){ const box = document.createElement("div"); box.style.cssText = "border-top:1px solid var(--line);padding:14px 0"; box.append(keep && keep.dataset.k === String(it.key) ? keep : Object.assign(form(it))); box.firstElementChild.dataset.k = it.key; return box; }
+      const el = h(`<div class="row" style="gap:8px 14px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding:12px 0" data-sale="${it.key}"><div style="flex:3 1 240px;min-width:0"><strong style="font-size:16px;overflow-wrap:anywhere">${esc(it.client)}</strong> <span class="mono" style="font-weight:700">${it.ees.toLocaleString("en-US")} EE${it.ees === 1 ? "" : "s"}</span><div class="muted" style="font-size:14px;line-height:1.5">${esc(it.sellers.map(s => s.name).join(" and "))} · ${esc(it.industry)}<br>${esc(blastTier(it.ees)[1])} · ${it.stopped ? "Stopped" : `Since ${esc(it.at)}, every 10 minutes until midnight`}</div></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-left:auto">${[["prev", "Preview"], ["edit", "Edit"], ...(it.stopped ? [] : [["stop", "Stop"]]), ["del", "Delete"]].map(([k, l]) => `<button type="button" class="btn ghost small" data-${k} aria-label="${l} ${esc(it.client)}" style="width:auto;min-height:44px">${l}</button>`).join("")}</div></div>`).firstElementChild, on = (k, f) => { const b = el.querySelector(`[data-${k}]`); if (b) b.onclick = f; };
+      on("prev", () => preview({client: it.client, industry: it.industry, ees: it.ees, sellers: it.sellers})); on("edit", () => { editing = it.key; draw(""); $("bl-list").querySelector("form [data-c]").focus(); });
+      on("stop", () => act(it, "stop")); on("del", () => confirm(`Delete ${it.client}?\n\nIt comes off today's broadcasts and this list. A broadcast that is on the air right now finishes first.`) && act(it, "delete"));
+      return el; }) : [h(`<div class="muted" style="font-size:15px;border-top:1px solid var(--line);padding:14px 0">No sales announced today.</div>`).firstElementChild]));
+    if (msg !== undefined) $("bl-say").textContent = msg; tv(); };
+  // ---- the alert
+  const tv = () => { const [t, c] = !S.tv.on ? ["No TV is connected right now.", "var(--amber-t)"] : S.tv.sound ? ["The TV is connected and its sound is on.", "var(--green-t)"] : ["The TV is connected, but its browser is blocking sound. Press the select button on the TV's remote once while the board is showing.", "var(--amber-t)"];
+    $("bl-tv").textContent = t; $("bl-tv").style.color = c; $("bl-there").disabled = !S.tv.on; if (document.activeElement !== $("bl-vol")) $("bl-vol").value = S.volume; $("bl-voln").textContent = $("bl-vol").value + "%"; };
+  const set = async (body, ok) => { try { S = await api("/api/da/blast/sound", {body}); tv(); $("bl-ssay").textContent = ok; } catch(e){ if (e.message !== "signed out") $("bl-ssay").textContent = e.message; } };
+  $("bl-vol").oninput = e => { $("bl-voln").textContent = e.target.value + "%"; }; $("bl-vol").onchange = e => set({volume: Number(e.target.value)}, "Saved. The TV uses it from the next alert.");
+  $("bl-there").onclick = () => set({test: true}, "Sent. The alert plays on the TV once, with nothing on the screen.");
+  let clip = null;
+  $("bl-here").onclick = async () => { try { if (!clip) clip = new Audio(API + (await place()).replace("preview.html", "assets/fox-news-alert-ringtone.mp3")); clip.volume = $("bl-vol").value / 100; clip.currentTime = 0; await clip.play(); $("bl-ssay").textContent = ""; } catch(e){ clip = null; $("bl-ssay").textContent = "This browser didn't play it. Tap once more."; } };
+  pane.unsaved = () => !!editing || current.used();
+  fresh(); draw();
+  const timer = setInterval(async () => { if (!pane.isConnected) return clearInterval(timer); if (document.hidden || editing) return;
+    try { const got = await api("/api/da/blast"); if (!editing){ const same = JSON.stringify(got.sales) === JSON.stringify(S.sales) && JSON.stringify(got.decisions) === JSON.stringify(S.decisions); S = got; same ? tv() : draw(); } } catch(e){} }, 15000);
 }
 async function paneDistrict(pane, T){
   const teamQ = T && T.SUPER && T.sel !== "all" ? T.sel : null;
@@ -5096,7 +5210,7 @@ async function renderAdminPage(section, tab){
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
   const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
-  const FLAT = ["today", "usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "effort"] : []);
+  const FLAT = ["today", "usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort"] : []);
   // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
   // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
   const CLASSIC = store.get("dial_coach_classic") === "1";
@@ -5122,7 +5236,7 @@ async function renderAdminPage(section, tab){
       {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "By practice"}].concat(ME.super_admin ? [{id: "effort", label: "Sources and effort"}, {id: "weekly", label: "Weekly numbers"}] : [],
         [{id: "reports", label: "Date-range reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "assessments", label: "Assessments"}, {id: "archive", label: "Assessment archive"}, {id: "research", label: "Research"}, {id: "newbpa", label: "New BPA Training"}], PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [])},
       {id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}] : [])}];
-    pane.before(adminNav(menu, isPractice ? "bypractice" : section === "shot" ? "binder" : section === "pending" ? "signage" : section, s => `#/admin/${s}`));
+    pane.before(adminNav(menu, isPractice ? "bypractice" : section === "shot" ? "binder" : ["pending", "blast"].includes(section) ? "signage" : section, s => `#/admin/${s}`));
     pane.previousElementSibling.classList.add("four");
   }
   const navEl = pane.previousElementSibling;
@@ -5131,7 +5245,7 @@ async function renderAdminPage(section, tab){
   if (ME.super_admin && plumbing) voiceUsageBar(navEl);
   if (ME.super_admin && plumbing) serverBar(pane);
   // The menu button stays one width whatever is picked (Kevin, 2026-12-23): the choice inside a dropdown is named here instead.
-  const where = isPractice && !CLASSIC ? "bypractice" : section === "pending" ? "signage" : section, inGroup = menu.find(g => g.items && g.items.some(i => i.id === where));
+  const where = isPractice && !CLASSIC ? "bypractice" : ["pending", "blast"].includes(section) ? "signage" : section, inGroup = menu.find(g => g.items && g.items.some(i => i.id === where));
   navEl.after(h(`<div class="between ahead" style="gap:10px;flex-wrap:wrap;align-items:center"><div>${inGroup ? `<span class="muted">${esc(inGroup.label)}</span> <span class="muted">·</span> <strong>${esc(inGroup.items.find(i => i.id === where).label)}</strong>` : ""}</div>
     <button type="button" id="coachmenu" style="background:none;border:none;padding:2px 0;font:inherit;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer">${CLASSIC ? "Switch to the new menu" : "Classic menu"}</button></div>`).firstElementChild);
   document.getElementById("coachmenu").onclick = () => { store.set("dial_coach_classic", CLASSIC ? "0" : "1"); if (CLASSIC && ["usage"].includes(section)) go("#/admin/today"); else renderHome(); };
@@ -5146,12 +5260,12 @@ async function renderAdminPage(section, tab){
   if (section === "weekly") return fill(pane, async () => { const T = await adminTeams(), holder = document.createElement("div"), inner = document.createElement("div"); holder.className = inner.className = "stack";
     holder.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="muted" style="font-size:15px;line-height:1.5;max-width:560px">What each team's District Administrator sees. You can enter or correct numbers here too.${T.sel === "all" ? " Showing your own team: pick a team to see another." : ""}</div>${teamPicker(T)}</div>`), inner);
     pane.replaceChildren(holder); wireTeamPicker(); heistUpdate(inner); await paneDistrict(inner, T); });
-  if (section === "signage" || section === "pending"){      // Digital Signage: the screens, and the pending lists behind two of them
-    const tabs = tabBar([["signage", "Screens"], ["pending", "Pending deals"]], section, t => `#/admin/${t}`);
-    tabs.firstElementChild.style.maxWidth = "420px";
+  if (["signage", "pending", "blast"].includes(section)){      // Digital Signage: the screens, the pending lists behind two of them, and the news
+    const tabs = tabBar([["signage", "Screens"], ["pending", "Pending deals"], ["blast", "Sales Blast"]], section, t => `#/admin/${t}`); slimTabs(tabs);
+    tabs.firstElementChild.style.maxWidth = "560px";
     tabs.querySelectorAll("[data-t]").forEach(b => { const move = b.onclick; b.onclick = () => { if (!pane.unsaved || !pane.unsaved() || confirm("Leave without saving your changes?")) move(); }; });
     pane.before(tabs);
-    return fill(pane, () => section === "pending" ? panePending(pane) : paneSignage(pane));
+    return fill(pane, () => section === "pending" ? panePending(pane) : section === "blast" ? paneBlast(pane) : paneSignage(pane));
   }
   if (section === "office") return fill(pane, () => paneOffice(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
