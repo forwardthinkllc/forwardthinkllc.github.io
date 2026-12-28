@@ -4584,7 +4584,7 @@ async function paneBlast(pane){
   try { S = await api("/api/da/blast"); }
   catch(e){ if (e.message === "signed out" || !/not found/i.test(e.message)) throw e;
     pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The practice server doesn't have Sales Blast yet. ${ME.super_admin ? "Restart it from Admin, People &amp; teams, then come back to this page." : "It will be here after its next restart."}</div>`)); return; }
-  pane.replaceChildren(h(`<div class="muted" style="font-size:15px;line-height:1.5;max-width:680px">A new sale interrupts the office TV for 30 seconds, with the alert and music, then repeats silently every 10 minutes through the end of the next day. It doesn't change the weekly numbers or the scoreboard.</div>
+  pane.replaceChildren(h(`<div class="muted" style="font-size:15px;line-height:1.5;max-width:680px">A new sale interrupts the office TV for 30 seconds, with the alert and music, then repeats every 10 minutes with quiet music through the end of the next day. It doesn't change the weekly numbers or the scoreboard.</div>
     <section class="card stack" style="gap:14px" id="bl-new"><h2 style="margin:0;font-size:20px;font-weight:800">New sale</h2></section>
     <section class="card stack" style="gap:10px;display:none" id="bl-show"><div class="between" style="gap:12px;align-items:center"><div><strong style="font-size:17px">Preview</strong><div class="muted" id="bl-psay" role="status" style="font-size:14px"></div></div><button type="button" class="btn ghost small" id="bl-pclose" style="width:auto;min-height:44px">Close preview</button></div>
       <div id="bl-frame" style="aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;position:relative"></div></section>
@@ -4640,7 +4640,7 @@ async function paneBlast(pane){
       const send = () => it ? api("/api/da/blast/" + it.key, {method: "PUT", body: x.body}) : api("/api/da/blast", {body: {...x.body, tap, ...(from && q("[data-close]").checked ? {decision: from.id} : {})}});
       try { S = await send().catch(e => /reach/.test(e.message) ? send() : Promise.reject(e));      // the same id: a repeat is never two sales
         if (it) editing = null; else fresh();
-        draw(it ? "Saved. The next repeat shows it, without the alert." : S.tv.on ? `${x.sale.client} is on the air.` : `${x.sale.client} is saved, but no TV is connected right now. If one comes back within 2 minutes it breaks in; after that it joins the silent repeats.`); }
+        draw(it ? "Saved. The next repeat shows it, without the alert." : S.tv.on ? `${x.sale.client} is on the air.` : `${x.sale.client} is saved, but no TV is connected right now. If one comes back within 2 minutes it breaks in; after that it joins the repeats, without the alert.`); }
       catch(err){ b.disabled = false; if (err.message !== "signed out") say(err.message); } };
     if (it) q("[data-cancel]").onclick = () => { editing = null; draw(""); };
     return el;
