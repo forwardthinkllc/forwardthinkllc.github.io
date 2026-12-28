@@ -4425,7 +4425,7 @@ async function renderDistrict(){
 // Close takes a line off the TV. server/pending.py counts a BP's days
 // from its date, which is today unless another day is picked.
 const PENDING_KINDS = {
-  bp: {title: "Pending BPs", slide: "The Paper Chase", about: " · days count from the BP date", one: "pending BP", many: "pending BPs", none: "No pending BPs."},
+  bp: {title: "Pending BPs", slide: "The Paper Chase", about: " · days count from the DC date", one: "pending BP", many: "pending BPs", none: "No pending BPs."},
   decision: {title: "Pending Decisions", slide: "The Endgame", about: "", one: "pending decision", many: "pending decisions", none: "No pending decisions."}};
 async function panePending(pane){
   let S;
@@ -4448,7 +4448,7 @@ async function panePending(pane){
         <div style="flex:3 1 200px"><label for="${id}p">Prospect name</label><input id="${id}p" data-p maxlength="60" value="${it ? esc(it.prospect) : ""}"></div>
         <div style="flex:1.4 1 130px"><label for="${id}r">BPA</label><select id="${id}r" data-r><option value="">Choose</option>${reps.map(r => `<option value="${r.id}"${it && it.rep === r.id ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
         <div style="flex:1 1 110px"><label for="${id}e">Potential EEs</label><input id="${id}e" data-e type="number" inputmode="numeric" min="1" step="1" value="${it ? it.ees : ""}"></div>
-        ${kind === "bp" && !S.bp_date ? "" : `<div style="flex:1.2 1 140px"><label for="${id}d">${kind === "bp" ? "BP date" : "Decision date"}</label><input id="${id}d" data-d type="date"${kind === "bp" ? ` max="${S.today}"` : ""} value="${it ? it.date : kind === "bp" ? S.today : ""}"></div>`}
+        ${kind === "bp" && !S.bp_date ? "" : `<div style="flex:1.2 1 140px"><label for="${id}d">${kind === "bp" ? "DC date" : "Decision date"}</label><input id="${id}d" data-d type="date"${kind === "bp" ? ` max="${S.today}"` : ""} value="${it ? it.date : kind === "bp" ? S.today : ""}"></div>`}
         <div class="row" style="gap:8px;flex:0 0 auto"><button type="submit" class="btn small" style="width:auto;min-height:44px;padding:0 20px">${it ? "Save" : "Add"}</button><button type="button" class="btn ghost small" data-x style="width:auto;min-height:44px">${it ? "Cancel" : "Clear"}</button></div>
       </div><div role="status" data-say style="font-size:14px;color:var(--red-t)"></div></form>`).firstElementChild;
     const $q = q => el.querySelector(q), say = t => { $q("[data-say]").textContent = t; };
@@ -4467,8 +4467,8 @@ async function panePending(pane){
       const n = k => { const v = $q(`[data-${k}]`).value.trim(); return /^\d+$/.test(v) ? Number(v) : null; };
       const body = {prospect: $q("[data-p]").value.trim(), rep: n("r"), ees: n("e"), ...(kind === "bp" ? (pick && pick.value !== base ? {date: pick.value} : {}) : {date: $q("[data-d]").value})};
       const bad = !body.prospect ? ["p", "Enter the prospect's name."] : !body.rep ? ["r", "Pick the BPA."] : !body.ees ? ["e", "Enter the potential EEs as a whole number."]
-        : body.date === "" ? ["d", kind === "bp" ? "Pick the BP date." : "Enter the decision date."]
-        : kind === "bp" && body.date > S.today ? ["d", "The BP date can't be in the future."] : null;
+        : body.date === "" ? ["d", kind === "bp" ? "Pick the DC date." : "Enter the decision date."]
+        : kind === "bp" && body.date > S.today ? ["d", "The DC date can't be in the future."] : null;
       if (bad){ say(bad[1]); $q(`[data-${bad[0]}]`).focus(); return; }
       const b = $q("[type=submit]"); b.disabled = true; say("");
       const send = () => it ? api("/api/da/pending/" + it.id, {method: "PUT", body}) : api("/api/da/pending", {body: {...body, kind, tap}});
