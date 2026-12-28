@@ -941,6 +941,23 @@ async function renderOaNew(){
 async function renderOa(id){
   const pane = pageShell({wide: true, brand: "Opportunity Assessment", back: {label: "Opportunity Assessments", hash: "#/oa"}});
   await fill(pane, async () => oaDraw(pane, await api("/api/oa/" + id)));
+  reassignCard(pane, `/api/oa/${id}/reassign`, "The assessment, its Discovery practice meeting, its Critical Needs Analysis and the research match move together.");
+}
+// Managers only (Kevin, 2026-12-27): hand an account you ran to the rep who owns it. It then counts as theirs everywhere.
+async function reassignCard(pane, path, what){
+  if (!ME || ME.role !== "admin" || !pane.isConnected) return;
+  let reps; try { reps = await api("/api/research/team/reps"); } catch(e){ return; }
+  if (!reps.length || !pane.isConnected || document.getElementById("rscard")) return;
+  pane.after(h(`<div class="card stack" style="gap:10px" id="rscard"><div><div style="font-weight:800;font-size:16px">Hand this account to a rep</div>
+      <div class="muted" style="font-size:14px;line-height:1.5">${esc(what)} It keeps its dates and counts as theirs from then on.</div></div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="min-width:220px"><label for="rsto">Rep</label><select id="rsto"><option value="">Pick a rep</option>${reps.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("")}</select></div>
+      <button type="button" class="btn ghost small" id="rsgo" style="height:48px" disabled>Reassign</button></div>
+    <div class="muted" style="font-size:14px" id="rsmsg" role="status"></div></div>`).firstElementChild);
+  const sel = document.getElementById("rsto"), go1 = document.getElementById("rsgo"), msg = document.getElementById("rsmsg");
+  sel.onchange = () => { go1.disabled = !sel.value; go1.textContent = sel.value ? `Reassign to ${sel.options[sel.selectedIndex].text.split(/\s+/)[0]}` : "Reassign"; msg.textContent = ""; };
+  go1.onclick = async () => { go1.disabled = true; sel.disabled = true; msg.textContent = "Moving it...";
+    try { const r = await api(path, {body: {user_id: +sel.value}}); msg.textContent = `Moved to ${r.to}: ${r.moved.join(", ")}.`; BINDER = null; go1.textContent = "Done"; }
+    catch(e){ if (e.message !== "signed out"){ msg.textContent = e.message; go1.disabled = false; sel.disabled = false; } } };
 }
 function oaDraw(pane, v){
   const here = () => { const r = parseRoute(); return r.page === "oa" && r.id === v.id; };
@@ -1030,6 +1047,7 @@ async function renderNeedsList(){
 async function renderNeedsProspect(id){
   const pane = pageShell({wide: true, brand: "Critical Needs Analysis", back: {label: "Open Prospects", hash: "#/needs"}});
   await fill(pane, async () => needsDraw(pane, await api("/api/needs/prospects/" + id)));
+  reassignCard(pane, `/api/needs/prospects/${id}/reassign`, "This analysis and its notes move to the rep. If it came from an Opportunity Assessment, the assessment and its Discovery practice meeting move with it.");
 }
 // A phone photo is several megabytes and may be a format only the phone reads. Before it is sent it is redrawn at a
 // size that keeps handwriting sharp (2,000 px on the long side) and saved as a JPEG, upright.
