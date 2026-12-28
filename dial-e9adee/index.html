@@ -4410,7 +4410,57 @@ async function paneEffort(pane){
 // under Coaching > Admin, with a team picker.
 async function renderDistrict(){
   const pane = pageShell({wide: true, title: "Weekly numbers", sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
+  heistUpdate(pane);
   await fill(pane, () => paneDistrict(pane));
+}
+// Heist Update (Kevin, 2026-12-28): while The Heist is on, a tool above the weekly numbers. One tap adds a DC or a BP to a
+// rep, and the office TV follows within 30 seconds. It is not there in other weeks. server/heist.py keeps every tap.
+async function heistUpdate(pane){
+  let S; try { S = await api("/api/da/heist"); } catch(e){ return; }      // a server that has not restarted yet doesn't have it
+  if (!S.on || !pane.isConnected) return;
+  const box = h(`<section class="card stack" id="heist" style="gap:14px;margin-bottom:16px;border-left:5px solid #E6217A"></section>`).firstElementChild;
+  pane.before(box);
+  let queue = Promise.resolve(), waiting = 0, msg = "", undo = null;
+  const sum = k => S.reps.reduce((a, r) => a + r[k], 0);
+  const draw = () => {
+    const goal = (k, label) => { const n = sum(k), t = S.targets[k]; return `<div style="flex:1 1 150px"><div class="muted" style="font-size:14px">${label}</div><div style="font-size:26px;font-weight:800;line-height:1.2">${n} <span class="muted" style="font-size:17px;font-weight:600">of ${t}</span></div>
+      <div style="height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:4px"><div style="height:100%;width:${Math.min(100, 100 * n / t)}%;background:${n >= t ? "var(--green-t)" : "#E6217A"}"></div></div></div>`; };
+    const step = (rep, k, word) => `<div class="row" style="gap:8px;align-items:center;flex:1 1 210px"><span class="mono" style="min-width:86px;font-weight:800;font-size:18px">${rep[k + "s"]} <span class="muted" style="font-size:14px;font-weight:600">${word}${rep[k + "s"] === 1 ? "" : "s"}</span></span>
+      ${S.final ? "" : `<button type="button" class="btn small" data-tap="${k}" data-rep="${rep.id}" aria-label="Add a ${word} for ${esc(rep.name)}" style="width:auto;min-height:44px;padding:0 18px;white-space:nowrap">+1 ${word}</button>`}</div>`;
+    const end = new Date(S.closes).toLocaleString("en-US", {weekday: "long", hour: "numeric", minute: "2-digit", timeZone: "America/New_York"});
+    const state = S.final ? (S.won ? `The vault is open: ${esc(S.reward)}. The final count is locked.` : "The final count is locked.")
+      : S.closed ? "Time is up. Add anything that was set or collected before the close, then tap Finish count. The TV waits for it."
+      : `Tap once for each DC set or BP collected. The TV follows within 30 seconds. Closes ${esc(end)}, Eastern.`;
+    box.innerHTML = `<div><div style="font-weight:800;font-size:20px">Heist Update</div><div class="muted" style="font-size:14px;line-height:1.5">${esc(S.label)}. ${state}</div></div>
+      <div class="row" style="gap:20px;flex-wrap:wrap">${goal("dcs", "DCs set")}${goal("bps", "BPs collected")}</div>
+      <div>${S.reps.map(r => `<div class="row" style="gap:10px 18px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding:10px 0"><strong style="flex:1 1 120px;font-size:16px">${esc(r.name)}</strong>${step(r, "dc", "DC")}${step(r, "bp", "BP")}</div>`).join("")}</div>
+      <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;min-height:44px"><span role="status" style="font-size:14px;line-height:1.5">${esc(msg)}</span>${undo && !S.final ? `<button type="button" class="btn ghost small" data-undo style="width:auto;min-height:44px">Undo</button>` : ""}
+        ${S.closed && !S.final ? `<button type="button" class="btn small" data-finish style="width:auto;min-height:44px;margin-left:auto">Finish count</button>` : ""}</div>`;
+  };
+  const say = e => { msg = e.message === "signed out" ? "" : e.message; draw(); };
+  const tap = (rep, k, d) => {
+    const who = S.reps.find(r => r.id === rep), n = k + "s"; if (!who || who[n] + d < 0) return;
+    who[n] += d; waiting++;      // shown at once; the server's answer settles it
+    const word = k.toUpperCase(), id = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+    msg = d > 0 ? `Added a ${word} for ${who.name}.` : `Took back a ${word} from ${who.name}.`; undo = d > 0 ? [rep, k] : null; draw();
+    const send = () => api("/api/da/heist/tap", {body: {week: S.week, rep, kind: k, delta: d, tap: id}});
+    queue = queue.then(async () => { let got, bad;
+      try { got = await send().catch(e => /reach/.test(e.message) ? send() : Promise.reject(e)); }      // the same id: a repeat never counts twice
+      catch(e){ bad = e; }
+      waiting--;
+      if (bad){ const now = S.reps.find(r => r.id === rep); if (now) now[n] = Math.max(0, now[n] - d); undo = null; msg = bad.message === "signed out" ? "" : `Not saved: ${bad.message}`; draw(); }
+      else if (!waiting){ S = got; draw(); } });
+  };
+  box.onclick = async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.tap) return tap(+b.dataset.rep, b.dataset.tap, 1);
+    if ("undo" in b.dataset && undo) return tap(undo[0], undo[1], -1);
+    if ("finish" in b.dataset){ await queue; if (!confirm(`Finish the count at ${sum("dcs")} DCs and ${sum("bps")} BPs?\n\nThis locks the result and shows it on the TV. It can't be changed after this.`)) return;
+      b.disabled = true; try { S = await api("/api/da/heist/finish", {body: {week: S.week}}); msg = "The final count is in."; undo = null; draw(); } catch(err){ say(err); } }
+  };
+  draw();
+  const timer = setInterval(async () => { if (!box.isConnected) return clearInterval(timer); if (waiting || document.hidden) return;
+    try { const got = await api("/api/da/heist"); if (waiting) return; if (!got.on) return box.remove(); if (JSON.stringify(got) !== JSON.stringify(S)){ S = got; draw(); } } catch(e){} }, 30000);
 }
 async function paneDistrict(pane, T){
   const teamQ = T && T.SUPER && T.sel !== "all" ? T.sel : null;
@@ -4984,7 +5034,7 @@ async function renderAdminPage(section, tab){
   if (section === "planmap") return fill(pane, () => panePlanReports(pane));
   if (section === "weekly") return fill(pane, async () => { const T = await adminTeams(), holder = document.createElement("div"), inner = document.createElement("div"); holder.className = inner.className = "stack";
     holder.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="muted" style="font-size:15px;line-height:1.5;max-width:560px">What each team's District Administrator sees. You can enter or correct numbers here too.${T.sel === "all" ? " Showing your own team: pick a team to see another." : ""}</div>${teamPicker(T)}</div>`), inner);
-    pane.replaceChildren(holder); wireTeamPicker(); await paneDistrict(inner, T); });
+    pane.replaceChildren(holder); wireTeamPicker(); heistUpdate(inner); await paneDistrict(inner, T); });
   if (section === "office") return fill(pane, () => paneOffice(pane));
   if (section === "signage") return fill(pane, () => paneSignage(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
@@ -6505,6 +6555,7 @@ async function paneSignage(pane){
       card.querySelector("[data-on]").onclick = () => send(it.id, {on: !it.on}, say);
       if (SIGNS[it.id]) SIGNS[it.id](card.querySelector("[data-more]"), it, body => send(it.id, body, say), async () => { D = await api("/api/admin/signage"); draw(); });
     });
+    signHeist(pane);
     const tv = h(`<section class="card stack" style="gap:12px"><div><div style="font-weight:800;font-size:18px">TV address</div>
       <div class="muted" style="font-size:14px;line-height:1.5">${D.address ? "An address is in use. If you lose it or want to shut it off, make a new one: the old one stops working right away." : "The TV opens a private web address. Make one, then type it into the TV's browser or signage app."}</div></div>
       <div><button type="button" class="btn small${D.address ? " ghost" : ""}" id="sgnew" style="width:auto">${D.address ? "Make a new address" : "Make the TV address"}</button></div><div id="sgout" role="status" style="font-size:14px;line-height:1.5"></div></section>`).firstElementChild;
@@ -6519,6 +6570,51 @@ async function paneSignage(pane){
     };
   };
   draw();
+}
+// The Heist: goals for a focus week. The District Administrator adds the counts in Heist Update, on the weekly numbers page.
+let HEIST_OPEN = false;
+function signHeist(pane){
+  const card = h(`<section class="card stack" style="gap:14px" id="hscard"><div class="muted" style="font-size:14px">Loading The Heist...</div></section>`).firstElementChild;
+  pane.append(card);
+  let H, view = null, src = null;
+  const day = d => new Intl.DateTimeFormat("en-US", {weekday: "long", month: "short", day: "numeric", timeZone: "UTC"}).format(new Date(d + "T12:00:00Z"));
+  const says = {scheduled: "Scheduled", live: "On now", pending: "Time is up. Waiting for the final count", won: "Vault opened", failed: "Heist failed"};
+  const draw = msg => {
+    const s = H.settings, set = s.dcs && s.bps, on = H.on;
+    card.innerHTML = `<div class="between" style="gap:12px;align-items:flex-start"><div style="flex:1 1 0;min-width:0"><div style="font-weight:800;font-size:18px">The Heist</div>
+        <div class="muted" style="font-size:14px;line-height:1.5">A focus week. The team opens the vault by hitting both goals by Friday. It takes turns with the scoreboard.</div></div>
+        <button type="button" class="btn ghost small" role="switch" aria-checked="${on}" aria-label="The Heist" data-hson style="width:auto;flex:none${on ? ";border-color:var(--green-t);color:var(--green-t);font-weight:800" : ""}">${on ? "On" : "Off"}</button></div>
+      ${H.runs.length ? `<div>${H.runs.map(r => `<div class="between" style="gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 0"><div style="flex:1 1 240px"><strong>${esc(r.label)}</strong> · ${says[r.state]}<div class="muted" style="font-size:14px;line-height:1.5">${r.state === "scheduled" ? `Goals: ${r.dcs} DCs and ${r.bps} BPs` : `${r.got.dcs} of ${r.dcs} DCs, ${r.got.bps} of ${r.bps} BPs`}. On the TV through ${esc(day(r.through))}.</div></div>
+          <div class="row" style="gap:8px">${r.state === "pending" ? `<button type="button" class="btn small" data-hsfin="${r.week}" style="width:auto">Finish count</button>` : ""}${H.runs.length > 1 ? `<button type="button" class="btn ghost small" data-hsoff="${r.week}" style="width:auto">Turn off</button>` : ""}</div></div>`).join("")}</div>` : ""}
+      <details id="hsset"${HEIST_OPEN || !set ? " open" : ""}><summary style="font-weight:700;cursor:pointer;padding:12px 0">Goals and reward${set ? "" : `<span style="color:var(--amber-t);font-weight:600;font-size:14px"> · set these first</span>`}</summary>
+        <form class="stack" style="gap:12px" id="hsform"><div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end">
+          <div><label for="hsd">DCs set</label><input id="hsd" inputmode="numeric" value="${s.dcs || ""}" style="width:110px"></div><div><label for="hsb">BPs collected</label><input id="hsb" inputmode="numeric" value="${s.bps || ""}" style="width:110px"></div>
+          <div><label for="hsc">Friday close, Eastern</label><input id="hsc" type="time" value="${esc(s.close)}" style="width:150px"></div><div style="flex:1 1 200px"><label for="hsr">Reward</label><input id="hsr" maxlength="28" value="${esc(s.reward)}"></div></div>
+          <div class="row" style="gap:12px;flex-wrap:wrap;align-items:center"><button class="btn small" style="width:auto">Save</button><span class="muted" style="font-size:14px;line-height:1.5">Team totals for the week. A change also applies to a Heist that hasn't closed yet.</span></div></form></details>
+      ${set && H.weeks.length ? `<div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div><label for="hsw">${on ? "Add a week" : "Week"}</label><select id="hsw" style="width:auto">${H.weeks.map(w => `<option value="${w.start}"${w.start === H.next ? " selected" : ""}>${esc(w.label)}${w.now ? " (this week)" : ""}</option>`).join("")}</select></div>
+        <button type="button" class="btn ghost small" id="hsadd" style="width:auto">${on ? "Add it" : "Turn on for this week"}</button></div>` : ""}
+      <div><div style="font-weight:700;margin-bottom:8px">Preview</div><div class="row" role="group" aria-label="Preview" style="gap:8px;flex-wrap:wrap">${[["active", "Active"], ["one", "One goal met"], ["win", "Success"], ["fail", "Failed"]].map(([k, l]) => `<button type="button" class="btn ghost small" data-hsp="${k}" aria-pressed="${view === k}" style="width:auto${view === k ? ";border-color:#1F51FF;color:#1F51FF;font-weight:800" : ""}">${l}</button>`).join("")}</div>
+        ${src && view ? `<div style="position:relative;margin-top:12px;aspect-ratio:16/9;background:#050911;border-radius:10px;overflow:hidden"><iframe title="Heist preview" src="${esc(src)}?demo=${view}" style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div><div class="muted" style="font-size:14px;margin-top:6px">Made-up numbers. Nothing here changes the TV.</div>` : ""}</div>
+      <div role="status" id="hsmsg" style="font-size:14px;line-height:1.5">${esc(msg || "")}</div>`;
+    const $ = id => card.querySelector("#" + id), q = a => [...card.querySelectorAll(a)];
+    const go2 = async (path, body, ok, method) => { try { H = await api(path, {body, method: method || "POST"}); draw(ok); } catch(e){ if (e.message !== "signed out") $("hsmsg").textContent = e.message; } };
+    $("hsset").ontoggle = e => { HEIST_OPEN = e.target.open; };
+    $("hsform").onsubmit = e => { e.preventDefault(); const n = id => /^\d+$/.test($(id).value.trim()) ? Number($(id).value) : 0;
+      if (!n("hsd") || !n("hsb")) return void ($("hsmsg").textContent = "Both goals need a whole number, 1 or more.");
+      if (!$("hsc").value || !$("hsr").value.trim()) return void ($("hsmsg").textContent = "Set the closing time and the reward.");
+      go2("/api/admin/heist", {dcs: n("hsd"), bps: n("hsb"), close: $("hsc").value, reward: $("hsr").value}, "Saved.", "PUT"); };
+    card.querySelector("[data-hson]").onclick = async () => {
+      if (!on) return set ? go2("/api/admin/heist/on", {week: H.next}, "The Heist is on.") : void ($("hsmsg").textContent = "Set both goals first.");
+      if (!confirm("Turn The Heist off?\n\nIt leaves the TV within a minute. Counts are kept, so you can turn the same week back on.")) return;
+      for (const r of H.runs.slice()) await go2("/api/admin/heist/off", {week: r.week}, "The Heist is off."); };
+    if ($("hsadd")) $("hsadd").onclick = () => go2("/api/admin/heist/on", {week: $("hsw").value}, "Added.");
+    q("[data-hsoff]").forEach(b => b.onclick = () => confirm("Turn this week off? Its counts are kept.") && go2("/api/admin/heist/off", {week: b.dataset.hsoff}, "Turned off."));
+    q("[data-hsfin]").forEach(b => b.onclick = async () => { const r = H.runs.find(x => x.week === b.dataset.hsfin);
+      if (!confirm(`Finish the count at ${r.got.dcs} DCs and ${r.got.bps} BPs?\n\nThis locks the result and shows it on the TV.`)) return;
+      try { await api("/api/da/heist/finish", {body: {week: r.week}}); H = await api("/api/admin/heist"); draw("The final count is in."); } catch(e){ if (e.message !== "signed out") $("hsmsg").textContent = e.message; } });
+    q("[data-hsp]").forEach(b => b.onclick = async () => { try { src = API + (await api("/api/admin/heist/preview", {method: "POST", body: {}})).path; view = b.dataset.hsp; draw(); } catch(e){ if (e.message !== "signed out") $("hsmsg").textContent = e.message; } });
+  };
+  api("/api/admin/heist").then(x => { H = x; if (card.isConnected) draw(); }, e => { if (e.message !== "signed out") card.innerHTML = `<div style="font-size:15px;line-height:1.5"><strong>The Heist</strong> needs a server restart before it can be used.</div>`; });
 }
 function signScoreboard(box, it, save, reload){
   const s = it.status, T = it.targets, G = T.touches, day = d => new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}).format(new Date(d + "T12:00:00Z"));
