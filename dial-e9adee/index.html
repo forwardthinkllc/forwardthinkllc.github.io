@@ -70,6 +70,7 @@ label{font-size:13px;font-weight:600;color:var(--text2);display:block;margin-bot
 .anav .ai > button[aria-current="page"]{background:var(--text);color:#fff}
 .anav .adot{width:9px;height:9px;border-radius:50%;background:var(--pink);flex-shrink:0}
 .anav .s-earn .adot{background:#1F51FF}.anav .s-discover .adot{background:#00808B}.anav .s-value .adot{background:#FFB81C}.anav .s-close .adot{background:#6B3FBF}.anav .s-money .adot{background:#2E7D32}.anav .s-acct .adot,.anav .s-adm .adot{display:none}.anav .s-other .adot{background:var(--line2)}
+.anav.four{flex-wrap:nowrap}.anav.four .ai{flex:1 1 0;min-width:0}.anav.four .ai > button{padding:0 6px}.anav.four .adot{display:none}.anav.four .amenu{min-width:220px}.anav.four .ai:last-child .amenu{left:auto;right:0}
 .anav .acaret{font-size:11px;opacity:.75}.anav .ahere{font-weight:600;opacity:.9}
 .amenu{position:absolute;top:46px;left:0;z-index:60;min-width:100%;width:max-content;max-width:86vw;background:var(--surface);border:1px solid var(--line2);border-radius:12px;padding:5px;box-shadow:0 10px 28px rgba(11,42,59,.16);display:flex;flex-direction:column;gap:2px}
 .amenu button{height:42px;padding:0 14px;text-align:left;border:none;border-radius:8px;background:transparent;color:var(--text);font-weight:600;font-size:14px;white-space:nowrap}
@@ -269,6 +270,12 @@ html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 16.6%,var(
 .da-t{border-collapse:separate;border-spacing:0;width:100%}.da-t th{font-size:12px;font-weight:800;color:var(--muted);text-align:center;padding:4px 6px 8px;vertical-align:bottom;line-height:1.25;min-width:86px}
 .da-t td{padding:6px;vertical-align:top;border-top:1px solid var(--line);text-align:center}.da-t td.da-rep{text-align:left;font-weight:700;white-space:nowrap;position:sticky;left:0;background:var(--surface);z-index:1;padding-top:16px}
 .da-t input{width:84px;text-align:center;padding:9px 6px;height:auto}.da-u{font-size:11.5px;margin-top:3px;white-space:nowrap}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pbox{display:block;text-align:left;background:var(--surface);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;font:inherit;color:inherit;cursor:pointer;min-height:104px}
+.pbox:hover{border-color:var(--text)}.pbox[aria-expanded="true"]{border-color:var(--text);box-shadow:0 0 0 2px var(--text) inset}
+.pbox.empty{background:transparent;border-style:dashed;opacity:.62}.pbox-n{display:block;font-size:13px;font-weight:700;line-height:1.25;min-height:32px}
+.pdetail{border:1px solid var(--line2);border-radius:12px;padding:12px 14px;margin-top:10px;background:var(--surface2)}
+@media (max-width:480px){.pgrid{grid-template-columns:1fr 1fr}}
 .ahead{font-size:15px;margin:2px 2px 0}
 .mboxes{display:inline-flex;gap:3px;flex-wrap:wrap;vertical-align:middle}
 .mbox{width:20px;height:22px;border-radius:5px;display:grid;place-items:center;font-size:11.5px;font-weight:800;background:var(--line);color:var(--text2);border:1px solid var(--line2)}
@@ -4141,6 +4148,50 @@ async function paneDistrict(pane, T){
   draw();
 }
 
+// ----------------------------------------------------------------------- Coaching: Today, what needs the manager
+// The landing page (Kevin, 2026-12-27): a list to clear, not a place to browse. Red is wrong now, amber is worth a
+// look, and each row goes straight to the spot. Then the team at a glance, and one line of what is clear.
+const PILL = {red: "background:var(--red-bg);color:var(--red-t);border:1px solid var(--red-line)", amber: "background:var(--amber-bg);color:var(--amber-t);border:1px solid var(--amber-t)",
+  green: "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)", none: ""};
+function needRowHtml(r, withName){
+  return `<div class="row" style="gap:12px;align-items:center;border-top:1px solid var(--line);padding:10px 0;flex-wrap:wrap">
+    <span class="pill" style="${PILL[r.level === "fix" ? "red" : "amber"]};min-width:64px;text-align:center">${esc(r.tag)}</span>
+    <div style="flex:1;min-width:200px"><div style="font-size:15px;line-height:1.35">${withName ? `<strong>${esc(r.who)}</strong> ${esc(r.text)}` : `<strong>${esc(r.text.charAt(0).toUpperCase() + r.text.slice(1))}</strong>`}</div>
+      <div class="muted" style="font-size:13px;line-height:1.4">${esc(r.detail)}</div></div>
+    <button type="button" class="btn ghost small" data-goto="${esc(r.go.hash)}">${esc(r.go.label)}</button></div>`;
+}
+function wireNeedRows(root){ root.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => { if (location.hash === b.dataset.goto) renderHome(); else go(b.dataset.goto); }); }
+async function paneToday(pane){
+  const T = await adminTeams();
+  let D;
+  try { D = await api(`/api/admin/binder/today${T.q ? "?" + T.q : ""}`); }
+  catch(e){ if (e.message === "signed out") return; pane.replaceChildren(h(`<div class="card stack" style="gap:10px"><div style="font-size:15px;line-height:1.5">The Today page turns on with the next server restart.</div><div><button type="button" class="btn ghost small" id="tdteam">Open Team</button></div></div>`)); document.getElementById("tdteam").onclick = () => go("#/admin/binder"); return; }
+  const day = new Date().toLocaleDateString(undefined, {weekday: "long", month: "long", day: "numeric"}), wd = new Date().getDay(), exp = wd === 0 || wd === 6 ? 5 : wd;
+  const cell = (v, kind, sub) => `<td style="padding:8px 6px;text-align:center;white-space:nowrap">${kind === "blank" ? `<span class="faint">${v}</span>` : `<span class="pill" style="${PILL[kind]};font-weight:800">${v}</span>`}${sub ? `<div class="faint" style="font-size:11.5px;margin-top:5px">${esc(sub)}</div>` : ""}</td>`;
+  const gap = (logged, done, g) => logged == null ? cell("–", "blank") : cell(`${done} of ${logged}`, g > 0 ? "red" : g < 0 ? "amber" : "green", g > 0 ? `${g} missing` : g < 0 ? `${-g} extra` : "");
+  const scoreRow = r => { const s = r.score, pr = s.practice_rate || {}, p = s.pace || {};
+    return `<tr data-rep="${r.id}" style="border-top:1px solid var(--line);cursor:pointer"><td style="padding:8px 6px 8px 0;font-weight:700;white-space:nowrap">${esc(r.name)}</td>
+      ${cell(`${s.week} of ${exp}`, s.quiet ? "red" : s.week >= exp ? "green" : "amber", s.quiet ? "gone quiet" : "")}
+      ${pr.percent == null ? cell("–", "blank") : cell(pr.percent + "%", pr.percent >= 100 ? "green" : "amber", pr.percent >= 100 ? "" : "goal 100%")}
+      ${gap(s.dc.dc_total, s.dc.assessments, s.dc.dc_gap)}${gap(s.bp.bp, s.bp.needs, s.bp.bp_gap)}
+      ${p.state ? cell(p.state === "on" ? "On pace" : "Behind", p.state === "on" ? "green" : "amber", `${p.ees} of ${p.target} EEs`) : cell("–", "blank", p.target ? `${p.target} EEs for the year` : "no number set")}
+      ${s.checkin === "done" ? cell("Done", "green") : s.checkin === "due" ? cell("Due", "amber") : cell("No plan", "blank")}</tr>`; };
+  const list = (title, rows) => rows.length ? `<div class="card stack" style="gap:2px"><div style="font-weight:800;font-size:17px;padding-bottom:6px">${title}</div>${rows.map(r => needRowHtml(r, true)).join("")}</div>` : "";
+  pane.replaceChildren(h(`
+    <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div><h2 style="margin:0;font-size:26px;font-weight:800">Today</h2>
+        <div class="muted" style="font-size:15px">${esc(day)} · ${esc(D.team)} · ${D.reps.length} rep${D.reps.length === 1 ? "" : "s"}</div></div>
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="pill" style="${PILL.red};font-size:14px;padding:6px 12px">${D.fix.length} to fix</span><span class="pill" style="${PILL.amber};font-size:14px;padding:6px 12px">${D.check.length} to check</span><span class="pill" style="${PILL.green};font-size:14px;padding:6px 12px">${D.clear.length} clear</span></div>${teamPicker(T)}</div></div>
+    ${!D.reps.length ? `<div class="card muted">No active reps on ${esc(D.team)}.</div>` : !D.fix.length && !D.check.length ? `<div class="card" style="${PILL.green};font-size:16px;font-weight:700">Nothing needs you today.</div>` : ""}
+    ${list("Fix", D.fix)}${list("Check", D.check)}
+    ${D.reps.length ? `<div class="card stack" style="gap:10px"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:17px">The team at a glance</div><span class="muted" style="font-size:13px">This month so far · tap a rep to open their tab</span></div>
+      <div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:740px"><thead><tr style="color:var(--muted);font-size:12px"><th style="text-align:left;padding:4px 6px 6px 0">Rep</th><th style="padding:4px 6px 6px">Practice this week</th><th style="padding:4px 6px 6px">Practice to assessments</th><th style="padding:4px 6px 6px">Assessments of DCs</th><th style="padding:4px 6px 6px">Critical Needs of BPs</th><th style="padding:4px 6px 6px">Plan pace</th><th style="padding:4px 6px 6px">Check-in</th></tr></thead>
+        <tbody>${D.reps.map(scoreRow).join("")}</tbody></table></div>
+      <div class="faint" style="font-size:13px">Practice this week is scored sessions against one a workday so far. Plan pace is employees sold against a straight line to their number for the year.</div></div>` : ""}
+    ${D.clear.length ? `<div class="card row" style="gap:10px;flex-wrap:wrap;align-items:center"><span class="pill" style="${PILL.green}">✓ Clear</span><span class="muted" style="font-size:14px;line-height:1.5;flex:1;min-width:220px">${D.clear.map(esc).join(" · ")}</span></div>` : ""}`));
+  wireTeamPicker(); wireNeedRows(pane);
+  pane.querySelectorAll("tr[data-rep]").forEach(tr => tr.onclick = () => go(`#/admin/binder/${tr.dataset.rep}`));
+}
+
 // ----------------------------------------------------------------------- Coaching: the Binder, one tab per rep
 // Coaching by person instead of by topic (Kevin, 2026-12-22). A Team tab with every rep in one table, then a tab per
 // rep: where they stand in each section of the site, one line per practice with its runs behind it, their Call Your
@@ -4291,25 +4342,65 @@ async function paneBinder(pane){
         ${ses.length ? `<div>${ses.map(sesRow).join("")}</div>
           <div class="row" style="gap:8px;flex-wrap:wrap">${ses.length > SHOW ? `<button type="button" class="btn ghost small" data-all>Show all ${ses.length}</button>` : ""}${t.scored ? `<button type="button" class="btn ghost small" data-sum>Coaching summary: this one</button>` : ""}</div><div class="stack hidden" style="gap:12px" data-sumbox></div>`
           : t.kind === "plan" ? "" : `<div class="muted" style="font-size:14px">No sessions yet.</div>`}</div></div>`; };
+  // The rep's page (Kevin, 2026-12-27): what needs you first, then sessions to review, then every practice as one
+  // small box (tap one for the runs behind it), the month's numbers, and their accounts.
+  const SEC_COLOR = {earn: "#1F51FF", prospect: "var(--pink)", discover: "#00808B", close: "#6B3FBF", money: "#2E7D32"};
+  const allLines = d.sections.flatMap(s => s.lines), needs = d.needs || [], rv = d.review || {count: 0, items: [], days: 14};
+  const nFix = needs.filter(r => r.level === "fix").length, nCheck = needs.length - nFix;
+  const boxNote = t => t.kind === "plan" ? planText(t.plan) : t.sliding ? "sliding" : t.steps ? `${t.steps_done} of ${t.steps.length} ${t.id === "pnlx" || t.id === "cover" ? "steps" : "parts"}` : t.passed ? "Passed" : t.level || "";
+  const boxHtml = t => { const empty = t.avg == null && t.kind !== "plan" && !(t.steps && t.steps_done) && !t.passed, plan = t.kind === "plan";
+    return `<button type="button" class="pbox${empty ? " empty" : ""}" data-box="${esc(t.id)}" aria-expanded="false">
+      <span class="pbox-n">${esc(t.short)}</span>
+      <span class="row" style="gap:6px;align-items:baseline;margin-top:4px">${plan ? `<span style="font-size:15px;font-weight:800;line-height:1.75">${t.passed ? "✓ Written" : t.state === "started" ? "In progress" : "–"}</span>`
+        : `<span class="mono" style="font-size:22px;font-weight:800;color:${t.avg == null ? "var(--line2)" : scoreColor(t.avg)}">${t.avg == null ? (t.passed ? "✓" : "–") : num(t.avg)}</span>${t.trend ? `<span style="font-size:12.5px;font-weight:800;color:${t.trend > 0 ? "var(--green-t)" : "var(--red-t)"}">${t.trend > 0 ? "▲" : "▼"} ${Math.abs(t.trend).toFixed(2)}</span>` : ""}`}</span>
+      <span class="muted" style="font-size:12px;line-height:1.3;margin-top:2px;display:block">${empty ? (t.on ? "Never run" : "Not switched on") : plan ? (t.plan && t.plan.month_due ? "Check-in due" : t.plan && t.plan.target ? `${t.plan.target} EEs` : "") : `${t.scored} scored${t.last ? " · " + esc(bDay(t.last)) : ""}`}</span>
+      ${!empty && !plan && boxNote(t) ? `<span style="font-size:12px;font-weight:700;margin-top:3px;display:block;color:${t.sliding ? "var(--amber-t)" : "var(--text2, var(--muted))"}">${esc(boxNote(t))}</span>` : ""}</button>`; };
+  const detailHtml = t => { const ses = t.sessions || [];
+    return `<div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div><div style="font-weight:800;font-size:16px">${esc(t.name)}</div><div class="muted" style="font-size:13px;line-height:1.45">${esc(sub(t))}${t.avg != null ? ` · average ${num(t.avg)}` : ""}</div></div>
+        <button type="button" class="btn ghost small" data-closebox>Close</button></div>
+      ${t.steps && t.steps.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${t.steps.map(x => `<span class="pill" style="${x.done ? PILL.green : ""}">${x.done ? "✓ " : ""}${esc(x.title)}</span>`).join("")}</div>` : ""}
+      ${ses.length ? `<div>${ses.map(sesRow).join("")}</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">${ses.length > SHOW ? `<button type="button" class="btn ghost small" data-all>Show all ${ses.length}</button>` : ""}${t.scored ? `<button type="button" class="btn ghost small" data-sum>Coaching summary: this one</button>` : ""}</div><div class="stack hidden" style="gap:12px" data-sumbox></div>`
+        : `<div class="muted" style="font-size:14px">No sessions yet.</div>`}`; };
+  // The month's numbers: all fifteen, the checks that should match, and effort against the team.
+  const views = [d.activity && d.activity[0], d.activity && d.activity[1], d.activity_year].filter(Boolean);
+  let NV = Math.max(0, views.findIndex(v => v.status));
+  const fig = (v, label, pill, sub2) => `<div><div style="font-size:20px;font-weight:800;line-height:1.15">${v == null ? `<span class="faint">–</span>` : v}</div><div class="muted" style="font-size:12px;line-height:1.25">${esc(label)}</div>${pill ? `<div style="margin-top:3px"><span class="pill" style="${PILL[pill[0]]};font-size:11.5px">${esc(pill[1])}</span></div>` : ""}${sub2 ? `<div class="faint" style="font-size:11.5px;margin-top:2px">${esc(sub2)}</div>` : ""}</div>`;
+  const gapFig = (label, logged, done, g) => logged == null ? "" : fig(`${done} of ${logged}`, label, g > 0 ? ["red", `${g} missing`] : g < 0 ? ["amber", `${-g} extra · check`] : ["green", "✓ matches"]);
+  const numsHtml = () => { const v = views[NV], c = v && v.coverage, pr = d.practice_rate || {}, ef = d.effort, pace = d.pace || {};
+    if (!views.some(x => x.status)) return `<div class="muted" style="font-size:14px;line-height:1.5">No weekly numbers yet. They appear once the District Administrator enters this rep's first week.</div>`;
+    return `${!v.status ? `<div class="muted" style="font-size:14px">Nothing entered for ${esc(v.label)}.</div>` : v.tabs.map(t => `<div><div class="row" style="gap:8px;align-items:baseline;margin-bottom:6px"><span style="font-weight:800;font-size:14px">${esc(t.title)}</span><span class="muted" style="font-size:12.5px">${t.id === "prospecting" ? "adds up each week" : v.status === "year" ? "sum of the months" : "month to date"}</span></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px 14px">${t.metrics.map(m => fig(m.value, m.label)).join("")}</div></div>`).join("")}
+      <div style="border-top:1px solid var(--line);padding-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 16px">
+        ${c ? gapFig("Assessments of discovery calls", c.dc_total, c.assessments, c.dc_gap) + gapFig("Critical Needs of business profiles", c.bp, c.needs, c.bp_gap) : ""}
+        ${pr.percent != null ? fig(pr.percent + "%", "Practice to assessments", pr.percent >= 100 ? ["green", "at goal"] : ["amber", "goal 100%"], `${pr.practices} for ${pr.assessments}`) : ""}
+        ${NV === 0 && ef && ef.rep.calls_per_dc != null ? fig(ef.rep.calls_per_dc.toFixed(1), "Calls per discovery call", null, ef.team.calls_per_dc != null ? `team ${ef.team.calls_per_dc.toFixed(1)}` : "") : ""}
+        ${NV === 0 && ef && ef.rep.touches_per_dc != null ? fig(ef.rep.touches_per_dc.toFixed(1), "Touches per discovery call", null, ef.team.touches_per_dc != null ? `team ${ef.team.touches_per_dc.toFixed(1)}` : "") : ""}
+        ${pace.state ? fig(`${pace.ees} of ${pace.target}`, "Employees sold, year", pace.state === "on" ? ["green", "on pace"] : ["amber", "behind pace"]) : ""}</div>`; };
   body.replaceChildren(h(`
-    <div class="card stack" style="gap:14px">
-      <div class="between" style="gap:10px;flex-wrap:wrap"><div><h2 style="margin:0;font-size:24px;font-weight:800">${esc(d.name)}</h2>
-        <div class="muted" style="font-size:14px">${esc(d.team_code || "")} · last practice ${esc(bAgo(d.last).toLowerCase())}${d.last_login ? " · last sign-in " + esc(bAgo(d.last_login).toLowerCase()) : ""}${d.earn_on ? " · in New BPA Training" : ""}</div></div></div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:14px 18px">
-        ${tile("Scored this week", d.scored_7d)}${tile("Last 30 days", d.scored_30d)}${tile("All time", d.scored, d.tries > d.scored ? `of ${d.tries} tries` : "")}
-        ${e ? tile("Earn the 305", `${e.passed} of ${e.of}`, "passed") : ""}${m && m.steps_of ? tile("Follow the Money", `${m.steps_done} of ${m.steps_of}`, "steps") : ""}
-        ${d.practice_rate && d.practice_rate.percent != null ? `<div><div class="muted" style="font-size:12px;font-weight:700">Practice to assessments</div><div style="font-size:22px;font-weight:800;margin-top:2px;line-height:1.2;color:${d.practice_rate.percent >= 100 ? "var(--green-t)" : "var(--amber-t)"}">${d.practice_rate.percent}%<span class="muted" style="font-size:13px;font-weight:600"> goal 100%+</span></div><div class="muted" style="font-size:12.5px;line-height:1.35;margin-top:2px">${d.practice_rate.practices} scored practice${d.practice_rate.practices === 1 ? "" : "s"} for ${d.practice_rate.assessments} assessment${d.practice_rate.assessments === 1 ? "" : "s"}. ${d.practice_rate.practiced} of ${d.practice_rate.assessments} practiced.</div></div>` : tile("Practice to assessments", "–", "no assessments")}
-        ${tile("Active accounts", PK.filter(x => x.active && !x.closed_as).length, a.assessments_closed ? `${a.assessments_closed} closed` : "")}</div>
-      ${d.plan ? `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><span style="font-weight:700;font-size:14px">Call Your Shot</span>${d.plan.status === "done" || d.plan.status === "month" ? shotMonths(d.plan.months) : ""}<span class="muted" style="font-size:14px">${esc(planText(d.plan))}${d.plan.target ? ` · ${d.plan.target} EEs` : ""}</span></div>` : ""}
-      <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn small" id="bnall" ${d.scored ? "" : "disabled"}>Coaching summary: everything</button><button type="button" class="btn ghost small" id="bncsv" ${d.scored ? "" : "disabled"}>Download sessions (CSV)</button></div>
-      <div class="stack hidden" style="gap:12px" id="bnallbox"></div></div>
-    ${actRep(d)}
-    ${d.sections.map(s => `<div class="card bind-sec s-${esc(s.id)}" data-sec="${esc(s.id)}" style="padding:0;overflow:hidden">
-        <div class="between" style="gap:10px;flex-wrap:wrap;padding:12px 16px"><div><div style="font-size:17px;font-weight:800;line-height:1.25">${esc(s.title)}</div>
-            <div class="muted" style="font-size:13px">${esc([s.tag, s.of != null ? `${s.passed} of ${s.of} passed` : "", s.scored ? `${s.scored} scored` : "No scored sessions", s.last ? "last " + bDay(s.last) : ""].filter(Boolean).join(" · "))}</div></div>
-          ${s.scored ? `<button type="button" class="btn ghost small" data-secsum>Coaching summary</button>` : ""}</div>
-        <div class="stack hidden" style="gap:12px;padding:0 16px 14px" data-secbox></div>
-        ${s.lines.map(lineHtml).join("")}</div>`).join("")}
+    <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div><h2 style="margin:0;font-size:26px;font-weight:800">${esc(d.name)}</h2>
+        <div class="muted" style="font-size:14px">${esc(d.team_code || "")} · last practice ${esc(bAgo(d.last).toLowerCase())}${d.last_login ? " · last sign-in " + esc(bAgo(d.last_login).toLowerCase()) : ""}${d.earn_on ? " · in New BPA Training" : ""}</div></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${nFix ? `<span class="pill" style="${PILL.red};font-size:14px;padding:6px 12px">${nFix} to fix</span>` : ""}${nCheck ? `<span class="pill" style="${PILL.amber};font-size:14px;padding:6px 12px">${nCheck} to check</span>` : ""}${rv.count ? `<span class="pill" style="font-size:14px;padding:6px 12px">${rv.count} to review</span>` : ""}
+        <button type="button" class="btn small" id="bnall" ${d.scored ? "" : "disabled"}>Coaching summary</button><button type="button" class="btn ghost small" id="bncsv" ${d.scored ? "" : "disabled"}>Sessions (CSV)</button></div></div>
+    <div class="card stack hidden" style="gap:12px" id="bnallbox"></div>
+    ${needs.length ? `<div class="card stack" style="gap:2px" id="bnneeds"><div style="font-weight:800;font-size:17px;padding-bottom:6px">Needs you</div>${needs.map(r => needRowHtml(r, false)).join("")}</div>`
+      : !d.needs ? "" : `<div class="card row" style="gap:10px;align-items:center"><span class="pill" style="${PILL.green}">✓ Clear</span><span class="muted" style="font-size:14px">Nothing needs you for ${esc(d.name.split(/\s+/)[0])} right now.</span></div>`}
+    ${rv.count ? `<div class="card stack" style="gap:2px"><div style="font-weight:800;font-size:17px;padding-bottom:6px">To review <span class="muted" style="font-weight:600;font-size:14px">${rv.count} scored in the last ${rv.days} days that no manager has marked reviewed</span></div>
+      ${rv.items.map(x => `<div class="row" style="gap:10px;align-items:center;border-top:1px solid var(--line);padding:9px 0;flex-wrap:wrap"><span class="muted" style="font-size:13px;min-width:48px">${esc(bDay(x.at))}</span><span class="mono" style="font-size:15px;font-weight:800;min-width:38px;color:${scoreColor(x.overall)}">${num(x.overall)}</span>
+        <div style="flex:1;min-width:190px"><div style="font-size:14px;font-weight:700">${esc(x.practice)}</div><div class="muted" style="font-size:13px;line-height:1.4">${x.passed ? "Passed. " : ""}${esc(x.note || "")}</div></div><button type="button" class="btn ghost small" data-ses="${x.id}">Review</button></div>`).join("")}
+      ${rv.count > rv.items.length ? `<div class="faint" style="font-size:13px;padding-top:8px">${rv.count - rv.items.length} more. Open a practice below for all of its runs.</div>` : ""}</div>` : ""}
+    <div class="card stack" style="gap:16px" id="bnpractice"><div style="font-weight:800;font-size:17px">Practice <span class="muted" style="font-weight:600;font-size:14px">${d.scored} scored · ${d.scored_7d} this week · ${d.scored_30d} in 30 days · tap a box for the runs behind it</span></div>
+      ${d.sections.map(s => `<div data-sec="${esc(s.id)}"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><div class="row" style="gap:8px;align-items:baseline;flex-wrap:wrap"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${SEC_COLOR[s.id] || "var(--pink)"}"></i><span style="font-weight:800;font-size:14px">${esc(s.title)}</span>
+            <span class="muted" style="font-size:13px">${esc([s.tag, s.of != null && s.id === "earn" ? `${s.passed} of ${s.of} passed` : "", s.scored ? `${s.scored} scored` : ""].filter(Boolean).join(" · "))}</span></div>
+          ${s.scored ? `<button type="button" data-secsum style="background:none;border:none;padding:0;font:inherit;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer">Coaching summary</button>` : ""}</div>
+        <div class="pgrid">${s.lines.map(boxHtml).join("")}</div>
+        <div class="stack hidden" style="gap:12px;margin-top:10px" data-secbox></div>
+        <div class="stack hidden pdetail" style="gap:10px" data-boxdetail></div></div>`).join("")}
+      <div class="faint" style="font-size:13px">The big number is the average over their whole history. The arrow is the last 30 days against the 30 before.</div></div>
+    <div class="card stack" style="gap:14px" id="bnnums"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:17px"><span id="bnnumt"></span></div>
+        ${views.some(x => x.status) ? `<div class="tabs" role="tablist" style="width:auto" id="bnnumtabs">${views.map((v, i) => `<button role="tab" data-nv="${i}" aria-selected="false" style="padding:6px 14px">${esc(v.status === "year" || /^\d{4}$/.test(v.label) ? v.label : v.label.split(" ")[0].slice(0, 3))}</button>`).join("")}</div>` : ""}</div>
+      <div class="stack" style="gap:14px" id="bnnumbody"></div>
+      ${d.plan && (d.plan.status === "done" || d.plan.status === "month") ? `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span style="font-weight:700;font-size:14px">Call Your Shot</span>${shotMonths(d.plan.months)}<span class="muted" style="font-size:13px">${esc(planText(d.plan))}</span><button type="button" class="btn ghost small" id="bnplan">Open the plan</button></div>` : ""}</div>
     <div class="card stack" style="gap:4px" id="bnpk"><div><div style="font-size:17px;font-weight:800">Accounts</div>
         <div class="muted" style="font-size:13px;line-height:1.45">Every company with a completed assessment. Open the assessment, the Discovery practice and the Critical Needs Analysis for each one from here.</div></div>
       ${PK.some(x => x.active) ? PK.map((x, i) => x.active ? pkHtml(x, i) : "").join("") + (PK.some(x => x.active && x.closed_as) ? `<div style="padding-top:10px"><button type="button" class="btn ghost small" id="bnclosed">Show ${PK.filter(x => x.active && x.closed_as).length} closed</button></div>` : "")
@@ -4347,15 +4438,32 @@ async function paneBinder(pane){
       if (again) again.onclick = score; };
     wire();
   });
-  body.querySelectorAll("[data-sec]").forEach(card => { const b = card.querySelector("[data-secsum]"); if (b) b.onclick = () => summarize(card.dataset.sec, card.querySelector("[data-secbox]"), b); });
-  body.querySelectorAll("[data-tr]").forEach(row => {
-    const more = row.querySelector("[data-more]"), det = row.querySelector("[data-detail]");
-    if (more) more.onclick = () => { const open = det.classList.toggle("hidden") === false; more.setAttribute("aria-expanded", String(open)); more.textContent = open ? "Hide" : "Details"; };
-    const all = row.querySelector("[data-all]"); if (all) all.onclick = () => { row.querySelectorAll("[data-extra]").forEach(x => x.classList.remove("hidden")); all.remove(); };
-    const sum = row.querySelector("[data-sum]"); if (sum) sum.onclick = () => summarize(row.dataset.tr, row.querySelector("[data-sumbox]"), sum);
-    const plans = row.querySelector("[data-plans]"); if (plans) plans.onclick = () => go(`#/admin/shot/${uid}`);
-    row.querySelectorAll("[data-ses]:not([disabled])").forEach(b => b.onclick = () => renderDebrief(+b.dataset.ses));
+  wireNeedRows(body);
+  body.querySelectorAll("[data-ses]").forEach(b => { if (!b.onclick && !b.disabled) b.onclick = () => renderDebrief(+b.dataset.ses); });
+  const plan = document.getElementById("bnplan"); if (plan) plan.onclick = () => go(`#/admin/shot/${uid}`);
+  const drawNums = () => { const v = views[NV]; document.getElementById("bnnumt").innerHTML = views.some(x => x.status) && v ? `${esc(v.label)} numbers ${v.status === "final" ? `<span class="pill" style="${PILL.green};margin-left:6px">Final</span>` : v.status === "weekly" ? `<span class="pill" style="margin-left:6px">Weekly count · ${v.weeks} week${v.weeks === 1 ? "" : "s"}</span>` : v.status === "year" ? `<span class="pill" style="margin-left:6px">${v.months} month${v.months === 1 ? "" : "s"} · ${v.months_final} final</span>` : ""}` : "Weekly numbers";
+    document.getElementById("bnnumbody").innerHTML = numsHtml(); document.querySelectorAll("#bnnumtabs [data-nv]").forEach(b => b.setAttribute("aria-selected", String(+b.dataset.nv === NV))); };
+  document.querySelectorAll("#bnnumtabs [data-nv]").forEach(b => b.onclick = () => { NV = +b.dataset.nv; drawNums(); });
+  drawNums();
+  function openBox(sec, t, scroll){
+    const holder = sec.querySelector("[data-boxdetail]"), btn = sec.querySelector(`[data-box="${t.id}"]`), was = btn.getAttribute("aria-expanded") === "true";
+    body.querySelectorAll("[data-box]").forEach(x => x.setAttribute("aria-expanded", "false")); body.querySelectorAll("[data-boxdetail]").forEach(x => { x.classList.add("hidden"); x.innerHTML = ""; });
+    if (was) return;
+    btn.setAttribute("aria-expanded", "true"); holder.innerHTML = detailHtml(t); holder.classList.remove("hidden");
+    holder.querySelector("[data-closebox]").onclick = () => { btn.setAttribute("aria-expanded", "false"); holder.classList.add("hidden"); holder.innerHTML = ""; btn.focus(); };
+    const all = holder.querySelector("[data-all]"); if (all) all.onclick = () => { holder.querySelectorAll("[data-extra]").forEach(x => x.classList.remove("hidden")); all.remove(); };
+    const sum = holder.querySelector("[data-sum]"); if (sum) sum.onclick = () => summarize(t.id, holder.querySelector("[data-sumbox]"), sum);
+    holder.querySelectorAll("[data-ses]:not([disabled])").forEach(b => b.onclick = () => renderDebrief(+b.dataset.ses));
+    if (scroll !== false && holder.scrollIntoView) holder.scrollIntoView({block: "nearest", behavior: "smooth"});
+  }
+  body.querySelectorAll("#bnpractice [data-sec]").forEach(sec => {
+    const b = sec.querySelector("[data-secsum]"); if (b) b.onclick = () => summarize(sec.dataset.sec, sec.querySelector("[data-secbox]"), b);
+    sec.querySelectorAll("[data-box]").forEach(btn => btn.onclick = () => { const t = allLines.find(x => x.id === btn.dataset.box); if (t.kind === "plan") return go(`#/admin/shot/${uid}`); openBox(sec, t); });
   });
+  // An address can point at a spot on the page: .../accounts, or .../p/<practice> to open that box.
+  const seg = location.hash.split("/");
+  if (seg[4] === "accounts"){ const el = document.getElementById("bnpk"); if (el && el.scrollIntoView) el.scrollIntoView({block: "start"}); }
+  if (seg[4] === "p" && seg[5]){ const btn = body.querySelector(`[data-box="${CSS.escape(seg[5])}"]`), t = allLines.find(x => x.id === seg[5]); if (btn && t && t.kind !== "plan"){ openBox(btn.closest("[data-sec]"), t, false); btn.scrollIntoView({block: "center"}); } }
 }
 
 // Coaching menu: plain buttons and dropdowns. entries: {id, label} or {id, label, items: [{id, label, off}]}.
@@ -4457,11 +4565,12 @@ async function renderAdminPage(section, tab){
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
   const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
-  const FLAT = ["usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "weekly", "effort"] : []);
-  if (!section || (!FLAT.includes(section) && !avail.find(p => p.id === section))) return go("#/admin/usage");
-  // The menu follows the four sections on the home page: one dropdown per section, holding that section's practices
-  // (and Prospector under Prospecting). Usage, Reports and People & teams stay as plain buttons. It wraps on small
-  // screens, so nothing is ever scrolled out of sight.
+  const FLAT = ["today", "usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "weekly", "effort"] : []);
+  // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
+  // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
+  const CLASSIC = store.get("dial_coach_classic") === "1";
+  if (section === "bypractice") return go(`#/admin/${avail.find(p => p.id === store.get("dial_coach_practice")) ? store.get("dial_coach_practice") : (avail[0] || {id: "cold_call"}).id}/progress`);
+  if (!section || (!FLAT.includes(section) && !avail.find(p => p.id === section))) return go(CLASSIC ? "#/admin/usage" : "#/admin/today");
   const item = p => ({id: p.id, label: practiceShort(p) + (p.available ? "" : " · soon"), off: !p.available});
   const SCORED_PARTS = {pnlx: ["pnlx_call", "pnlx_say"], cover: ["cover_call", "cover_say"]};      // step trainings: their scored pieces are what a manager reviews
   const groups = STAGES.map(st => ({id: st.id, label: st.tag, items: st.practices.flatMap(id => SCORED_PARTS[id] || [id]).map(id => PRACTICES.find(p => p.id === id)).filter(Boolean).map(item)
@@ -4469,17 +4578,33 @@ async function renderAdminPage(section, tab){
   const loose = PRACTICES.filter(p => !p.hidden && !STAGES.some(st => st.practices.includes(p.id))).map(item);
   if (loose.length) groups.push({id: "other", label: "Other", items: loose});
   const pane = pageShell({wide: true, title: "Coaching", sub: ME.super_admin ? "Every team" : (ME.team_code || "")});
-  // New BPA Training sits under Skills Training (Kevin, 2026-12-23).
-  const skills = groups.find(g => g.id === "money");
-  if (skills) skills.items.unshift({id: "newbpa", label: "New BPA Training"}); else groups.push({id: "money", label: "Skills Training", items: [{id: "newbpa", label: "New BPA Training"}]});
-  pane.before(adminNav([{id: "usage", label: "Usage"}, {id: "binder", label: "Team Details"}].concat(groups, [{id: "acct", label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]},
-      {id: "adm", label: "Admin", items: ADMIN_ITEMS}]),
-    section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
-  if (ME.super_admin) voiceUsageBar(pane.previousElementSibling);
-  if (ME.super_admin) serverBar(pane);
+  const isPractice = !FLAT.includes(section) && section !== "shot";
+  const ACCT = {id: "acct", label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]};
+  let menu;
+  if (CLASSIC){
+    const skills = groups.find(g => g.id === "money");      // New BPA Training sits under Skills Training (Kevin, 2026-12-23)
+    if (skills) skills.items.unshift({id: "newbpa", label: "New BPA Training"}); else groups.push({id: "money", label: "Skills Training", items: [{id: "newbpa", label: "New BPA Training"}]});
+    menu = [{id: "usage", label: "Usage"}, {id: "binder", label: "Team Details"}].concat(groups, [ACCT, {id: "adm", label: "Admin", items: ADMIN_ITEMS}]);
+    pane.before(adminNav(menu, section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
+  } else {
+    menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"},
+      {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "By practice"}].concat(ME.super_admin ? [{id: "effort", label: "Sources and effort"}, {id: "weekly", label: "Weekly numbers"}] : [],
+        [{id: "reports", label: "Date-range reports"}, {id: "assessments", label: "Assessments"}, {id: "archive", label: "Assessment archive"}, {id: "research", label: "Research"}, {id: "newbpa", label: "New BPA Training"}], PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [])},
+      {id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}] : [])}];
+    pane.before(adminNav(menu, isPractice ? "bypractice" : section === "shot" ? "binder" : section, s => `#/admin/${s}`));
+    pane.previousElementSibling.classList.add("four");
+  }
+  const navEl = pane.previousElementSibling;
+  // Voice credits and the server bar are plumbing: on every page in the classic menu, only on the Admin pages in the new one.
+  const plumbing = CLASSIC || ["people", "usage", "office"].includes(section);
+  if (ME.super_admin && plumbing) voiceUsageBar(navEl);
+  if (ME.super_admin && plumbing) serverBar(pane);
   // The menu button stays one width whatever is picked (Kevin, 2026-12-23): the choice inside a dropdown is named here instead.
-  const inGroup = groups.concat([{label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]}, {label: "Admin", items: ADMIN_ITEMS}]).find(g => g.items.some(i => i.id === section));
-  if (inGroup) document.querySelector("nav.anav").after(h(`<div class="ahead"><span class="muted">${esc(inGroup.label)}</span> <span class="muted">·</span> <strong>${esc(inGroup.items.find(i => i.id === section).label)}</strong></div>`).firstElementChild);
+  const where = isPractice && !CLASSIC ? "bypractice" : section, inGroup = menu.find(g => g.items && g.items.some(i => i.id === where));
+  navEl.after(h(`<div class="between ahead" style="gap:10px;flex-wrap:wrap;align-items:center"><div>${inGroup ? `<span class="muted">${esc(inGroup.label)}</span> <span class="muted">·</span> <strong>${esc(inGroup.items.find(i => i.id === where).label)}</strong>` : ""}</div>
+    <button type="button" id="coachmenu" style="background:none;border:none;padding:2px 0;font:inherit;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer">${CLASSIC ? "Switch to the new menu" : "Classic menu"}</button></div>`).firstElementChild);
+  document.getElementById("coachmenu").onclick = () => { store.set("dial_coach_classic", CLASSIC ? "0" : "1"); if (CLASSIC && ["usage"].includes(section)) go("#/admin/today"); else renderHome(); };
+  if (section === "today") return fill(pane, () => paneToday(pane));
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "binder") return fill(pane, () => paneBinder(pane));
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
@@ -4498,6 +4623,12 @@ async function renderAdminPage(section, tab){
   const sub = tabBar([["progress","Team progress"],["history","Team history"]], tab, t => `#/admin/${section}/${t}`);
   sub.firstElementChild.style.maxWidth = "420px";
   pane.before(sub);
+  if (!CLASSIC){      // the practice is picked here, not in the menu
+    store.set("dial_coach_practice", section);
+    const pick = h(`<div style="max-width:420px"><label for="bypr">Practice</label><select id="bypr">${groups.map(g => `<optgroup label="${esc(g.label)}">${g.items.filter(i => i.id !== "prospector" && !i.off).map(i => `<option value="${esc(i.id)}"${i.id === section ? " selected" : ""}>${esc(i.label)}</option>`).join("")}</optgroup>`).join("")}</select></div>`).firstElementChild;
+    pane.previousElementSibling.before(pick);
+    pick.querySelector("select").onchange = e => go(`#/admin/${e.target.value}/progress`);
+  }
   await fill(pane, async () => {
     const T = await adminTeams();
     const top = h(`<div>${teamPicker(T)}</div>`);
