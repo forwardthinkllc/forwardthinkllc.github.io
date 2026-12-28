@@ -4591,7 +4591,7 @@ async function paneBlast(pane){
     <section class="card stack" style="gap:6px"><h2 style="margin:0;font-size:20px;font-weight:800">On the air</h2><div id="bl-list"></div><div id="bl-say" role="status" style="font-size:14px;line-height:1.5"></div></section>
     <section class="card stack" style="gap:12px" id="bl-sound"><div><h2 style="margin:0;font-size:20px;font-weight:800">Alert sound</h2><div id="bl-tv" style="font-size:14px;line-height:1.5"></div></div>
       <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div style="flex:1 1 220px;max-width:340px"><label for="bl-vol">Volume <span id="bl-voln"></span></label><input id="bl-vol" type="range" min="0" max="100" step="1" style="width:100%;min-height:44px;padding:0"></div>
-        <button type="button" class="btn ghost small" id="bl-here" style="width:auto;min-height:44px">Play it here</button><button type="button" class="btn ghost small" id="bl-there" style="width:auto;min-height:44px">Test on the TV</button></div>
+        <button type="button" class="btn ghost small" id="bl-here" style="width:auto;min-height:44px">Play it here</button><button type="button" class="btn ghost small" id="bl-there" style="width:auto;min-height:44px">Test on the TV</button><button type="button" class="btn ghost small" id="bl-samp" style="width:auto;min-height:44px">Play the sample on the TV</button></div>
       <div id="bl-ssay" role="status" style="font-size:14px;line-height:1.5"></div></section>`));
   const $ = id => pane.querySelector("#" + id);
   // ---- the form: a new sale, or a correction
@@ -4676,10 +4676,11 @@ async function paneBlast(pane){
     if (msg !== undefined) $("bl-say").textContent = msg; tv(); };
   // ---- the alert
   const tv = () => { const [t, c] = !S.tv.on ? ["No TV is connected right now.", "var(--amber-t)"] : S.tv.sound ? ["The TV is connected and its sound is on.", "var(--green-t)"] : ["The TV is connected, but its browser is blocking sound. Press the select button on the TV's remote once while the board is showing.", "var(--amber-t)"];
-    $("bl-tv").textContent = t; $("bl-tv").style.color = c; $("bl-there").disabled = !S.tv.on; if (document.activeElement !== $("bl-vol")) $("bl-vol").value = S.volume; $("bl-voln").textContent = $("bl-vol").value + "%"; };
+    $("bl-tv").textContent = t; $("bl-tv").style.color = c; $("bl-there").disabled = $("bl-samp").disabled = !S.tv.on; if (document.activeElement !== $("bl-vol")) $("bl-vol").value = S.volume; $("bl-voln").textContent = $("bl-vol").value + "%"; };
   const set = async (body, ok) => { try { S = await api("/api/da/blast/sound", {body}); tv(); $("bl-ssay").textContent = ok; } catch(e){ if (e.message !== "signed out") $("bl-ssay").textContent = e.message; } };
   $("bl-vol").oninput = e => { $("bl-voln").textContent = e.target.value + "%"; }; $("bl-vol").onchange = e => set({volume: Number(e.target.value)}, "Saved. The TV uses it from the next alert.");
   $("bl-there").onclick = () => set({test: true}, "Sent. The alert plays on the TV once, with nothing on the screen.");
+  $("bl-samp").onclick = () => confirm("Play the sample on the TV now?\n\nA made-up sale, 30 seconds, out loud. It plays once and isn't saved.") && set({sample: true}, "Sent. The sample plays on the TV once and doesn't repeat.");
   let clip = null;
   $("bl-here").onclick = async () => { try { if (!clip) clip = new Audio(API + (await place()).replace("preview.html", "assets/fox-news-alert-ringtone.mp3")); clip.volume = $("bl-vol").value / 100; clip.currentTime = 0; await clip.play(); $("bl-ssay").textContent = ""; } catch(e){ clip = null; $("bl-ssay").textContent = "This browser didn't play it. Tap once more."; } };
   pane.unsaved = () => !!editing || current.used();
