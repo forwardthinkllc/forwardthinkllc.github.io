@@ -4574,7 +4574,7 @@ async function heistUpdate(pane){
     try { const got = await api("/api/da/heist"); if (waiting) return; if (!got.on) return box.remove(); if (JSON.stringify(got) !== JSON.stringify(S)){ S = got; draw(); } } catch(e){} }, 30000);
 }
 // Sales Blast (Kevin, 2026-12-28): a new sale breaks into the office TV as a VCNN news broadcast, for Kevin and the District
-// Administrator. server/blast.py keeps the day's sales, wallboard/news.js airs them. A preview plays here and nowhere else.
+// Administrator. server/blast.py keeps the sales, wallboard/news.js airs them. A preview plays here and nowhere else.
 const BLAST_TIERS = [[150, "City Takeover", "maximum Miami neon"], [100, "Blockbuster Deal", "black and platinum"], [50, "Major Breaking News", "gold"], [25, "Developing Story", "blue and red"], [1, "Breaking News", "red and white"]];
 const blastTier = n => BLAST_TIERS.find(t => n >= t[0]);
 // Three names side by side on a phone: a little smaller, so the last one isn't cut off.
@@ -4584,11 +4584,11 @@ async function paneBlast(pane){
   try { S = await api("/api/da/blast"); }
   catch(e){ if (e.message === "signed out" || !/not found/i.test(e.message)) throw e;
     pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The practice server doesn't have Sales Blast yet. ${ME.super_admin ? "Restart it from Admin, People &amp; teams, then come back to this page." : "It will be here after its next restart."}</div>`)); return; }
-  pane.replaceChildren(h(`<div class="muted" style="font-size:15px;line-height:1.5;max-width:680px">A new sale interrupts the office TV for 30 seconds, with the alert, then repeats silently every 10 minutes until midnight. It doesn't change the weekly numbers or the scoreboard.</div>
+  pane.replaceChildren(h(`<div class="muted" style="font-size:15px;line-height:1.5;max-width:680px">A new sale interrupts the office TV for 30 seconds, with the alert and music, then repeats silently every 10 minutes through the end of the next day. It doesn't change the weekly numbers or the scoreboard.</div>
     <section class="card stack" style="gap:14px" id="bl-new"><h2 style="margin:0;font-size:20px;font-weight:800">New sale</h2></section>
     <section class="card stack" style="gap:10px;display:none" id="bl-show"><div class="between" style="gap:12px;align-items:center"><div><strong style="font-size:17px">Preview</strong><div class="muted" id="bl-psay" role="status" style="font-size:14px"></div></div><button type="button" class="btn ghost small" id="bl-pclose" style="width:auto;min-height:44px">Close preview</button></div>
       <div id="bl-frame" style="aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;position:relative"></div></section>
-    <section class="card stack" style="gap:6px"><h2 style="margin:0;font-size:20px;font-weight:800">Today</h2><div id="bl-list"></div><div id="bl-say" role="status" style="font-size:14px;line-height:1.5"></div></section>
+    <section class="card stack" style="gap:6px"><h2 style="margin:0;font-size:20px;font-weight:800">On the air</h2><div id="bl-list"></div><div id="bl-say" role="status" style="font-size:14px;line-height:1.5"></div></section>
     <section class="card stack" style="gap:12px" id="bl-sound"><div><h2 style="margin:0;font-size:20px;font-weight:800">Alert sound</h2><div id="bl-tv" style="font-size:14px;line-height:1.5"></div></div>
       <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div style="flex:1 1 220px;max-width:340px"><label for="bl-vol">Volume <span id="bl-voln"></span></label><input id="bl-vol" type="range" min="0" max="100" step="1" style="width:100%;min-height:44px;padding:0"></div>
         <button type="button" class="btn ghost small" id="bl-here" style="width:auto;min-height:44px">Play it here</button><button type="button" class="btn ghost small" id="bl-there" style="width:auto;min-height:44px">Test on the TV</button></div>
@@ -4662,17 +4662,17 @@ async function paneBlast(pane){
   // ---- today's sales
   let editing = null, current = null;
   const fresh = () => { if (current) current.remove(); current = form(); $("bl-new").append(current); };
-  const act = async (it, what) => { try { S = await api(`/api/da/blast/${it.key}/${what}`, {method: "POST", body: {}}); draw(what === "stop" ? `${it.client} won't repeat again today.` : `${it.client} is deleted.`); } catch(e){ if (e.message !== "signed out") draw("That didn't save: " + e.message); } };
+  const act = async (it, what) => { try { S = await api(`/api/da/blast/${it.key}/${what}`, {method: "POST", body: {}}); draw(what === "stop" ? `${it.client} won't repeat again.` : `${it.client} is deleted.`); } catch(e){ if (e.message !== "signed out") draw("That didn't save: " + e.message); } };
   const draw = msg => {
     if (current) current.decisions();
     const keep = editing && $("bl-list").querySelector("form");
     $("bl-list").replaceChildren(...(S.sales.length ? S.sales.map(it => {
       if (editing === it.key){ const box = document.createElement("div"); box.style.cssText = "border-top:1px solid var(--line);padding:14px 0"; box.append(keep && keep.dataset.k === String(it.key) ? keep : Object.assign(form(it))); box.firstElementChild.dataset.k = it.key; return box; }
-      const el = h(`<div class="row" style="gap:8px 14px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding:12px 0" data-sale="${it.key}"><div style="flex:3 1 240px;min-width:0"><strong style="font-size:16px;overflow-wrap:anywhere">${esc(it.client)}</strong> <span class="mono" style="font-weight:700">${it.ees.toLocaleString("en-US")} EE${it.ees === 1 ? "" : "s"}</span><div class="muted" style="font-size:14px;line-height:1.5">${esc(it.sellers.map(s => s.name).join(" and "))} · ${esc(it.industry)}<br>${esc(blastTier(it.ees)[1])} · ${it.stopped ? "Stopped" : `Since ${esc(it.at)}, every 10 minutes until midnight`}</div></div>
+      const el = h(`<div class="row" style="gap:8px 14px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding:12px 0" data-sale="${it.key}"><div style="flex:3 1 240px;min-width:0"><strong style="font-size:16px;overflow-wrap:anywhere">${esc(it.client)}</strong> <span class="mono" style="font-weight:700">${it.ees.toLocaleString("en-US")} EE${it.ees === 1 ? "" : "s"}</span><div class="muted" style="font-size:14px;line-height:1.5">${esc(it.sellers.map(s => s.name).join(" and "))} · ${esc(it.industry)}<br>${esc(blastTier(it.ees)[1])} · ${it.stopped ? "Stopped" : `Since ${esc(it.at)}, every 10 minutes through ${esc(it.until)} night`}</div></div>
         <div class="row" style="gap:8px;flex-wrap:wrap;margin-left:auto">${[["prev", "Preview"], ["edit", "Edit"], ...(it.stopped ? [] : [["stop", "Stop"]]), ["del", "Delete"]].map(([k, l]) => `<button type="button" class="btn ghost small" data-${k} aria-label="${l} ${esc(it.client)}" style="width:auto;min-height:44px">${l}</button>`).join("")}</div></div>`).firstElementChild, on = (k, f) => { const b = el.querySelector(`[data-${k}]`); if (b) b.onclick = f; };
       on("prev", () => preview({client: it.client, industry: it.industry, ees: it.ees, sellers: it.sellers})); on("edit", () => { editing = it.key; draw(""); $("bl-list").querySelector("form [data-c]").focus(); });
-      on("stop", () => act(it, "stop")); on("del", () => confirm(`Delete ${it.client}?\n\nIt comes off today's broadcasts and this list. A broadcast that is on the air right now finishes first.`) && act(it, "delete"));
-      return el; }) : [h(`<div class="muted" style="font-size:15px;border-top:1px solid var(--line);padding:14px 0">No sales announced today.</div>`).firstElementChild]));
+      on("stop", () => act(it, "stop")); on("del", () => confirm(`Delete ${it.client}?\n\nIt comes off the broadcast and this list. A broadcast that is on the air right now finishes first.`) && act(it, "delete"));
+      return el; }) : [h(`<div class="muted" style="font-size:15px;border-top:1px solid var(--line);padding:14px 0">No sales on the air.</div>`).firstElementChild]));
     if (msg !== undefined) $("bl-say").textContent = msg; tv(); };
   // ---- the alert
   const tv = () => { const [t, c] = !S.tv.on ? ["No TV is connected right now.", "var(--amber-t)"] : S.tv.sound ? ["The TV is connected and its sound is on.", "var(--green-t)"] : ["The TV is connected, but its browser is blocking sound. Press the select button on the TV's remote once while the board is showing.", "var(--amber-t)"];
