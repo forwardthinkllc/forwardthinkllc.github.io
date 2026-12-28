@@ -4003,6 +4003,38 @@ function srcPie(order, counts, total, size){
     return `<path d="${d}" fill="${SRC_COLORS[k]}" stroke="#fff" stroke-width="2" stroke-linejoin="round"><title>${esc(k)}: ${counts[k]} of ${total} (${pct}%)</title></path>${frac >= 0.08 ? `<text x="${lx.toFixed(1)}" y="${(ly + 5).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="800" fill="#0B2A3B" style="paint-order:stroke;stroke:#fff;stroke-width:2.5px;stroke-linejoin:round;pointer-events:none">${pct}%</text>` : ""}`; });
   return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="Sources of discovery calls, share of ${total}" style="max-width:100%;height:auto;flex-shrink:0">${parts.join("")}</svg>`;
 }
+// Plan Mapper reports (Kevin, 2026-12-27): what each rep's match came to, kept under the account name, as a PDF.
+async function planPdf(id, account, teamQ){
+  const res = await fetch(API + `/api/da/planmapper/${id}/pdf` + (teamQ ? "?team=" + teamQ : ""), {headers: {"Authorization": "Bearer " + TOKEN}});
+  if (!res.ok) throw new Error(res.status === 404 ? "That report isn't there any more." : "Couldn't make the Plan Mapper PDF.");
+  const url = URL.createObjectURL(await res.blob()), el = document.createElement("a"); el.href = url; el.download = `Plan Mapper - ${String(account).replace(/[^\w .&-]+/g, "").slice(0, 60)}.pdf`;
+  document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+async function drawPlanReports(box, teamQ){
+  let D;
+  try { D = await api("/api/da/planmapper" + (teamQ ? "?team=" + teamQ : "")); }
+  catch(e){ if (e.message === "signed out") return; box.replaceChildren(h(`<div class="card muted">${/not found/i.test(e.message) ? "Plan Mapper reports turn on with the next server restart." : esc(e.message)}</div>`)); return; }
+  const reps = []; D.reports.forEach(r => { let g = reps.find(x => x.id === r.rep_id); if (!g) reps.push(g = {id: r.rep_id, name: r.rep, rows: []}); g.rows.push(r); });
+  reps.sort((a, b) => a.name.localeCompare(b.name));
+  box.replaceChildren(h(`<div class="stack" style="gap:14px">
+    <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:18px">Plan Mapper reports <span class="muted" style="font-weight:600;font-size:14px">${esc(D.team.code)} · ${D.reports.length} account${D.reports.length === 1 ? "" : "s"}</span></div>
+      <div class="muted" style="font-size:14px;line-height:1.5;max-width:680px">Each time a rep runs the Plan Mapper, the match is kept under the account name they typed. A new run for the same account replaces the last one. The PDF opens with the matched plans, side by side with the current ones.</div>
+      <div class="faint" style="font-size:13px" id="plmsg"></div></div>
+    ${reps.length ? reps.map(g => `<div class="card stack" style="gap:2px"><div style="font-weight:800;font-size:17px;padding-bottom:6px">${esc(g.name)} <span class="muted" style="font-weight:600;font-size:14px">${g.rows.length}</span></div>
+      ${g.rows.map(r => `<div class="row" style="gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0;flex-wrap:wrap"><span class="muted" style="font-size:13px;min-width:48px">${esc(bDay(r.made_at))}</span>
+        <span style="flex:1;min-width:170px;font-size:15px"><strong>${esc(r.account)}</strong> <span class="muted" style="font-size:13px">${r.plans} plan${r.plans === 1 ? "" : "s"}${r.mode === "menu" ? " · carrier or PEO menu" : r.best ? " · best package " + esc(r.best) : ""}</span></span>
+        <button type="button" class="btn ghost small" data-plpdf="${r.id}" data-co="${esc(r.account)}">PDF</button></div>`).join("")}</div>`).join("")
+      : `<div class="card muted">No Plan Mapper runs have been kept for this team yet. They start with the first match a rep runs after this was turned on.</div>`}</div>`));
+  box.querySelectorAll("[data-plpdf]").forEach(b => b.onclick = async () => { const msg = document.getElementById("plmsg"), was = b.textContent; b.disabled = true; b.textContent = "Making it..."; msg.textContent = "";
+    try { await planPdf(b.dataset.plpdf, b.dataset.co, teamQ); } catch(e){ if (e.message !== "signed out") msg.textContent = e.message === "Failed to fetch" ? "Can't reach the practice server." : e.message; }
+    b.disabled = false; b.textContent = was; });
+}
+async function panePlanReports(pane){
+  const T = await adminTeams();
+  pane.replaceChildren(h(`<div class="stack" style="gap:14px">${T.SUPER ? `<div style="max-width:320px">${teamPicker(T)}</div>` : ""}<div id="plbox"></div></div>`));
+  wireTeamPicker();
+  await drawPlanReports(document.getElementById("plbox"), T.SUPER && T.sel !== "all" ? T.sel : null);
+}
 async function paneEffort(pane){
   const T = await adminTeams();
   let year = +store.get("dial_effort_year") || null;
@@ -4103,7 +4135,7 @@ async function paneDistrict(pane, T){
   function draw(note){
     const isClose = TAB.startsWith("close:"), isAcc = TAB === "accounts", tab = D.tabs.find(t => t.id === TAB), C = isClose ? closing() : null;
     const totals = (rid, k) => { const t = D.totals[rid]; return t && t.values[k] != null ? `${mon()}: ${t.values[k]}` : ""; };
-    const body = isAcc ? drawAccounts() : isClose ? `
+    const body = TAB === "planmap" ? `<div id="daplan"><div class="card muted">Loading...</div></div>` : isAcc ? drawAccounts() : isClose ? `
         <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:18px">Close out ${esc(C.label)}${C.done ? ` <span class="pill" style="background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line);margin-left:6px">✓ Final</span>` : ""}</div>
           <div class="muted" style="font-size:14px;line-height:1.5">Type each rep's final numbers for the whole month. They replace what the weeks added up to, and they fill the rep's monthly check-in in their plan. A box you leave empty keeps what the weeks came to.</div></div>
         ${D.tabs.map(t => `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">${esc(t.title)}</div>
@@ -4122,18 +4154,20 @@ async function paneDistrict(pane, T){
         <div class="muted" style="font-size:14px">${esc(D.team.code)} · ${D.reps.length} rep${D.reps.length === 1 ? "" : "s"}</div></div>
       <div class="tabs" role="tablist" id="databs">${D.tabs.map(t => `<button role="tab" data-t="${t.id}" aria-selected="${t.id === TAB}">${esc(t.title)}${D.weeks.find(w => w.start === WEEK).tabs_entered.includes(t.id) ? " ✓" : ""}</button>`).join("")}
         <button role="tab" data-t="accounts" aria-selected="${TAB === "accounts"}">Accounts</button>
+        <button role="tab" data-t="planmap" aria-selected="${TAB === "planmap"}">Plan Mapper</button>
         ${D.close.map(c => `<button role="tab" data-t="close:${c.month}" aria-selected="${TAB === "close:" + c.month}">${c.done ? "✓ " : ""}Close out ${esc(c.label.split(" ")[0])}${c.done ? "" : c === D.close[0] ? " · due" : ""}</button>`).join("")}</div>
-      ${D.reps.length ? body : `<div class="card muted">There are no active reps on this team yet.</div>`}`));
+      ${D.reps.length || TAB === "planmap" ? body : `<div class="card muted">There are no active reps on this team yet.</div>`}`));
     if (isAcc && D.reps.length) wireAccounts();
+    if (TAB === "planmap") drawPlanReports(document.getElementById("daplan"), teamQ);
     pane.querySelectorAll("input[type=number]").forEach(i => i.oninput = () => { dirty = true; const m = document.getElementById("damsg"); if (m) m.textContent = "Not saved yet."; });
-    document.getElementById("daweek").onchange = async e => { if (!(await save(true))) { e.target.value = WEEK; return; } WEEK = e.target.value; if (TAB.startsWith("close:") || TAB === "accounts") TAB = "prospecting"; await load(); draw(); };
+    document.getElementById("daweek").onchange = async e => { if (!(await save(true))) { e.target.value = WEEK; return; } WEEK = e.target.value; if (TAB.startsWith("close:") || TAB === "accounts" || TAB === "planmap") TAB = "prospecting"; await load(); draw(); };
     document.querySelectorAll("#databs [data-t]").forEach(b => b.onclick = async () => { if (!(await save(true))) return;
       if (b.dataset.t === "accounts"){ try { await loadAccounts(ACCM || D.week.month); } catch(err){ if (err.message !== "signed out"){ const m = document.getElementById("damsg"); if (m) m.textContent = err.message; } return; } }
       TAB = b.dataset.t; draw(); });
     const sv = document.getElementById("dasave"); if (sv) sv.onclick = () => save(false);
   }
   async function save(quiet){      // quiet: only if something changed, before moving to another tab or week
-    if ((quiet && !dirty) || TAB === "accounts") return true;
+    if ((quiet && !dirty) || TAB === "accounts" || TAB === "planmap") return true;
     const isClose = TAB.startsWith("close:"), rows = {}, msg = document.getElementById("damsg"), btn = document.getElementById("dasave");
     pane.querySelectorAll("input[type=number]").forEach(i => { (rows[i.dataset.rep] = rows[i.dataset.rep] || {})[i.dataset.key] = i.value.trim() === "" ? null : Number(i.value); });
     if (btn) btn.disabled = true; if (msg) msg.textContent = "Saving...";
@@ -4322,7 +4356,7 @@ async function paneBinder(pane){
       <div class="between" style="gap:10px;align-items:center"><div style="min-width:0"><div style="font-weight:800;font-size:16px;line-height:1.25">${esc(x.company)}${x.closed_as ? ` <span class="pill" style="margin-left:6px">${esc(x.closed_as)}</span>` : ""}</div>
           <div class="muted" style="font-size:13px">${esc(bDay(x.last))}</div></div>
         <div style="flex-shrink:0" data-scoreslot>${scoreBtn(nd)}</div></div>
-      <div class="row" style="gap:6px;flex-wrap:wrap">${chip(x.research ? `Research ${x.research.matched}/${x.research.of}` : "Research", st.research)}${linkChip("Assessment", st.assessment && x.assessment.has_form, x.assessment ? `data-oapdf="${x.assessment.id}"` : "")}${linkChip(dc && dc.scored ? `Discovery ${num(dc.last)}` : "Discovery", !!last, last ? `data-ses="${last.id}"` : "")}${st.needs ? linkChip("Critical Needs", true, `data-cna="${nd.id}"`) : nd ? `<button type="button" class="pill" data-cna="${nd.id}" title="Open, nothing entered yet" style="border:1px dashed var(--line2);background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;text-decoration:underline;text-underline-offset:2px">Critical Needs: not started</button>` : chip("Critical Needs", false)}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${chip(x.research ? `Research ${x.research.matched}/${x.research.of}` : "Research", st.research)}${linkChip("Assessment", st.assessment && x.assessment.has_form, x.assessment ? `data-oapdf="${x.assessment.id}"` : "")}${linkChip(dc && dc.scored ? `Discovery ${num(dc.last)}` : "Discovery", !!last, last ? `data-ses="${last.id}"` : "")}${st.needs ? linkChip("Critical Needs", true, `data-cna="${nd.id}"`) : nd ? `<button type="button" class="pill" data-cna="${nd.id}" title="Open, nothing entered yet" style="border:1px dashed var(--line2);background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;text-decoration:underline;text-underline-offset:2px">Critical Needs: not started</button>` : chip("Critical Needs", false)}${x.plan_report ? linkChip("Plan Mapper PDF", true, `data-plan="${x.plan_report.id}" title="Plan Mapper run for ${esc(x.plan_report.account)}, ${esc(bDay(x.plan_report.at))}"`) : ""}</div>
       <div class="faint hidden" style="font-size:13px" data-pkmsg></div>
       <div class="stack hidden" style="gap:8px" data-why>${nd && nd.score ? whyHtml(nd.score) : ""}</div>
       ${x.closed ? `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center" data-closedbox="${x.closed.id}"><span class="muted" style="font-size:13px">${x.closed.percent != null ? `Scored ${x.closed.percent}% before close.` : "Never scored."}</span><span style="font-weight:700;font-size:14px">How did it end?</span>
@@ -4417,6 +4451,9 @@ async function paneBinder(pane){
     const say = t => { pmsg.textContent = t || ""; pmsg.classList.toggle("hidden", !t); };
     const ses = row.querySelector("[data-ses]"); if (ses) ses.onclick = () => renderDebrief(+ses.dataset.ses);
     const cna = row.querySelector("[data-cna]"); if (cna) cna.onclick = () => go("#/needs/" + cna.dataset.cna);
+    const plb = row.querySelector("[data-plan]"); if (plb) plb.onclick = async () => { plb.disabled = true; say("Preparing the Plan Mapper report...");
+      try { await planPdf(x.plan_report.id, x.plan_report.account, d.team_id || null); say(""); } catch(e){ if (e.message !== "signed out") say(e.message === "Failed to fetch" ? "Can't reach the practice server." : e.message); }
+      plb.disabled = false; };
     const oap = row.querySelector("[data-oapdf]"); if (oap) oap.onclick = async () => { oap.disabled = true; say("Preparing the assessment...");
       try { const res = await fetch(API + `/api/oa/${oap.dataset.oapdf}/pdf`, {headers: {"Authorization": "Bearer " + TOKEN}}); if (!res.ok) throw new Error("Couldn't make the assessment PDF.");
         const url = URL.createObjectURL(await res.blob()), el = document.createElement("a"); el.href = url; el.download = `Opportunity Assessment - ${company}.pdf`; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); say(""); }
@@ -4564,8 +4601,8 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
-  const FLAT = ["today", "usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "weekly", "effort"] : []);
+  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
+  const FLAT = ["today", "usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "weekly", "effort"] : []);
   // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
   // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
   const CLASSIC = store.get("dial_coach_classic") === "1";
@@ -4589,7 +4626,7 @@ async function renderAdminPage(section, tab){
   } else {
     menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"},
       {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "By practice"}].concat(ME.super_admin ? [{id: "effort", label: "Sources and effort"}, {id: "weekly", label: "Weekly numbers"}] : [],
-        [{id: "reports", label: "Date-range reports"}, {id: "assessments", label: "Assessments"}, {id: "archive", label: "Assessment archive"}, {id: "research", label: "Research"}, {id: "newbpa", label: "New BPA Training"}], PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [])},
+        [{id: "reports", label: "Date-range reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "assessments", label: "Assessments"}, {id: "archive", label: "Assessment archive"}, {id: "research", label: "Research"}, {id: "newbpa", label: "New BPA Training"}], PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [])},
       {id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}] : [])}];
     pane.before(adminNav(menu, isPractice ? "bypractice" : section === "shot" ? "binder" : section, s => `#/admin/${s}`));
     pane.previousElementSibling.classList.add("four");
@@ -4611,6 +4648,7 @@ async function renderAdminPage(section, tab){
   if (section === "shot"){ const one = location.hash.split("/")[3] || ""; return fill(pane, () => /^\d+$/.test(one) ? paneShotRep(pane, one) : paneTabShot(pane, true)); }
   if (section === "people") return fill(pane, () => panePeople(pane));
   if (section === "effort") return fill(pane, () => paneEffort(pane));
+  if (section === "planmap") return fill(pane, () => panePlanReports(pane));
   if (section === "weekly") return fill(pane, async () => { const T = await adminTeams(), holder = document.createElement("div"), inner = document.createElement("div"); holder.className = inner.className = "stack";
     holder.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="muted" style="font-size:15px;line-height:1.5;max-width:560px">What each team's District Administrator sees. You can enter or correct numbers here too.${T.sel === "all" ? " Showing your own team: pick a team to see another." : ""}</div>${teamPicker(T)}</div>`), inner);
     pane.replaceChildren(holder); wireTeamPicker(); await paneDistrict(inner, T); });
