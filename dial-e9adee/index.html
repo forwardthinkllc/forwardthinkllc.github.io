@@ -282,6 +282,9 @@ html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 16.6%,var(
 .hcount{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#D81B72;color:#fff;font-size:12px;font-weight:800;line-height:20px;margin-left:6px}.hcount.blue{background:#1F51FF}
 .hlink{background:none;border:none;padding:0;font:inherit;font-size:13.5px;font-weight:700;color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .htop{position:sticky;top:0;z-index:20;display:flex;gap:12px;align-items:center;justify-content:flex-end;flex-wrap:wrap;background:var(--bg);padding:8px 0;margin:-8px 0 -2px;box-shadow:0 8px 8px -8px rgba(11,42,59,.18)}
+.hpanel{gap:12px;padding:16px 18px;border:2px solid var(--text)}.hres{border-top:1px solid var(--line);padding:10px 0}
+.hrange{border:1px solid var(--line2);background:var(--surface);color:var(--text);border-radius:10px;padding:7px 10px;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer;min-width:62px}.hrange span{display:block;font-size:11px;font-weight:700;opacity:.7}
+.hrange.on{background:var(--text);border-color:var(--text);color:#fff}.hrange:disabled{opacity:.4;cursor:default}
 .hgrid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 16px}
 .hsteps{gap:8px;align-items:flex-start;flex-wrap:wrap}.hstep{flex:1;min-width:124px;--c:#D81B72;--on:#fff;--t:#A8124F}.hstep.s-discover{--c:#00808B;--t:#005F68}.hstep.s-value{--c:#FFB81C;--on:#0B2A3B;--t:#7A4700}
 .hbox{display:block;width:100%;font-family:inherit;border-radius:10px;text-align:center;padding:8px;font-size:13.5px;font-weight:800;line-height:1.25;border:2px dashed var(--line2);background:transparent;color:var(--text2)}
@@ -562,6 +565,7 @@ function parseRoute(){
   if (p[0] === "p" && p[1]) return {page:"p", practice:p[1], tab:["practice","progress","history"].includes(p[2]) ? p[2] : "practice"};
   if (p[0] === "admin") return {page:"admin", section:p[1] || "", tab:p[2] === "history" ? "history" : "progress"};
   if (p[0] === "needs") return {page:"needs", id: /^\d+$/.test(p[1] || "") ? +p[1] : null};
+  if (p[0] === "researched") return {page:"researched"};
   if (p[0] === "research") return {page:"research", id: /^\d+$/.test(p[1] || "") ? +p[1] : null};
   if (p[0] === "oa") return {page:"oa", id: /^\d+$/.test(p[1] || "") ? +p[1] : null, fresh: p[1] === "new"};
   if (p[0] === "prospector") return {page:"prospector", tab:["mine","pool","expired","archived","all"].includes(p[1]) ? p[1] : "mine"};
@@ -597,6 +601,7 @@ async function renderHome(){
     if (r.page === "p") return await renderPracticePage(r.practice, r.tab);
     if (r.page === "prospector" && PROS_API) return await renderProspector(r.tab);
     if (r.page === "needs") return r.id ? await renderNeedsProspect(r.id) : await renderNeedsList();
+    if (r.page === "researched") return await renderResearched();
     if (r.page === "research") return r.id ? await renderResearch(r.id) : await renderResearchList();
     if (r.page === "oa") return r.id ? await renderOa(r.id) : r.fresh ? await renderOaNew() : await renderOaList();
     return await renderHub();
@@ -775,6 +780,69 @@ function homeGo(g){      // a to-do or a step: where it leads
   if (g.brief) store.set("dial_brief_auto", String(g.brief));
   if (g.hash) go(g.hash);
 }
+// ----------------------------------------------------------------------- researched accounts (Kevin, 2026-12-28)
+// What a rep has looked up and not started an assessment on. The short list sits on My accounts; the full list has its
+// own page with search and letter ranges. "Not pursuing" takes one off the rep's lists and keeps it, with the reason,
+// for their manager.
+const RES_RANGES = [["A–C", "abc"], ["D–F", "def"], ["G–I", "ghi"], ["J–L", "jkl"], ["M–O", "mno"], ["P–R", "pqr"], ["S–U", "stu"], ["V–Z", "vwxyz"], ["0–9", ""]];
+const resRange = name => { const c = String(name || "").trim().toLowerCase()[0] || ""; const i = RES_RANGES.findIndex(r => r[1].includes(c) && c); return i < 0 ? 8 : i; };
+function resRow(x, opts){
+  opts = opts || {};
+  const fit = x.matched == null ? `<div style="font-size:19px;font-weight:800;line-height:1;color:var(--muted)">–</div>` : `<div style="font-size:19px;font-weight:800;line-height:1;color:${x.matched / (x.of || 1) >= .65 ? "var(--green-t)" : x.matched / (x.of || 1) >= .45 ? "var(--text)" : "var(--muted)"}">${x.matched}</div><div class="muted" style="font-size:11px">of ${x.of}</div>`;
+  return `<div class="hres" data-res="${x.id}"><div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">
+      <div style="width:54px;text-align:center" title="Good-fit points matched">${fit}</div>
+      <div style="flex:1;min-width:180px"><div style="font-weight:800;font-size:15.5px">${esc(x.company)}</div><div class="muted" style="font-size:13px;line-height:1.5">${esc(x.site || "")} · researched ${esc(bDay(x.at))}${x.dropped ? ` · <strong style="color:var(--amber-t)">${esc(x.reason || "Not pursuing")}</strong>` : ` <button type="button" class="hlink" data-drop style="margin-left:8px;font-size:12.5px">Not pursuing</button>`}</div></div>
+      <button type="button" class="btn ghost small" data-open>Open the research</button>
+      ${x.dropped ? `<button type="button" class="btn ghost small" data-back>Put it back</button>` : `<button type="button" class="btn small" data-oa style="background:#00808B;border-color:#00808B;color:#fff">Start the assessment</button>`}</div>
+    <div class="hidden" data-why></div></div>`;
+}
+// Wire the rows inside `box`. `find(id)` gives the account for a row; `again()` redraws after a change.
+function resWire(box, find, reasons, again){
+  box.querySelectorAll(".hres").forEach(row => { const x = find(+row.dataset.res), why = row.querySelector("[data-why]"); if (!x) return;
+    const say = t => { why.innerHTML = `<div class="err" style="margin-top:8px">${esc(t)}</div>`; why.classList.remove("hidden"); };
+    row.querySelector("[data-open]").onclick = () => go(`#/research/${x.id}`);
+    const oa = row.querySelector("[data-oa]"); if (oa) oa.onclick = () => { OA_PREFILL = {company: x.company, website: x.site || ""}; go("#/oa/new"); };
+    const bk = row.querySelector("[data-back]"); if (bk) bk.onclick = async () => { bk.disabled = true; try { await api(`/api/home/researched/${x.id}/restore`, {method: "POST"}); again(); } catch(e){ bk.disabled = false; if (e.message !== "signed out") say(e.message); } };
+    const dr = row.querySelector("[data-drop]"); if (dr) dr.onclick = () => {
+      why.innerHTML = `<div style="margin-top:10px;background:var(--surface2);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div style="font-size:15px;line-height:1.45">Take <strong>${esc(x.company)}</strong> off your list? Pick why. Your manager keeps the research and the reason.</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">${reasons.map(t => `<button type="button" class="btn ghost small" data-reason="${esc(t)}" style="background:var(--surface)">${esc(t)}</button>`).join("")}<button type="button" class="hlink" data-keep>Keep it on my list</button></div></div>`;
+      why.classList.remove("hidden");
+      why.querySelector("[data-keep]").onclick = () => { why.classList.add("hidden"); why.innerHTML = ""; };
+      why.querySelectorAll("[data-reason]").forEach(b => b.onclick = async () => { try { await api(`/api/home/researched/${x.id}/drop`, {body: {reason: b.dataset.reason}}); again(); } catch(e){ if (e.message !== "signed out") say(e.message); } }); }; });
+}
+const RES_OFF = `<div class="card muted">This turns on with the next server restart.</div>`;
+async function renderResearched(){
+  const pane = pageShell({brand: "Researched accounts", back: {label: "My accounts", hash: "#/"}});
+  store.set("dial_home_tab", "accounts");
+  await fill(pane, async () => {
+    let R; try { R = await api("/api/home/researched"); } catch(e){ if (e.message === "signed out") return; if (/not found/i.test(e.message)){ pane.replaceChildren(h(RES_OFF)); return; } throw e; }
+    let VIEW = "recent", RANGE = null, Q = "", SHOWN = 20;
+    const inView = () => R.items.filter(x => VIEW === "dropped" ? x.dropped : !x.dropped && (VIEW === "all" || x.recent));
+    function draw(){
+      const all = inView().slice().sort((a, b) => a.company.localeCompare(b.company, undefined, {sensitivity: "base"}));
+      const counts = RES_RANGES.map((r, i) => all.filter(x => resRange(x.company) === i).length);
+      if (RANGE == null || !counts[RANGE]) RANGE = Math.max(0, counts.findIndex(n => n));
+      const q = Q.trim().toLowerCase(), list = q ? all.filter(x => (x.company + " " + (x.site || "")).toLowerCase().includes(q)) : all.filter(x => resRange(x.company) === RANGE);
+      const n = v => R.items.filter(x => v === "dropped" ? x.dropped : !x.dropped && (v === "all" || x.recent)).length, T = R.targets;
+      pane.replaceChildren(h(`
+        <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div><h1 style="margin:0;font-size:28px;font-weight:800">Researched accounts</h1>
+            <div class="muted" style="font-size:14.5px;line-height:1.45">Everything you've looked up that has no assessment yet. Research is kept, and opening it again doesn't use one of today's ${T ? T.limit : "five"}.</div></div>
+          ${T ? `<span class="muted" style="font-size:13px">Today: ${T.used} of ${T.limit} used</span>` : ""}</div>
+        <div class="card stack" style="gap:12px"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><input id="rsq" placeholder="Search by company or website" value="${esc(Q)}" style="flex:1;min-width:220px" autocomplete="off">
+            <div class="tabs" role="tablist" style="width:auto">${[["recent", `Last ${R.days} days`], ["all", "All time"], ["dropped", "Not pursuing"]].map(([v, t]) => `<button role="tab" data-view="${v}" aria-selected="${v === VIEW}" style="padding:0 14px">${t} <span style="opacity:.7;font-weight:600;margin-left:4px">${n(v)}</span></button>`).join("")}</div></div>
+          ${q ? "" : `<div class="row" style="gap:6px;flex-wrap:wrap">${RES_RANGES.map((r, i) => `<button type="button" class="hrange${i === RANGE ? " on" : ""}" data-range="${i}" ${counts[i] ? "" : "disabled"}>${r[0]}<span>${counts[i]}</span></button>`).join("")}</div>`}
+          <div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><span style="font-weight:800;font-size:15px">${q ? `Matching "${esc(Q.trim())}"` : RES_RANGES[RANGE][0]} <span class="muted" style="font-weight:600;font-size:13.5px">${list.length} account${list.length === 1 ? "" : "s"}</span></span><span class="muted" style="font-size:13px">A to Z</span></div>
+          <div id="rslist">${list.length ? list.slice(0, SHOWN).map(x => resRow(x)).join("") : `<div class="muted" style="font-size:15px;padding:10px 0">${q ? "Nothing matches that." : VIEW === "dropped" ? "Nothing set aside." : VIEW === "recent" ? `Nothing researched in the last ${R.days} days without an assessment.` : "Nothing researched yet without an assessment."}</div>`}</div>
+          ${list.length > SHOWN ? `<div style="text-align:center"><button type="button" class="btn ghost small" id="rsmore">Show ${Math.min(20, list.length - SHOWN)} more</button></div>` : ""}</div>`));
+      const sq = document.getElementById("rsq"); sq.oninput = () => { Q = sq.value; SHOWN = 20; const at = sq.selectionStart; draw(); const s2 = document.getElementById("rsq"); s2.focus(); s2.setSelectionRange(at, at); };
+      pane.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { VIEW = b.dataset.view; RANGE = null; SHOWN = 20; draw(); });
+      pane.querySelectorAll("[data-range]").forEach(b => b.onclick = () => { RANGE = +b.dataset.range; SHOWN = 20; draw(); });
+      const more = document.getElementById("rsmore"); if (more) more.onclick = () => { SHOWN += 20; draw(); };
+      resWire(pane, id => R.items.find(x => x.id === id), R.reasons, async () => { try { R = await api("/api/home/researched"); } catch(e){} draw(); });
+    }
+    draw();
+  });
+}
 let HOME = null;
 async function renderHub(){
   if (store.get("dial_home_classic") === "1") return renderHubClassic();
@@ -834,10 +902,11 @@ async function renderHub(){
             ${a.meeting ? `<span class="muted" style="font-size:13px;margin-left:6px">${esc(a.meeting.text)}</span>` : ""}${a.can_move ? ` <button type="button" class="hlink" data-move>${a.meeting ? "Change date" : "Set the meeting date"}</button>` : ""}</div>
           <div class="row" style="gap:12px;align-items:center">${a.pill === "done" ? `<span class="pill" style="${PILL.green}">✓ All five done</span>` : a.pill === "missed" ? `<span class="pill" style="${PILL.amber}">Done · practice missed</span>` : ""}${a.oa_id ? `<button type="button" class="hlink" data-close>Close this account</button>` : ""}</div></div>
         <div class="row hsteps">${a.steps.map((s, k) => stepHtml(a, i, s)).join("")}</div><div class="stack hidden" style="gap:8px" data-box></div></div>`;
+      const W = Array.isArray(H.waiting) ? {recent: H.waiting.length, top: [], older: 0, dropped: 0, days: 30} : H.waiting, onFile = W.recent + W.older + W.dropped;
       return homeBlock("", HOME_NAVY, "My Accounts", "Research, then the assessment, then a discovery practice the day before the meeting. The solid box is your next move. Miss the practice and it stays missed.",
-        `${A.length} active${H.waiting.length ? ` · ${H.waiting.length} researched, not started` : ""}`,
-        `<div class="htop">${H.waiting.length ? `<span class="muted" style="font-size:14px">Researched, nothing started yet: <strong style="color:var(--text)">${H.waiting.length}</strong> <button type="button" class="hlink" id="hwait">Show</button></span>` : ""}<button type="button" class="btn small" id="hnew">+ New account</button></div>
-          <div class="card stack hidden" style="gap:2px" id="hwaitbox">${H.waiting.map((w, k) => `<div class="row" style="gap:10px;align-items:center;border-top:${k ? "1px solid var(--line)" : "none"};padding:8px 0"><span style="flex:1;font-weight:700">${esc(w.company)}</span><button type="button" class="btn ghost small" data-wait="${k}">${w.oa_id ? "Open the assessment" : "Open the research"}</button></div>`).join("")}</div>`
+        `${A.length} active${W.recent ? ` · ${W.recent} researched, not started` : ""}`,
+        `<div class="htop">${onFile ? `<span class="muted" style="font-size:14px">Researched, last ${W.days} days: <strong style="color:var(--text)">${W.recent}</strong> <button type="button" class="hlink" id="hwait">Show</button></span>` : ""}<button type="button" class="btn small" id="hnew">+ New account</button></div>
+          <div id="hpanel" class="hidden"></div>`
         + (A.length ? A.map(card).join("") : `<div class="card" style="font-size:15px;line-height:1.5">No active accounts yet. An account shows here once its Opportunity Assessment is written.</div>`)
         + `<div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">${H.plan_mapper ? `<button type="button" class="btn ghost small" id="hpm">Plan Mapper</button>` : ""}<button type="button" class="btn ghost small" data-golist="#/oa">All assessments</button><button type="button" class="btn ghost small" data-golist="#/needs">All Critical Needs</button></div>`);
     }
@@ -865,11 +934,59 @@ async function renderHub(){
       const one = document.getElementById("hpone"), msg = document.getElementById("hpmsg");
       if (one) one.onclick = async () => { const was = one.textContent; one.disabled = true; one.textContent = "Making it..."; try { await shotOnePager(H.plan.version_id); } catch(e){ if (e.message !== "signed out" && msg) msg.textContent = e.message; } one.disabled = false; one.textContent = was; };
       ["hpopen", "hpcheck"].forEach(id => { const b = document.getElementById(id); if (b) b.onclick = () => go("#/p/shot/practice"); });
-      const nw = document.getElementById("hnew"); if (nw) nw.onclick = () => go("#/research");
       const pm = document.getElementById("hpm"); if (pm) pm.onclick = () => window.open(H.plan_mapper, "_blank", "noopener");
       pane.querySelectorAll("[data-golist]").forEach(b => b.onclick = () => go(b.dataset.golist));
-      const wt = document.getElementById("hwait"); if (wt) wt.onclick = () => { document.getElementById("hwaitbox").classList.toggle("hidden"); };
-      pane.querySelectorAll("[data-wait]").forEach(b => b.onclick = () => { const w = H.waiting[+b.dataset.wait]; go(w.oa_id ? `#/oa/${w.oa_id}` : w.research_id ? `#/research/${w.research_id}` : "#/research"); });
+      // The top row's two panels open in place, one at a time: a new account, or what is researched and waiting.
+      const panel = document.getElementById("hpanel"), nw = document.getElementById("hnew"), wt = document.getElementById("hwait");
+      if (panel && nw){
+        let OPEN = "", R = null;
+        const W = Array.isArray(H.waiting) ? {recent: H.waiting.length, top: [], older: 0, dropped: 0, days: 30} : H.waiting;
+        const load = async () => { if (!R) R = await api("/api/home/researched"); return R; };
+        const shut = () => { OPEN = ""; panel.classList.add("hidden"); panel.innerHTML = ""; nw.textContent = "+ New account"; nw.className = "btn small"; if (wt) wt.textContent = "Show"; };
+        const open = (which, html) => { OPEN = which; panel.innerHTML = `<div class="card stack hpanel">${html}</div>`; panel.classList.remove("hidden"); nw.textContent = which === "new" ? "Close" : "+ New account"; nw.className = which === "new" ? "btn ghost small" : "btn small"; if (wt) wt.textContent = which === "wait" ? "Hide" : "Show"; };
+        const again = async () => { try { HOME = await api("/api/home"); } catch(e){} renderHub(); };
+        const startOa = (company, website) => { OA_PREFILL = {company, website}; go("#/oa/new"); };
+        function newPanel(){
+          open("new", `<div><div style="font-weight:800;font-size:18px">New account</div><div class="muted" style="font-size:14px;line-height:1.45">Type it once. It carries into whichever one you pick.</div></div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"><div><label for="hnco">Company legal name / DBA</label><input id="hnco" maxlength="140" autocomplete="off"></div>
+              <div><label for="hnsite">Company website</label><input id="hnsite" maxlength="200" placeholder="example.com" inputmode="url" autocapitalize="none" spellcheck="false" autocomplete="off"></div></div>
+            <div id="hnerr"></div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px">
+              ${inStage("prospect", `<div class="card stack" style="gap:8px;border-left:6px solid var(--stage);height:100%"><div class="row" style="gap:10px;align-items:center"><span class="tool-ic">AR</span><div><div style="font-weight:800;font-size:16px">Research it</div><div class="muted" style="font-size:13px">No meeting yet</div></div></div>
+                <div style="font-size:14px;line-height:1.45">A summary of the company and how many of our good-fit points it matches, ready to paste into Salesforce.</div><div class="muted" style="font-size:13px" id="hnleft">Uses one of today's research targets.</div>
+                <button type="button" class="btn small" id="hnres" style="margin-top:auto;background:var(--stage);border-color:var(--stage);color:var(--stage-on)">Run the research</button></div>`)}
+              ${inStage("discover", `<div class="card stack" style="gap:8px;border-left:6px solid var(--stage);height:100%"><div class="row" style="gap:10px;align-items:center"><span class="tool-ic">OA</span><div><div style="font-weight:800;font-size:16px">Write the assessment</div><div class="muted" style="font-size:13px">Discovery call is booked</div></div></div>
+                <div style="font-size:14px;line-height:1.45">Add the contact and the meeting date, and get the pre-call planning form. This is what puts the account on your list.</div><div class="muted" style="font-size:13px">It looks the company up itself, so you can skip the first step.</div>
+                <button type="button" class="btn small" id="hnoa" style="margin-top:auto;background:var(--stage);border-color:var(--stage);color:var(--stage-on)">Start the assessment</button></div>`)}</div>
+            ${W.top.length ? `<div style="border-top:1px solid var(--line);padding-top:12px"><div class="muted" style="font-size:12px;font-weight:800;margin-bottom:6px">Or pick up one you already researched</div>
+              <div class="row" style="gap:8px;flex-wrap:wrap">${W.top.map((x, k) => `<button type="button" class="btn ghost small" data-pick="${k}">${esc(x.company)}${x.matched == null ? "" : ` · ${x.matched}/${x.of}`}</button>`).join("")}</div></div>` : ""}`);
+          const co = document.getElementById("hnco"), site = document.getElementById("hnsite"), err = document.getElementById("hnerr");
+          const need = () => { const c = co.value.trim(), w = site.value.trim(); err.innerHTML = !c || w.length < 3 ? `<div class="err">Type the company name and its website first.</div>` : ""; return c && w.length >= 3 ? [c, w] : null; };
+          co.focus();
+          load().then(r => { const el = document.getElementById("hnleft"), T = r.targets; if (el && T) el.textContent = T.used >= T.limit ? `You've used all ${T.limit} research targets for today. Looking up one you researched before doesn't use one.` : `Uses 1 of today's ${T.limit}. You have ${T.limit - T.used} left.`; }).catch(() => {});
+          document.getElementById("hnoa").onclick = () => { const v = need(); if (v) startOa(v[0], v[1]); };
+          document.getElementById("hnres").onclick = async e => { const v = need(); if (!v) return; const b = e.currentTarget; b.disabled = true; b.textContent = "Starting...";
+            try { const r = await api("/api/research", {body: {company: v[0], website: v[1]}}); go(`#/research/${r.id}`); } catch(x){ b.disabled = false; b.textContent = "Run the research"; if (x.message !== "signed out") err.innerHTML = `<div class="err">${esc(x.message)}</div>`; } };
+          panel.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => { const x = W.top[+b.dataset.pick]; startOa(x.company, x.site || ""); });
+        }
+        function waitPanel(){
+          const body = rows => rows.length ? rows.map(x => resRow(x)).join("") : `<div class="muted" style="font-size:15px;padding:10px 0">Nothing here.</div>`;
+          open("wait", `<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end;padding-bottom:4px"><div><div style="font-weight:800;font-size:18px">Researched, nothing started yet</div>
+                <div class="muted" style="font-size:14px;line-height:1.45">Your ${W.top.length === 1 ? "best fit" : W.top.length + " best fits"} from the last ${W.days} days. When a discovery call is booked, start the assessment here and the research comes with it.</div></div>
+              <input id="hwq" placeholder="Find one by name" style="max-width:240px" autocomplete="off"></div>
+            <div id="hwlist">${body(W.top)}</div>
+            <div class="between" style="gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:12px"><span class="muted" style="font-size:13px">${[W.recent > W.top.length ? `${W.recent - W.top.length} more from the last ${W.days} days` : "", W.older ? `${W.older} older` : "", W.dropped ? `${W.dropped} not pursuing` : ""].filter(Boolean).join(" · ") || "That's all of them."}</span><button type="button" class="btn ghost small" id="hwall">See all researched accounts</button></div>`);
+          const list = document.getElementById("hwlist"), reasons = () => (R && R.reasons) || [];
+          const wire = rows => resWire(list, id => rows.find(x => x.id === id), reasons(), again);
+          load().then(() => wire(W.top)).catch(e => { if (/not found/i.test(e.message)) list.innerHTML = RES_OFF; });
+          document.getElementById("hwall").onclick = () => go("#/researched");
+          const q = document.getElementById("hwq"); q.oninput = async () => { const t = q.value.trim().toLowerCase(); let rows = W.top;
+            if (t){ try { rows = (await load()).items.filter(x => !x.dropped && (x.company + " " + (x.site || "")).toLowerCase().includes(t)).slice(0, 8); } catch(e){ rows = []; } }
+            list.innerHTML = body(rows); wire(rows); };
+        }
+        nw.onclick = () => OPEN === "new" ? shut() : newPanel();
+        if (wt) wt.onclick = () => OPEN === "wait" ? shut() : waitPanel();
+      }
       pane.querySelectorAll(".hacct").forEach(card => { const a = H.accounts[+card.dataset.acct], box = card.querySelector("[data-box]");
         const show = html => { box.innerHTML = html; box.classList.remove("hidden"); }, hide = () => { box.classList.add("hidden"); box.innerHTML = ""; };
         const fail = e => { if (e.message !== "signed out") show(`<div class="err">${esc(e.message)}</div>`); };
@@ -4654,6 +4771,7 @@ async function paneBinder(pane){
         <div class="muted" style="font-size:13px;line-height:1.45">Every company with a completed assessment. Open the assessment, the Discovery practice and the Critical Needs Analysis for each one from here.</div></div>
       ${PK.some(x => x.active) ? PK.map((x, i) => x.active ? pkHtml(x, i) : "").join("") + (PK.some(x => x.active && x.closed_as) ? `<div style="padding-top:10px"><button type="button" class="btn ghost small" id="bnclosed">Show ${PK.filter(x => x.active && x.closed_as).length} closed</button></div>` : "")
         : `<div class="muted" style="font-size:14px;padding-top:8px">No completed assessments yet.</div>`}
+      ${d.research_dropped && d.research_dropped.count ? `<div class="muted" style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px;font-size:14px">Researched and set aside as not pursuing: <strong style="color:var(--text)">${d.research_dropped.count}</strong> (${esc(Object.entries(d.research_dropped.reasons).map(([k, n]) => `${k} ${n}`).join(", "))})</div>` : ""}
       ${PK.some(x => !x.active) ? `<details style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"><summary style="cursor:pointer;font-weight:700;font-size:14px">Researched, no assessment yet · ${PK.filter(x => !x.active).length}</summary>
         <div style="margin-top:6px">${PK.filter(x => !x.active).map(x => `<div class="row" style="gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line)"><span class="muted" style="font-size:13px;min-width:52px">${esc(bDay(x.last))}</span><span style="font-size:14px;flex:1;min-width:0"><strong>${esc(x.company)}</strong> <span class="muted">${x.research ? `${x.research.matched} of ${x.research.of} matched` : x.assessment ? "assessment not finished" : ""}</span></span></div>`).join("")}</div>
         <div class="faint" style="font-size:13px;margin-top:6px">An account moves up once its assessment is run.</div></details>` : ""}
@@ -5073,7 +5191,7 @@ async function paneTeamResearch(pane){
             <div class="faint" style="font-size:13px;margin-top:2px;word-break:break-all">${esc((r.website || "").replace(/^https?:\/\//, "").replace(/\/$/, ""))}</div></div>
           <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
             ${r.status === "working" ? `<span class="chip">Researching</span>` : r.status === "failed" ? `<span class="chip miss">Didn't finish</span>` : r.of ? `<span class="chip fwd">${r.matched} of ${r.of} matched</span>` : ""}
-            ${r.assigned_name ? `<span class="chip on" data-achip>Assigned to ${esc(r.assigned_name)}</span>` : `<span class="chip on" data-achip hidden></span>`}
+            ${r.assigned_name ? `<span class="chip on" data-achip>Assigned to ${esc(r.assigned_name)}</span>` : `<span class="chip on" data-achip hidden></span>`}${r.dropped ? `<span class="pill" style="${PILL.amber}">Not pursuing: ${esc(r.dropped)}</span>` : ""}
             <span class="chip">Notes</span></div>
         </summary>
         <div class="trbody" style="margin-top:10px"></div></details>`; }).join("");
