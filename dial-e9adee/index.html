@@ -520,7 +520,7 @@ function renderLogin(msg){
     const e = document.getElementById("e"); e.classList.add("hidden");
     try {
       const r = await api("/api/auth/login", {body:{email:em.value, password:pw.value}, noAuthRedirect:true});
-      TOKEN = r.token; store.set("dial_token", TOKEN); ME = r.user; renderHome();
+      TOKEN = r.token; store.set("dial_token", TOKEN); ME = null; renderHome();      // ask the server who this is, so a District Administrator lands on the weekly numbers
     } catch(err){ e.textContent = err.message; e.classList.remove("hidden"); }
   };
 }
@@ -547,7 +547,7 @@ function renderInvite(token){
       const r = await api("/api/auth/accept-invite", {body:{token, password:p1.value}, noAuthRedirect:true});
       history.replaceState(null, "", location.pathname);
       const log = await api("/api/auth/login", {body:{email:r.email, password:p1.value}, noAuthRedirect:true});
-      TOKEN = log.token; store.set("dial_token", TOKEN); ME = log.user; renderHome();
+      TOKEN = log.token; store.set("dial_token", TOKEN); ME = null; renderHome();      // ask the server who this is, so a District Administrator lands on the weekly numbers
     } catch(err){ e.textContent = err.message; e.classList.remove("hidden"); }
   };
 }
