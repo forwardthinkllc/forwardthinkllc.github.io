@@ -6487,8 +6487,9 @@ async function paneOffice(pane){
 // One card per item. The server lists the items (server/wallboard.py, ITEMS), so a new one appears here with its on and off
 // switch; its own settings and targets are drawn by the function under its id in SIGNS.
 const SIGNS = {scoreboard: signScoreboard};
+let SIGN_OPEN = false;      // Targets stay folded until asked for, and stay open through a save
 async function paneSignage(pane){
-  let D;
+  let D; SIGN_OPEN = false;
   try { D = await api("/api/admin/signage"); }
   catch(e){ if (e.message === "signed out") throw e; pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The practice server doesn't have Digital Signage yet. Restart it from Admin, People &amp; teams, then come back to this page.</div>`)); return; }
   const send = async (id, body, say) => { try { D = await api(`/api/admin/signage/${id}`, {method: "PUT", body}); draw(); } catch(e){ if (e.message !== "signed out") say.textContent = "That didn't save: " + e.message; } };
@@ -6527,7 +6528,7 @@ function signScoreboard(box, it, save, reload){
   box.replaceChildren(h(`<div style="font-size:14px;line-height:1.5">${lines.join("<br>")}</div>
     <div><div style="font-weight:700;margin-bottom:8px">Design</div><div class="row" role="group" aria-label="Design" style="gap:8px;flex-wrap:wrap">${it.themes.map(t => `<button type="button" class="btn ghost small" data-theme-id="${t.id}" aria-pressed="${it.theme === t.id}" style="width:auto${it.theme === t.id ? ";border-color:#1F51FF;color:#1F51FF;font-weight:800" : ""}">${esc(t.name)}</button>`).join("")}</div>
       <div class="muted" style="font-size:14px;line-height:1.5;margin-top:8px">${it.theme === "auto" ? "The two designs take turns, a week each." : `Locked on ${esc((it.themes.find(t => t.id === it.theme) || {}).name || "")} until you change it.`}</div></div>
-    <div><div style="font-weight:700">Targets</div><div class="scroll-x"><table style="width:100%;font-size:14px"><tbody>
+    <details id="sgtargets"${SIGN_OPEN ? " open" : ""}><summary style="font-weight:700;cursor:pointer;padding:12px 0">Targets${none.length ? `<span style="color:var(--amber-t);font-weight:600;font-size:14px"> · ${none.length} missing</span>` : ""}</summary><div class="stack" style="gap:16px"><div><div class="scroll-x"><table style="width:100%;font-size:14px"><tbody>
       ${line("Touches per workday", G.now, "Change it below")}
       ${line("Discovery calls", T.dc_month + " a month", '<span class="muted">Set by your rule</span>')}
       ${line("BPs", T.bp_month + " a month", '<span class="muted">Set by your rule</span>')}
@@ -6537,7 +6538,8 @@ function signScoreboard(box, it, save, reload){
     <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div><label for="sgn">Touches per workday</label><input id="sgn" inputmode="numeric" value="${G.now}" style="width:110px"></div>
       <div><label for="sgw">Starting the week of</label><select id="sgw" style="width:auto">${G.weeks.map(w => `<option value="${esc(w.start)}"${w.start === G.this_week ? " selected" : ""}>${esc(w.label)}</option>`).join("")}</select></div>
       <button type="button" class="btn small" id="sgs" style="width:auto">Save</button><span id="sgm" role="status" class="muted" style="font-size:14px"></span></div>
-    <div class="muted" style="font-size:14px;line-height:1.5">${G.history.length ? `Changes: ${G.history.map(x => `${x.n} from ${esc(day(x.from))}`).join(", ")}. Before that, ${G.first}. ` : ""}Your tablet's Touch Rank and Annual Plan widgets use this number too. Weeks before a change keep the old one.</div>`));
+    <div class="muted" style="font-size:14px;line-height:1.5">${G.history.length ? `Changes: ${G.history.map(x => `${x.n} from ${esc(day(x.from))}`).join(", ")}. Before that, ${G.first}. ` : ""}Your tablet's Touch Rank and Annual Plan widgets use this number too. Weeks before a change keep the old one.</div></div></details>`));
+  box.querySelector("#sgtargets").ontoggle = e => { SIGN_OPEN = e.target.open; };
   box.querySelectorAll("[data-theme-id]").forEach(b => b.onclick = () => save({theme: b.dataset.themeId}));
   box.querySelector("#sgs").onclick = async e => {
     const n = Number(box.querySelector("#sgn").value.trim()), out = box.querySelector("#sgm");
