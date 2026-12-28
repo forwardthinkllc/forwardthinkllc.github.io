@@ -4934,8 +4934,8 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
-  const FLAT = ["today", "usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "weekly", "effort"] : []);
+  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
+  const FLAT = ["today", "usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "effort"] : []);
   // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
   // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
   const CLASSIC = store.get("dial_coach_classic") === "1";
@@ -4960,7 +4960,7 @@ async function renderAdminPage(section, tab){
     menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"},
       {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "By practice"}].concat(ME.super_admin ? [{id: "effort", label: "Sources and effort"}, {id: "weekly", label: "Weekly numbers"}] : [],
         [{id: "reports", label: "Date-range reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "assessments", label: "Assessments"}, {id: "archive", label: "Assessment archive"}, {id: "research", label: "Research"}, {id: "newbpa", label: "New BPA Training"}], PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [])},
-      {id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}] : [])}];
+      {id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}] : [])}];
     pane.before(adminNav(menu, isPractice ? "bypractice" : section === "shot" ? "binder" : section, s => `#/admin/${s}`));
     pane.previousElementSibling.classList.add("four");
   }
@@ -4986,6 +4986,7 @@ async function renderAdminPage(section, tab){
     holder.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="muted" style="font-size:15px;line-height:1.5;max-width:560px">What each team's District Administrator sees. You can enter or correct numbers here too.${T.sel === "all" ? " Showing your own team: pick a team to see another." : ""}</div>${teamPicker(T)}</div>`), inner);
     pane.replaceChildren(holder); wireTeamPicker(); await paneDistrict(inner, T); });
   if (section === "office") return fill(pane, () => paneOffice(pane));
+  if (section === "signage") return fill(pane, () => paneSignage(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
   if (section === "archive") return fill(pane, () => paneAssessments(pane, true));
   if (section === "research") return fill(pane, () => paneTeamResearch(pane));
@@ -6480,6 +6481,71 @@ async function paneOffice(pane){
     catch(e){ if (e.message !== "signed out") $("ofmsg").textContent = e.message; }
     b.disabled = false; };
   draw();
+}
+
+// ======================================================================= Admin: Digital Signage, what the office TV shows (super admin only)
+// One card per item. The server lists the items (server/wallboard.py, ITEMS), so a new one appears here with its on and off
+// switch; its own settings and targets are drawn by the function under its id in SIGNS.
+const SIGNS = {scoreboard: signScoreboard};
+async function paneSignage(pane){
+  let D;
+  try { D = await api("/api/admin/signage"); }
+  catch(e){ if (e.message === "signed out") throw e; pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The practice server doesn't have Digital Signage yet. Restart it from Admin, People &amp; teams, then come back to this page.</div>`)); return; }
+  const send = async (id, body, say) => { try { D = await api(`/api/admin/signage/${id}`, {method: "PUT", body}); draw(); } catch(e){ if (e.message !== "signed out") say.textContent = "That didn't save: " + e.message; } };
+  const draw = () => {
+    pane.replaceChildren(h(`<div class="muted" style="font-size:15px;line-height:1.5;max-width:640px">What the office TV shows. The TV follows a change here within a minute. Only you can see this page.</div>`));
+    D.items.forEach(it => {
+      const card = h(`<section class="card stack" style="gap:16px" data-sign="${esc(it.id)}">
+        <div class="between" style="gap:12px;align-items:flex-start"><div style="flex:1 1 0;min-width:0"><div style="font-weight:800;font-size:18px">${esc(it.title)}</div><div class="muted" style="font-size:14px;line-height:1.5">${esc(it.about)}</div></div>
+          <button type="button" class="btn ghost small" role="switch" aria-checked="${!!it.on}" aria-label="${esc(it.title)}" data-on style="width:auto;flex:none${it.on ? ";border-color:var(--green-t);color:var(--green-t);font-weight:800" : ""}">${it.on ? "On" : "Off"}</button></div>
+        <div data-more class="stack" style="gap:16px"></div><div data-say role="status" class="muted" style="font-size:14px"></div></section>`).firstElementChild;
+      pane.append(card);
+      const say = card.querySelector("[data-say]");
+      card.querySelector("[data-on]").onclick = () => send(it.id, {on: !it.on}, say);
+      if (SIGNS[it.id]) SIGNS[it.id](card.querySelector("[data-more]"), it, body => send(it.id, body, say), async () => { D = await api("/api/admin/signage"); draw(); });
+    });
+    const tv = h(`<section class="card stack" style="gap:12px"><div><div style="font-weight:800;font-size:18px">TV address</div>
+      <div class="muted" style="font-size:14px;line-height:1.5">${D.address ? "An address is in use. If you lose it or want to shut it off, make a new one: the old one stops working right away." : "The TV opens a private web address. Make one, then type it into the TV's browser or signage app."}</div></div>
+      <div><button type="button" class="btn small${D.address ? " ghost" : ""}" id="sgnew" style="width:auto">${D.address ? "Make a new address" : "Make the TV address"}</button></div><div id="sgout" role="status" style="font-size:14px;line-height:1.5"></div></section>`).firstElementChild;
+    pane.append(tv);
+    tv.querySelector("#sgnew").onclick = async e => {
+      if (D.address && !confirm("Make a new address?\n\nThe TV goes dark until you enter the new one.")) return;
+      e.target.disabled = true; const out = tv.querySelector("#sgout");
+      try { const a = API + (await api("/api/admin/signage/address", {method: "POST", body: {}})).path; D.address = true;
+        out.innerHTML = `<div class="mono" id="sgaddr" style="font-size:16px;font-weight:700;overflow-wrap:anywhere;user-select:all">${esc(a)}</div><div style="margin:8px 0"><button type="button" class="btn ghost small" id="sgcopy" style="width:auto">Copy</button></div><div class="muted">Save it now: it is shown only once. Anyone with this address can see the board, so don't post it.</div>`;
+        out.querySelector("#sgcopy").onclick = async ev => { try { await navigator.clipboard.writeText(a); ev.target.textContent = "Copied"; } catch(x){ ev.target.textContent = "Select the address and copy it"; } };
+      } catch(x){ if (x.message !== "signed out") out.textContent = "That didn't work: " + x.message; e.target.disabled = false; }
+    };
+  };
+  draw();
+}
+function signScoreboard(box, it, save, reload){
+  const s = it.status, T = it.targets, G = T.touches, day = d => new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}).format(new Date(d + "T12:00:00Z"));
+  const lines = [s.ready ? `Showing numbers through ${esc(day(s.through))}.${s.late ? " The newest week isn't entered yet." : ""}` : `Waiting. ${esc(s.reason)}`]
+    .concat(s.missing.map(m => `${esc(m.name)} is left off until a portrait named ${esc(m.file)} is added.`));
+  const none = T.goals.filter(g => !g.ees).map(g => esc(g.name)), line = (a, b, c) => `<tr><td style="padding:8px 8px 8px 0">${a}</td><td class="mono" style="padding:8px;font-weight:700;white-space:nowrap">${b}</td><td style="padding:8px 0 8px 8px">${c}</td></tr>`;
+  box.replaceChildren(h(`<div style="font-size:14px;line-height:1.5">${lines.join("<br>")}</div>
+    <div><div style="font-weight:700;margin-bottom:8px">Design</div><div class="row" role="group" aria-label="Design" style="gap:8px;flex-wrap:wrap">${it.themes.map(t => `<button type="button" class="btn ghost small" data-theme-id="${t.id}" aria-pressed="${it.theme === t.id}" style="width:auto${it.theme === t.id ? ";border-color:#1F51FF;color:#1F51FF;font-weight:800" : ""}">${esc(t.name)}</button>`).join("")}</div>
+      <div class="muted" style="font-size:14px;line-height:1.5;margin-top:8px">${it.theme === "auto" ? "The two designs take turns, a week each." : `Locked on ${esc((it.themes.find(t => t.id === it.theme) || {}).name || "")} until you change it.`}</div></div>
+    <div><div style="font-weight:700">Targets</div><div class="scroll-x"><table style="width:100%;font-size:14px"><tbody>
+      ${line("Touches per workday", G.now, "Change it below")}
+      ${line("Discovery calls", T.dc_month + " a month", '<span class="muted">Set by your rule</span>')}
+      ${line("BPs", T.bp_month + " a month", '<span class="muted">Set by your rule</span>')}
+      ${line(`Office EEs, ${T.year}`, T.office_ees ? Number(T.office_ees).toLocaleString() : "Not set", '<a href="#/admin/office">Office budget</a>')}
+      ${T.goals.map(g => line(`${esc(g.name)}, ${T.year} EEs`, g.ees || "Not set", '<a href="#/admin/shot">Call Your Shot</a>')).join("")}</tbody></table></div>
+      ${none.length ? `<div style="font-size:14px;line-height:1.5;margin-top:8px;color:var(--amber-t);font-weight:600">No EE goal yet for ${none.join(", ")}, so the board can't show EE pace there.</div>` : ""}</div>
+    <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div><label for="sgn">Touches per workday</label><input id="sgn" inputmode="numeric" value="${G.now}" style="width:110px"></div>
+      <div><label for="sgw">Starting the week of</label><select id="sgw" style="width:auto">${G.weeks.map(w => `<option value="${esc(w.start)}"${w.start === G.this_week ? " selected" : ""}>${esc(w.label)}</option>`).join("")}</select></div>
+      <button type="button" class="btn small" id="sgs" style="width:auto">Save</button><span id="sgm" role="status" class="muted" style="font-size:14px"></span></div>
+    <div class="muted" style="font-size:14px;line-height:1.5">${G.history.length ? `Changes: ${G.history.map(x => `${x.n} from ${esc(day(x.from))}`).join(", ")}. Before that, ${G.first}. ` : ""}Your tablet's Touch Rank and Annual Plan widgets use this number too. Weeks before a change keep the old one.</div>`));
+  box.querySelectorAll("[data-theme-id]").forEach(b => b.onclick = () => save({theme: b.dataset.themeId}));
+  box.querySelector("#sgs").onclick = async e => {
+    const n = Number(box.querySelector("#sgn").value.trim()), out = box.querySelector("#sgm");
+    if (!Number.isInteger(n) || n < 1 || n > 1000){ out.textContent = "Enter a whole number from 1 to 1,000."; return; }
+    e.target.disabled = true; out.textContent = "Saving...";
+    try { await api("/api/admin/touchgoal", {method: "PUT", body: {n, start: box.querySelector("#sgw").value}}); await reload(); }
+    catch(x){ if (x.message !== "signed out") out.textContent = x.message; e.target.disabled = false; }
+  };
 }
 
 // ======================================================================= boot
