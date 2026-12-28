@@ -276,6 +276,21 @@ html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 16.6%,var(
 .pbox.empty{background:transparent;border-style:dashed;opacity:.62}.pbox-n{display:block;font-size:13px;font-weight:700;line-height:1.25;min-height:32px}
 .pdetail{border:1px solid var(--line2);border-radius:12px;padding:12px 14px;margin-top:10px;background:var(--surface2)}
 @media (max-width:480px){.pgrid{grid-template-columns:1fr 1fr}}
+.hrow{grid-template-columns:44px minmax(0,1.5fr) minmax(0,1.15fr) auto}.hrow.off,.hpros.off{background:transparent;border-style:dashed;border-left-style:solid}
+.hnote{grid-template-columns:44px minmax(0,1fr) auto}.hpros{grid-template-columns:44px minmax(0,1fr) auto auto auto}
+.hnum{text-align:center;min-width:78px}.hnum b{display:block;font-family:var(--mono, monospace);font-size:26px;font-weight:800;line-height:1.1;color:var(--stage-t)}.hnum i{font-style:normal;font-size:12px;font-weight:700;color:var(--muted)}
+.hcount{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#D81B72;color:#fff;font-size:12px;font-weight:800;line-height:20px;margin-left:6px}.hcount.blue{background:#1F51FF}
+.hlink{background:none;border:none;padding:0;font:inherit;font-size:13.5px;font-weight:700;color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.hgrid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 16px}
+.hsteps{gap:8px;align-items:flex-start;flex-wrap:wrap}.hstep{flex:1;min-width:124px;--c:#D81B72;--on:#fff;--t:#A8124F}.hstep.s-discover{--c:#00808B;--t:#005F68}.hstep.s-value{--c:#FFB81C;--on:#0B2A3B;--t:#7A4700}
+.hbox{display:block;width:100%;font-family:inherit;border-radius:10px;text-align:center;padding:8px;font-size:13.5px;font-weight:800;line-height:1.25;border:2px dashed var(--line2);background:transparent;color:var(--text2)}
+button.hbox{cursor:pointer}.hsub{font-size:12px;text-align:center;margin-top:4px;color:var(--muted)}
+.st-done .hbox,.st-plain .hbox{background:color-mix(in srgb,var(--c) 14%,var(--surface));color:var(--t);border:2px solid color-mix(in srgb,var(--c) 45%,var(--surface))}.st-done .hbox{text-decoration:underline;text-underline-offset:3px}
+.st-next .hbox{background:var(--c);color:var(--on);border:2px solid var(--c);box-shadow:0 3px 0 color-mix(in srgb,var(--c) 55%,#000);padding:10px 8px;font-size:14.5px}.st-next .hsub{margin-top:7px;font-weight:800;color:var(--text)}.st-next .hsub.hot{color:var(--red-t)}
+.st-missed .hbox{background:var(--amber-bg);color:var(--amber-t);border:2px solid var(--amber-t)}.st-missed .hsub,.st-warn .hsub{font-weight:800;color:var(--amber-t)}
+.hwarn{border:2px solid var(--amber-t);background:var(--amber-bg);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+@media (max-width:700px){.hrow{grid-template-columns:44px minmax(0,1fr) auto}.hrow > .tool-stats,.hrow > .tool-note{grid-column:2 / -1;grid-row:2}.hrow > .btn,.hrow > .pill{grid-column:3;grid-row:1}
+  .hnote{grid-template-columns:44px minmax(0,1fr)}.hnote > .btn{grid-column:1 / -1;width:100%}.hpros{grid-template-columns:44px minmax(0,1fr) auto}.hpros > .pill,.hpros > .btn{grid-column:3;grid-row:1}.hpros .hnum{grid-row:2}#hprosw{grid-column:2;text-align:left}#hprosn{grid-column:3}.hgrid4{grid-template-columns:repeat(2,minmax(0,1fr))}.hstep{min-width:46%}}
 .ahead{font-size:15px;margin:2px 2px 0}
 .mboxes{display:inline-flex;gap:3px;flex-wrap:wrap;vertical-align:middle}
 .mbox{width:20px;height:22px;border-radius:5px;display:grid;place-items:center;font-size:11.5px;font-weight:800;background:var(--line);color:var(--text2);border:1px solid var(--line2)}
@@ -711,6 +726,7 @@ function toolRow(p){
 function stagesShut(){ try { const v = JSON.parse(store.get("dial_stages_shut") || "[]"); return Array.isArray(v) ? v : []; } catch(e){ return []; } }
 // Stages with nothing in them say so; the line goes away as soon as a tool is added. Also keeps each stage's show/hide label current.
 function stageTidy(){
+  if (document.getElementById("hometabs")) return;      // the new home lays its own sections out
   document.querySelectorAll(".stage").forEach(sec => {
     const n = sec.querySelectorAll(".rows .tool").length, tog = sec.querySelector(".stage-tog");
     const label = sec.classList.contains("shut") ? (n ? `Show ${n === 1 ? "1 tool" : n + " tools"} ▸` : "Show ▸") : "Hide ▾";
@@ -722,7 +738,181 @@ function stageTidy(){
     if (!has && !empty) r.appendChild(h(`<div class="tool-empty">${esc(r.dataset.empty || "Nothing here yet. Tools for this stage are being built.")}</div>`).firstElementChild);
   });
 }
+// ======================================================================= the rep's home (Kevin, 2026-12-27)
+// Three tabs in the same color blocks as before: Notifications (what to do today, Prospector, their plan), My accounts
+// (each account as five steps, the solid box is the next move) and Practice. A rep in New BPA Training gets Notifications
+// and Training. "Classic view" is the page as it was; the choice is remembered on this device.
+const STAGE_OF = {research: "prospect", assessment: "discover", discovery: "discover", needs: "value", plan: "value"};
+const linkBtn = (id, text) => `<button type="button" id="${id}" style="background:none;border:none;padding:2px 0;font:inherit;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer">${text}</button>`;
+function homeBlock(cls, style, title, sub, foot, rows){
+  return `<section class="stage ${cls}" style="${style || ""}"><div class="stage-panel" style="cursor:default${sub || foot ? "" : ";justify-content:center"}"><h2>${esc(title)}</h2>${sub ? `<div class="stage-sub">${sub}</div>` : ""}${foot ? `<div style="margin-top:auto;padding-top:6px;font-size:13px;font-weight:800">${foot}</div>` : ""}</div><div class="rows">${rows}</div></section>`;
+}
+const HOME_NAVY = "--stage:#0B2A3B;--stage-t:#0B2A3B;--stage-on:#fff";
+const inStage = (st, html) => `<div class="stage s-${st}" style="display:block;padding:0;border:none">${html}</div>`;
+// One practice as a row: the name, its focus once it has been run (the description until then), where it stands, a button.
+function pracRow(p, opts){
+  opts = opts || {};
+  const trend = p.trend == null ? "" : p.trend > 0 ? ` ▲ ${p.trend.toFixed(2)}` : p.trend < 0 ? ` ▼ ${Math.abs(p.trend).toFixed(2)}` : " flat";
+  const started = !!(p.graded_calls || (p.steps && p.steps.some(x => x.done)) || (p.plan && p.plan.status !== "new"));
+  const mid = !p.available ? ""
+    : p.plan ? `<span class="tool-note">${shotMonths(p.plan.months)} <span style="margin-left:8px">${p.plan.month_due_name ? `Your ${esc(p.plan.month_due_name)} check-in is due.` : p.plan.status === "done" ? `Your ${p.plan.year} plan is written.` : p.plan.status === "new" ? `Your ${p.plan.year} plan. About 30 minutes.` : "In progress."}</span></span>`
+    : p.steps ? `<span class="tool-note">${storyChecks(p.steps, false, p.steps_label)} <span style="margin-left:8px">${p.steps.filter(x => x.done).length} of ${p.steps.length} ${esc(p.steps_label || "stories owned")}</span></span>`
+    : p.graded_calls ? `<span class="tool-stats" style="grid-template-columns:1.5fr 1.2fr .8fr;gap:14px"><span><b>Level</b><span style="font-weight:800">${esc(p.level || "")}</span></span>
+        <span><b>Last 7 days</b><span class="mono" style="color:${scoreColor(p.avg_7d)}">${p.avg_7d ?? "–"}</span><span class="muted" style="font-size:12px">${trend}</span></span><span><b>This week</b><span class="mono">${p.scored_7d}</span></span></span>`
+    : `<span class="tool-note">${opts.next ? `<strong style="color:var(--stage-t)">Up next</strong>` : "Not started"}</span>`;
+  const badge = TOOL_BADGE[p.id] || p.name.split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+  const label = !started ? "Start" : p.plan ? (p.plan.month_due_name ? "Check in" : "Open") : p.steps ? "Continue" : opts.train ? "Practice" : "Open";
+  const solid = opts.next || (started && !opts.train);
+  return `<div class="tool hrow${p.available ? "" : " off"}"><span class="tool-ic">${esc(badge)}</span>
+    <span><span class="tool-name">${esc(p.name.replace(/^(Training|Practice): /, ""))}</span>${p.available && p.focus && started && !opts.train ? `<span class="tool-focus">Focus: <strong>${esc(p.focus)}</strong></span>` : `<span class="tool-blurb">${esc(p.blurb || "")}</span>`}</span>
+    ${mid}${p.available ? `<button type="button" class="btn small" data-p="${p.id}" style="min-width:92px;background:${solid ? "var(--stage)" : "var(--surface)"};color:${solid ? "var(--stage-on)" : "var(--stage-t)"};border:2px solid var(--stage)">${label}</button>` : `<span class="pill">${ME && ME.in_new_training ? "Locked" : "Coming soon"}</span>`}</div>`;
+}
+function homeGo(g){      // a to-do or a step: where it leads
+  if (!g) return;
+  if (g.plan){ if (!HOME.plan_mapper) return; window.open(HOME.plan_mapper + "#account=" + encodeURIComponent(g.plan), "_blank", "noopener"); return; }
+  if (g.session) return renderDebrief(g.session);
+  if (g.brief) store.set("dial_brief_auto", String(g.brief));
+  if (g.hash) go(g.hash);
+}
+let HOME = null;
 async function renderHub(){
+  if (store.get("dial_home_classic") === "1") return renderHubClassic();
+  const pane = pageShell({});
+  await fill(pane, async () => {
+    let list;
+    try { [HOME, list] = await Promise.all([api("/api/home"), practiceList()]); }
+    catch(e){ if (e.message === "signed out") return; if (/not found/i.test(e.message)) return renderHubClassic(true); throw e; }      // an older server: the page as it was
+    const H = HOME, NEW = !!H.new_hire, TABS = NEW ? [["notifications", "Notifications"], ["practice", "Training"]] : [["notifications", "Notifications"], ["accounts", "My accounts"], ["practice", "Practice"]];
+    let TAB = store.get("dial_home_tab"); if (!TABS.some(t => t[0] === TAB)) TAB = "notifications";
+    document.documentElement.classList.remove("has-earn");
+    const placed = new Set(STAGES.flatMap(s => s.practices));
+    const stageList = s => list.filter(p => !p.hidden && (s.practices.includes(p.id) || (p.stage ? p.stage === s.id : (s.id === "prospect" && !placed.has(p.id)))));
+    const earn = STAGES.find(s => s.id === "earn"), earnList = stageList(earn), passed = p => !!p.passed;
+    const started = p => !!(p.graded_calls || (p.steps && p.steps.some(x => x.done)));
+    // New BPA Training: the next one to work, and anything started and not passed yet
+    const upNext = NEW ? earnList.find(p => p.available && !passed(p) && !started(p)) || earnList.find(p => p.available && !passed(p)) : null;
+    const todo = NEW ? [upNext].concat(earnList.filter(p => p.available && !passed(p) && started(p) && p !== upNext)).filter(Boolean) : H.today;
+    const earnPanel = () => { const done = earnList.filter(passed).length, of = earnList.length;
+      return `<div class="stage-panel" style="cursor:default"><h2>${esc(earn.title)}</h2><div class="stage-sub">${esc(earn.sub)}</div>
+        <div style="margin-top:auto"><div style="display:flex;gap:3px;margin-bottom:6px" role="img" aria-label="${done} of ${of} passed">${Array.from({length: of}, (_, i) => `<span style="flex:1;height:8px;border-radius:4px;background:${i < done ? "#fff" : "rgba(255,255,255,.28)"}"></span>`).join("")}</div><div style="font-size:13px;font-weight:800">${done} of ${of} passed</div></div></div>`; };
+    const note = t => inStage(t.stage, `<div class="tool hnote"><span class="tool-ic">${esc(t.badge)}</span>
+        <span><span class="tool-name" style="font-size:17px">${esc(t.title)}</span><span class="tool-blurb"><strong style="color:${t.level === "red" ? "var(--red-t)" : "var(--stage-t)"}">${esc(t.tag)}</strong> · ${esc(t.detail)}</span></span>
+        <button type="button" class="btn small" data-todo style="min-width:104px;background:var(--stage);color:var(--stage-on);border-color:var(--stage)">${esc(t.go.label)}</button></div>`);
+    function planBlock(){
+      const P = H.plan; if (!P) return "";
+      const pct = P.number ? Math.min(100, Math.round(100 * P.sold / P.number)) : 0, pr = P.prospecting, n = v => v == null ? "–" : Number(v).toLocaleString("en-US");
+      const tile = (l, v, s) => `<div><div class="muted" style="font-size:12px;font-weight:700">${l}</div>${v}${s ? `<div class="muted" style="font-size:11.5px">${s}</div>` : ""}</div>`;
+      return homeBlock("s-money", "", "Call Your Shot", `Your ${P.year} plan, in your words. It stays here all year.`, `${P.checkins} of 12 check-ins done`, `<div class="card stack" style="gap:14px;border-left:6px solid var(--stage)">
+        <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div><div class="muted" style="font-size:12px;font-weight:800">My number for ${P.year}</div><div style="font-size:30px;font-weight:800;line-height:1.1">${P.number == null ? "–" : n(P.number)} <span style="font-size:16px;font-weight:700">employees sold</span></div></div>
+          ${P.number ? `<div style="flex:1;min-width:220px;max-width:420px"><div style="height:12px;border-radius:6px;background:var(--surface2);overflow:hidden"><div style="width:${pct}%;height:100%;background:var(--stage);border-radius:6px"></div></div><div class="between" style="font-size:13px;margin-top:5px"><span style="font-weight:800">${n(P.sold)} sold so far</span><span class="muted">${n(Math.max(0, P.number - P.sold))} to go</span></div></div>` : ""}</div>
+        <div style="border-top:1px solid var(--line);padding-top:12px"><div class="muted" style="font-size:12px;font-weight:800;margin-bottom:6px">Results and sales activity, against my plan</div>
+          <div class="hgrid4">${P.goals.map(g => tile(esc(g.label), `<div style="font-size:20px;font-weight:800">${n(g.done)}${g.goal == null ? "" : ` <span class="muted" style="font-size:14px;font-weight:700">of ${n(g.goal)}</span>`}</div>`)).join("")}</div></div>
+        ${pr ? `<div style="border-top:1px solid var(--line);padding-top:12px"><div class="muted" style="font-size:12px;font-weight:800;margin-bottom:6px">Prospecting, year to date</div>
+          <div class="hgrid4">${[["Touches per Day", pr.touches_per_day, pr.days ? `${pr.days} working day${pr.days === 1 ? "" : "s"}` : ""], ["Calls per Day", pr.calls_per_day, ""], ["Calls per DC", pr.calls_per_dc, ""], ["Total touches", pr.touches, ""]].map(([l, v, s]) => tile(l, `<div style="font-size:17px;font-weight:800">${n(v)}</div>`, s)).join("")}</div></div>` : ""}
+        <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px"><span class="muted" style="font-size:12px;font-weight:800">Monthly check-ins</span>${shotMonths(P.months)}${P.due_name ? `<span style="font-size:13px;font-weight:800;color:var(--amber-t)">${esc(P.due_name)} is due</span>` : ""}</div>
+        ${P.actions.length ? `<div style="border-top:1px solid var(--line);padding-top:12px"><div class="muted" style="font-size:12px;font-weight:800;margin-bottom:4px">The ${P.actions.length === 3 ? "three things" : "things"} I said I would do</div><ol style="margin:0;padding-left:20px;font-size:15px;line-height:1.55">${P.actions.map(a => `<li>${esc(a)}</li>`).join("")}</ol></div>` : ""}
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${P.due_name ? `<button type="button" class="btn small" id="hpcheck" style="background:var(--stage);border-color:var(--stage);color:#fff">Check in for ${esc(P.due_name)}</button>` : ""}<button type="button" class="btn ghost small" id="hpopen">Open my plan</button>${P.version_id ? `<button type="button" class="btn ghost small" id="hpone">One-page summary (PDF)</button>` : ""}
+          <span class="muted" style="font-size:13px" id="hpmsg">Results come from your monthly check-ins. Prospecting comes from the weekly numbers your District Administrator enters.</span></div></div>`);
+    }
+    function notifications(){
+      const today = NEW ? todo.map((p, i) => inStage("earn", pracRow(p, {next: i === 0 && p === upNext, train: true}))).join("") : todo.map(note).join("");
+      return homeBlock("", HOME_NAVY, "Today", `${esc(H.date)} · ${NEW ? "You're in New BPA Training. Work the next one on the list." : "What needs you, most urgent first. Finished items drop off."}`, `${todo.length} to do`,
+          today || `<div class="card" style="font-size:15px">${NEW ? "Every training is passed. Your manager opens the rest from here." : "Nothing is waiting on you right now."}</div>`)
+        + (NEW ? `<section class="stage s-earn">${earnPanel()}<div class="rows"><div class="card" style="font-size:15px;line-height:1.5">My accounts, Prospector and the other practice sections open when your manager moves you out of New BPA Training. Until then this page is your whole list.</div></div></section>`
+          : (PROS_API && H.prospector ? `<section class="stage s-prospect" id="hpros"><div class="stage-panel" style="cursor:default;justify-content:center"><h2>Prospector</h2></div>
+              <div class="rows"><div class="tool hpros" id="hprosrow"><span class="tool-ic">PR</span><span><span class="tool-name" style="font-size:17px">Today's leads</span><span class="tool-blurb" id="hprosnote">Checking...</span></span>
+                <span class="hnum" id="hprosw" hidden><b></b><i>waiting</i></span><span class="hnum" id="hprosn" hidden><b></b><i>new today</i></span><span id="hprosst" class="pill">Checking</span></div></div></section>` : "") + planBlock());
+    }
+    function stepHtml(a, i, s){
+      const stg = STAGE_OF[s.key], st = s.state, tag = st === "next" || st === "done" || st === "warn" || st === "open" || (st === "plain" && s.plan) ? "button type=\"button\"" : "div";
+      return `<div class="hstep s-${stg} st-${st}"><${tag} class="hbox" data-step="${i}:${s.key}">${st === "done" || st === "plain" ? "✓ " : ""}${esc(s.label)}</${tag.split(" ")[0]}><div class="hsub${st === "next" && /today/i.test(s.sub) ? " hot" : ""}">${esc(s.sub || "")}</div></div>`;
+    }
+    function accounts(){
+      const A = H.accounts;
+      const card = (a, i) => `<div class="card stack hacct" style="gap:10px;padding:14px 18px" data-acct="${i}"><div class="between" style="gap:10px;align-items:center;flex-wrap:wrap"><div><span style="font-weight:800;font-size:18px">${esc(a.company)}</span>
+            ${a.meeting ? `<span class="muted" style="font-size:13px;margin-left:6px">${esc(a.meeting.text)}</span>` : ""}${a.can_move ? ` <button type="button" class="hlink" data-move>${a.meeting ? "Change date" : "Set the meeting date"}</button>` : ""}</div>
+          <div class="row" style="gap:12px;align-items:center">${a.pill === "done" ? `<span class="pill" style="${PILL.green}">✓ All five done</span>` : a.pill === "missed" ? `<span class="pill" style="${PILL.amber}">Done · practice missed</span>` : ""}${a.oa_id ? `<button type="button" class="hlink" data-close>Close this account</button>` : ""}</div></div>
+        <div class="row hsteps">${a.steps.map((s, k) => stepHtml(a, i, s)).join("")}</div><div class="stack hidden" style="gap:8px" data-box></div></div>`;
+      return homeBlock("", HOME_NAVY, "My Accounts", "Research, then the assessment, then a discovery practice the day before the meeting. The solid box is your next move. Miss the practice and it stays missed.",
+        `${A.length} active${H.waiting.length ? ` · ${H.waiting.length} researched, not started` : ""}`,
+        (A.length ? A.map(card).join("") : `<div class="card" style="font-size:15px;line-height:1.5">No active accounts yet. An account shows here once its Opportunity Assessment is written.</div>`)
+        + `<div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn small" id="hnew">+ New account</button>${H.plan_mapper ? `<button type="button" class="btn ghost small" id="hpm">Plan Mapper</button>` : ""}<button type="button" class="btn ghost small" data-golist="#/oa">All assessments</button><button type="button" class="btn ghost small" data-golist="#/needs">All Critical Needs</button>${H.waiting.length ? `<span class="muted" style="font-size:14px">Researched, nothing started yet: <strong style="color:var(--text)">${H.waiting.length}</strong> <button type="button" class="hlink" id="hwait">Show</button></span>` : ""}</div>
+          <div class="card stack hidden" style="gap:2px" id="hwaitbox">${H.waiting.map((w, k) => `<div class="row" style="gap:10px;align-items:center;border-top:${k ? "1px solid var(--line)" : "none"};padding:8px 0"><span style="flex:1;font-weight:700">${esc(w.company)}</span><button type="button" class="btn ghost small" data-wait="${k}">${w.oa_id ? "Open the assessment" : "Open the research"}</button></div>`).join("")}</div>`);
+    }
+    function practice(){
+      if (NEW){
+        const open = earnList.filter(p => !passed(p)), done = earnList.filter(passed);
+        return `<section class="stage s-earn">${earnPanel()}<div class="rows">${open.map(p => pracRow(p, {next: p === upNext, train: true})).join("") || `<div class="card" style="font-size:15px">Every training is passed.</div>`}
+            ${done.length ? `<div class="muted" style="font-size:14px;padding:2px 4px">Passed: ${esc(done.map(p => p.short || p.name).join(", "))}.</div>` : ""}</div></section>`
+          + STAGES.filter(s => !s.person && stageList(s).length).map(s => `<section class="stage s-${s.id} shut" style="opacity:.55"><div class="stage-panel" style="cursor:default"><h2>${esc(s.title)}</h2><div class="stage-tag">${esc(s.tag)}</div><div style="margin-left:auto;font-size:13px;font-weight:800">Opens after training</div></div></section>`).join("");
+      }
+      return STAGES.filter(s => s.person ? ME.super_admin : true).map(s => { const all = stageList(s).filter(p => p.available || s.person); if (!all.length) return "";
+        const done = all.filter(p => passed(p) && !p.plan), live = all.filter(p => !done.includes(p)), run = live.filter(p => started(p) || p.plan), fresh = live.filter(p => !run.includes(p));
+        const show = run.concat(fresh.slice(0, Math.max(0, 2 - Math.min(run.length, 1)))), more = fresh.filter(p => !show.includes(p));
+        return `<section class="stage s-${s.id}"><div class="stage-panel" style="cursor:default"><h2>${esc(s.title)}</h2><div class="stage-sub">${esc(s.sub)}</div></div><div class="rows">${show.map(p => pracRow(p)).join("")}
+          ${more.length ? `<div class="stack hidden" style="gap:10px" data-more>${more.map(p => pracRow(p)).join("")}</div><div class="muted" style="font-size:14px;padding:2px 4px">${more.length} more not started. <button type="button" class="hlink" data-showmore>Show</button></div>` : ""}
+          ${done.length ? `<div class="stack hidden" style="gap:10px" data-done>${done.map(p => pracRow(p)).join("")}</div><div class="muted" style="font-size:14px;padding:2px 4px">Completed: ${esc(done.map(p => p.short || p.name).join(", "))}. <button type="button" class="hlink" data-showdone>Show</button></div>` : ""}</div></section>`; }).join("");
+    }
+    function wire(){
+      pane.querySelectorAll("#hometabs [data-t]").forEach(b => b.onclick = () => { TAB = b.dataset.t; store.set("dial_home_tab", TAB); draw(); });
+      document.getElementById("homeswitch").onclick = () => { store.set("dial_home_classic", "1"); renderHub(); };
+      pane.querySelectorAll("[data-p]").forEach(b => b.onclick = () => go(`#/p/${b.dataset.p}/practice`));
+      pane.querySelectorAll("[data-todo]").forEach((b, i) => b.onclick = () => homeGo(H.today[i].go));
+      pane.querySelectorAll("[data-showmore]").forEach(b => b.onclick = () => { b.closest(".rows").querySelector("[data-more]").classList.remove("hidden"); b.parentElement.remove(); });
+      pane.querySelectorAll("[data-showdone]").forEach(b => b.onclick = () => { b.closest(".rows").querySelector("[data-done]").classList.remove("hidden"); b.remove(); });
+      const one = document.getElementById("hpone"), msg = document.getElementById("hpmsg");
+      if (one) one.onclick = async () => { const was = one.textContent; one.disabled = true; one.textContent = "Making it..."; try { await shotOnePager(H.plan.version_id); } catch(e){ if (e.message !== "signed out" && msg) msg.textContent = e.message; } one.disabled = false; one.textContent = was; };
+      ["hpopen", "hpcheck"].forEach(id => { const b = document.getElementById(id); if (b) b.onclick = () => go("#/p/shot/practice"); });
+      const nw = document.getElementById("hnew"); if (nw) nw.onclick = () => go("#/research");
+      const pm = document.getElementById("hpm"); if (pm) pm.onclick = () => window.open(H.plan_mapper, "_blank", "noopener");
+      pane.querySelectorAll("[data-golist]").forEach(b => b.onclick = () => go(b.dataset.golist));
+      const wt = document.getElementById("hwait"); if (wt) wt.onclick = () => { document.getElementById("hwaitbox").classList.toggle("hidden"); };
+      pane.querySelectorAll("[data-wait]").forEach(b => b.onclick = () => { const w = H.waiting[+b.dataset.wait]; go(w.oa_id ? `#/oa/${w.oa_id}` : w.research_id ? `#/research/${w.research_id}` : "#/research"); });
+      pane.querySelectorAll(".hacct").forEach(card => { const a = H.accounts[+card.dataset.acct], box = card.querySelector("[data-box]");
+        const show = html => { box.innerHTML = html; box.classList.remove("hidden"); }, hide = () => { box.classList.add("hidden"); box.innerHTML = ""; };
+        const fail = e => { if (e.message !== "signed out") show(`<div class="err">${esc(e.message)}</div>`); };
+        card.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { const s = a.steps.find(x => x.key === b.dataset.step.split(":")[1]), g = s.plan ? {plan: a.company} : {hash: s.hash, brief: s.brief, session: s.session};
+          if (s.state !== "warn") return homeGo(g);
+          const pr = a.steps.find(x => x.key === "discovery");      // nothing is locked: say what they are skipping, then let them choose
+          show(`<div class="hwarn"><div style="font-size:15px;line-height:1.45">You haven't practiced the discovery call for ${esc(a.company)}. Reps who practice first walk in with sharper questions. Practice now, or carry on?</div>
+            <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn small" data-y style="background:#00808B;border-color:#00808B;color:#fff">Practice the discovery call</button><button type="button" class="btn ghost small" data-n>Carry on without practicing</button></div></div>`);
+          box.querySelector("[data-y]").onclick = () => homeGo({hash: pr.hash, brief: pr.brief}); box.querySelector("[data-n]").onclick = () => homeGo(g); });
+        const mv = card.querySelector("[data-move]"); if (mv) mv.onclick = () => {
+          show(`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><div><label for="hmv${a.oa_id}">Meeting date and time</label><input type="datetime-local" id="hmv${a.oa_id}" value="${esc((a.meeting && (a.meeting.at || a.meeting.date + "T09:00")) || "")}" style="min-width:230px"></div>
+            <button type="button" class="btn small" data-y>Save the date</button><button type="button" class="btn ghost small" data-n>Cancel</button></div>${a.meeting_typed ? `<div class="faint" style="font-size:13px">On the assessment now: ${esc(a.meeting_typed)}</div>` : ""}
+            <div class="faint" style="font-size:13px">You can move it through the end of the meeting day. The practice is due the working day before.</div>`);
+          box.querySelector("[data-n]").onclick = hide;
+          box.querySelector("[data-y]").onclick = async () => { const v = document.getElementById("hmv" + a.oa_id).value; if (!v) return;
+            try { await api("/api/home/meeting", {method: "PUT", body: {oa_id: a.oa_id, at: v}}); renderHub(); } catch(e){ fail(e); } }; };
+        const cl = card.querySelector("[data-close]"); if (cl) cl.onclick = () => {
+          show(`<div style="font-weight:800;font-size:15px">Close ${esc(a.company)} as</div><div class="row" style="gap:8px;flex-wrap:wrap">${[["dc_canceled", "DC Cancelled"], ["won", "Closed Won"], ["lost", "Closed Lost"]].map(([k, l]) => `<button type="button" class="btn ghost small" data-how="${k}">${l}</button>`).join("")}<button type="button" class="hlink" data-n>Keep it open</button></div>`);
+          box.querySelector("[data-n]").onclick = hide;
+          box.querySelectorAll("[data-how]").forEach(b => b.onclick = () => { const label = b.textContent;
+            show(`<div style="font-size:15px;line-height:1.5">Close <strong>${esc(a.company)}</strong> as <strong>${esc(label)}</strong>? It leaves your list, and its Critical Needs notes are deleted. Your manager keeps the record. This can't be undone.</div>
+              <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn small" data-y>Yes, close it</button><button type="button" class="btn ghost small" data-n>Keep it open</button></div>`);
+            box.querySelector("[data-n]").onclick = hide;
+            box.querySelector("[data-y]").onclick = async () => { try { await api("/api/home/close", {body: {oa_id: a.oa_id, how: b.dataset.how}}); renderHub(); } catch(e){ fail(e); } }; }); }; });
+      if (document.getElementById("hprosrow")) papi("gate").then(d => { const st = document.getElementById("hprosst"); if (!st) return;
+          const num = (id, v) => { const el = document.getElementById(id); if (el && typeof v === "number"){ el.hidden = false; el.querySelector("b").textContent = v; } };
+          num("hprosw", d.waiting); num("hprosn", d.new_today);
+          const row = document.getElementById("hprosrow"), nt = document.getElementById("hprosnote");
+          if (d.gate && d.gate.open){ nt.textContent = "Open for today. Accounts with a reason to call now, written up and ready to send."; st.outerHTML = `<button type="button" class="btn small" id="hprosgo" style="min-width:92px">Open</button>`; document.getElementById("hprosgo").onclick = () => go("#/prospector"); }
+          else { row.classList.add("off"); nt.textContent = "Opens after one scored cold call today."; st.textContent = "Locked"; } })
+        .catch(e => { const sec = document.getElementById("hpros"); if (sec && /not set up/i.test(e.message)) return sec.remove(); const nt = document.getElementById("hprosnote"), st = document.getElementById("hprosst");
+          if (nt) nt.textContent = "Can't reach Prospector right now."; if (st){ st.outerHTML = `<button type="button" class="btn ghost small" id="hprosgo">Open</button>`; document.getElementById("hprosgo").onclick = () => go("#/prospector"); } });
+    }
+    function draw(){
+      pane.style.gap = "0"; pane.className = "";
+      pane.innerHTML = `<div class="tabs" role="tablist" id="hometabs" style="margin-bottom:6px">${TABS.map(([id, t]) => `<button role="tab" data-t="${id}" aria-selected="${id === TAB}">${t}${id === "notifications" && todo.length ? ` <span class="hcount${NEW ? " blue" : ""}">${todo.length}</span>` : ""}</button>`).join("")}</div>
+        <div style="text-align:right;margin:0 2px 6px">${linkBtn("homeswitch", "Classic view")}</div>
+        ${TAB === "accounts" ? accounts() : TAB === "practice" ? practice() : notifications()}`;
+      wire();
+      if (ME && ME.role === "admin") voiceNotice(pane);
+    }
+    draw();
+  });
+}
+async function renderHubClassic(old){
   const pane = pageShell({});
   await fill(pane, async () => {
     const list = await practiceList();
@@ -746,6 +936,7 @@ async function renderHub(){
       store.set("dial_stages_shut", JSON.stringify([...set]));
       stageTidy();
     });
+    if (!old){ pane.prepend(h(`<div style="text-align:right;margin:0 2px 8px">${linkBtn("homeswitch", "Switch to the new home")}</div>`).firstElementChild); document.getElementById("homeswitch").onclick = () => { store.set("dial_home_classic", ""); renderHub(); }; }
     if (PROS_API) prosHubCard(pane);
     needsHubCard(pane);
     oaHubCard(pane);
@@ -915,6 +1106,24 @@ async function renderOaList(){
     pane.querySelectorAll(".nrow").forEach(b => b.onclick = () => go("#/oa/" + b.dataset.id));
   });
 }
+// The meeting on an assessment is picked as a real date and time (Kevin, 2026-12-27) and written on the form as
+// "Thu Jan 7, 2027, 2:00 PM". The rep's home page reads that date: the discovery practice is due the working day before.
+const MEET_M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], MEET_D = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function meetingText(v){
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v || ""); if (!m) return "";
+  const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]), h = d.getHours();
+  return `${MEET_D[d.getDay()]} ${MEET_M[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}, ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+}
+function meetingLocal(t){      // what was typed or written before, as a value the picker takes; "" when it can't be read
+  t = String(t || "").toLowerCase(); if (!t) return "";
+  const m = new RegExp("\\b(" + MEET_M.join("|").toLowerCase() + ")[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?").exec(t), tm = /\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\b/.exec(t);
+  if (!m) return "";
+  const now = new Date(), mo = MEET_M.findIndex(x => x.toLowerCase() === m[1]);
+  let y = m[3] ? +m[3] : now.getFullYear(); if (!m[3] && new Date(y, mo, +m[2]) < new Date(now.getFullYear(), now.getMonth() - 1, now.getDate())) y += 1;
+  const hh = tm ? (+tm[1] % 12) + (tm[3] === "p" ? 12 : 0) : 9, mi = tm ? +(tm[2] || 0) : 0, z = n => String(n).padStart(2, "0");
+  return `${y}-${z(mo + 1)}-${z(+m[2])}T${z(hh)}:${z(mi)}`;
+}
+document.addEventListener("change", e => { const t = e.target; if (t && t.dataset && t.dataset.meetpick){ const out = document.getElementById(t.dataset.meetpick); if (out) out.value = meetingText(t.value); } });
 function oaFields(f, idp){
   const v = k => esc((f && f[k]) || ""), t = (f && f.meeting_type) || "";
   const inp = (k, label, ph, extra) => `<div><label for="${idp}${k}">${label}</label><input id="${idp}${k}" value="${v(k)}" placeholder="${ph || ""}" autocomplete="off" ${extra || ""}></div>`;
@@ -925,7 +1134,8 @@ function oaFields(f, idp){
     <div><label for="${idp}booked_how">How did you book this DC</label><select id="${idp}booked_how">${["", "Cold call", "Referral", "Drop", "Networking", "Inbound lead"].map(o => `<option${(f && f.booked_how) === o ? " selected" : ""}>${o}</option>`).join("")}</select></div>
     ${inp("employees", "# of EEs", "", 'maxlength="30" inputmode="numeric"')}
     ${inp("revenue", "Revenue", "", 'maxlength="40"')}
-    ${inp("meeting", "Meeting date and time", "Tue Dec 15, 10:00 AM", 'maxlength="60"')}
+    <div><label for="${idp}meeting_pick">Meeting date and time</label><input type="datetime-local" id="${idp}meeting_pick" data-meetpick="${idp}meeting" value="${meetingLocal(f && f.meeting)}"><input type="hidden" id="${idp}meeting" value="${v("meeting")}">
+      ${f && f.meeting && !meetingLocal(f.meeting) ? `<div class="faint" style="font-size:12.5px;margin-top:3px">Typed before: ${v("meeting")}. Pick the date to replace it.</div>` : ""}</div>
     <div><label for="${idp}meeting_type">Meeting type</label><select id="${idp}meeting_type"><option value=""></option><option value="virtual"${t === "virtual" ? " selected" : ""}>Virtual</option><option value="in-person"${t === "in-person" ? " selected" : ""}>In-Person</option></select></div>
     ${inp("bpas", "BPAs attending", "", 'maxlength="140"')}`;
 }
@@ -1042,7 +1252,7 @@ async function renderNeedsList(){
             ${x.total_dollars ? `<span class="faint" style="display:block;font-size:12px">${money(x.total_dollars)} a year</span>` : ""}</span>
           <span style="font-weight:800;color:var(--pink-t)">Open</span></button>`).join("")
         : `<div class="note">No open prospects. Start one after a discovery meeting and upload your call notes.</div>`}</div>
-      <div class="faint" style="font-size:13px">A prospect leaves this list when you mark it Proposal Complete or DC Canceled. Its notes and saved details are deleted with it. If it came from an Opportunity Assessment, the assessment and its Discovery Call Practice meeting are archived too.</div>`));
+      <div class="faint" style="font-size:13px">A prospect leaves this list when you close it as Closed Won, Closed Lost or DC Cancelled. Its notes and saved details are deleted with it. If it came from an Opportunity Assessment, the assessment and its Discovery Call Practice meeting are archived too.</div>`));
     const form = document.getElementById("npform");
     document.getElementById("npnew").onclick = () => { form.classList.toggle("hidden"); document.getElementById("npname").focus(); };
     form.onsubmit = async ev => { ev.preventDefault(); const name = document.getElementById("npname").value.trim(); if (!name) return;
@@ -1089,8 +1299,8 @@ function needsDraw(pane, v, msg){
   pane.replaceChildren(h(`
     <div class="between" style="align-items:flex-start;gap:16px;flex-wrap:wrap"><div><h1 style="margin:0;font-size:30px;font-weight:800;line-height:1.1">${esc(v.company)}</h1>
       <div class="muted" style="font-size:15px;margin-top:4px">${esc(acct.primary_contact || "Contact not in the notes yet")} · opened ${esc(fmtDate(v.created_at))}</div></div>
-      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost small" type="button" id="ncancel">DC Canceled</button>
-        <button class="btn small" type="button" id="ndone" style="background:var(--green);color:#fff">✓ Proposal Complete</button></div></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost small" type="button" id="ncancel">DC Cancelled</button><button class="btn ghost small" type="button" id="nlost">Closed Lost</button>
+        <button class="btn small" type="button" id="ndone" style="background:var(--green);color:#fff">✓ Closed Won</button></div></div>
     <div id="nmsg">${msg || (v.warning ? `<div class="err">${esc(v.warning)}</div>` : "")}</div>
     <div class="ngrid">
       <div class="stack" style="gap:10px"><div class="eyebrow">Notes on file</div>${NEED_KINDS.map(slot).join("")}
@@ -1169,15 +1379,16 @@ function needsDraw(pane, v, msg){
       <div id="nmt" style="font-size:20px;font-weight:800">Mark ${esc(v.company)} as ${label}?</div>
       <div style="font-size:15px;line-height:1.5;color:var(--text2)">This removes the prospect from your list and deletes its uploaded notes and everything saved from them. It can't be undone.</div>
       ${v.from_oa ? `<div style="font-size:15px;line-height:1.5;color:var(--text2)">It also archives the rest of this company's thread: its Opportunity Assessment leaves that list, and its Discovery Call Practice meeting moves to the team pool with the person and company removed.</div>` : ""}
-      ${reason === "proposal_complete" ? `<div class="note" style="font-size:13px">Download the Critical Needs Analysis first if you want to keep a copy.</div>` : ""}
-      <div class="row" style="gap:10px"><button class="btn ghost" type="button" id="nmno" style="flex:1">Cancel</button><button class="btn" type="button" id="nmyes" style="flex:1;${reason === "proposal_complete" ? "background:var(--green);color:#fff" : ""}">${yes}</button></div></div></div>`).firstElementChild;
+      ${reason !== "dc_canceled" ? `<div class="note" style="font-size:13px">Download the Critical Needs Analysis first if you want to keep a copy.</div>` : ""}
+      <div class="row" style="gap:10px"><button class="btn ghost" type="button" id="nmno" style="flex:1">Cancel</button><button class="btn" type="button" id="nmyes" style="flex:1;${reason === "closed_won" ? "background:var(--green);color:#fff" : ""}">${yes}</button></div></div></div>`).firstElementChild;
     document.body.appendChild(box);
     document.getElementById("nmno").onclick = () => box.remove();
     document.getElementById("nmyes").onclick = async () => { try { await api(`/api/needs/prospects/${v.id}/complete`, {body: {reason}}); box.remove(); go("#/needs"); }
       catch(e){ box.remove(); say(`<div class="err">${esc(e.message)}</div>`); } };
   };
-  document.getElementById("ndone").onclick = closeAs("proposal_complete", "Proposal Complete", "Yes, it's complete");
-  document.getElementById("ncancel").onclick = closeAs("dc_canceled", "DC Canceled", "Yes, it was canceled");
+  document.getElementById("ndone").onclick = closeAs("closed_won", "Closed Won", "Yes, it's won");
+  document.getElementById("nlost").onclick = closeAs("closed_lost", "Closed Lost", "Yes, it's lost");
+  document.getElementById("ncancel").onclick = closeAs("dc_canceled", "DC Cancelled", "Yes, it was cancelled");
 }
 // Fill the Critical Needs Analysis form. The blank form comes from the practice server (signed-in users only); the text
 // is drawn into its boxes here. Coordinates are points on the 612 x 792 page, measured from the form.
@@ -3203,6 +3414,8 @@ async function paneTabDiscovery(pane, practice, choose){
   pane.querySelectorAll("[data-brief]").forEach(b => b.onclick = () => { const it = home.mine.find(x => x.id === +b.dataset.brief);
     if (it && wantsNotes(it)) return notesStep(it); build({brief_id: +b.dataset.brief}); });
   pane.querySelectorAll("[data-sdr]").forEach(b => b.onclick = () => { const it = home.mine.find(x => x.id === +b.dataset.sdr); if (it) notesStep(it, true); });
+  const auto = store.get("dial_brief_auto");      // sent here from an account on the home page: go straight to that meeting
+  if (auto){ store.set("dial_brief_auto", ""); const b = pane.querySelector(`[data-brief="${CSS.escape(auto)}"]`); if (b) b.click(); }
   const all = document.getElementById("ball");
   if (all) all.onclick = () => { paneTabDiscovery.showAll = !showAll; paneTabDiscovery(pane, practice, true); };
   // Archive: ask once in place, then take it off the list (the server keeps the record, hidden)
