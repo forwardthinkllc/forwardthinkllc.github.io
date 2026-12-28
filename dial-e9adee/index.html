@@ -4421,7 +4421,7 @@ async function renderDistrict(){
   await fill(pane, () => paneDistrict(pane));
 }
 // Pending deals (Kevin, 2026-12-28): the two lists behind the TV's Paper Chase and Endgame slides, on a page of their own for
-// the District Administrator and for Kevin (Coaching > Reports). One blank line shows at a time, the plus adds another, and
+// the District Administrator and for Kevin (Coaching > Admin > Digital Signage, second tab). One blank line shows at a time, the plus adds another, and
 // Close takes a line off the TV. server/pending.py stamps the day a BP is
 // entered and counts from there, so there is no days box to fill in.
 const PENDING_KINDS = {
@@ -5115,10 +5115,10 @@ async function renderAdminPage(section, tab){
     pane.before(adminNav(menu, section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   } else {
     menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"},
-      {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "By practice"}].concat(ME.super_admin ? [{id: "effort", label: "Sources and effort"}, {id: "weekly", label: "Weekly numbers"}, {id: "pending", label: "Pending deals"}] : [],
+      {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "By practice"}].concat(ME.super_admin ? [{id: "effort", label: "Sources and effort"}, {id: "weekly", label: "Weekly numbers"}] : [],
         [{id: "reports", label: "Date-range reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "assessments", label: "Assessments"}, {id: "archive", label: "Assessment archive"}, {id: "research", label: "Research"}, {id: "newbpa", label: "New BPA Training"}], PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [])},
       {id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}] : [])}];
-    pane.before(adminNav(menu, isPractice ? "bypractice" : section === "shot" ? "binder" : section, s => `#/admin/${s}`));
+    pane.before(adminNav(menu, isPractice ? "bypractice" : section === "shot" ? "binder" : section === "pending" ? "signage" : section, s => `#/admin/${s}`));
     pane.previousElementSibling.classList.add("four");
   }
   const navEl = pane.previousElementSibling;
@@ -5127,7 +5127,7 @@ async function renderAdminPage(section, tab){
   if (ME.super_admin && plumbing) voiceUsageBar(navEl);
   if (ME.super_admin && plumbing) serverBar(pane);
   // The menu button stays one width whatever is picked (Kevin, 2026-12-23): the choice inside a dropdown is named here instead.
-  const where = isPractice && !CLASSIC ? "bypractice" : section, inGroup = menu.find(g => g.items && g.items.some(i => i.id === where));
+  const where = isPractice && !CLASSIC ? "bypractice" : section === "pending" ? "signage" : section, inGroup = menu.find(g => g.items && g.items.some(i => i.id === where));
   navEl.after(h(`<div class="between ahead" style="gap:10px;flex-wrap:wrap;align-items:center"><div>${inGroup ? `<span class="muted">${esc(inGroup.label)}</span> <span class="muted">·</span> <strong>${esc(inGroup.items.find(i => i.id === where).label)}</strong>` : ""}</div>
     <button type="button" id="coachmenu" style="background:none;border:none;padding:2px 0;font:inherit;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer">${CLASSIC ? "Switch to the new menu" : "Classic menu"}</button></div>`).firstElementChild);
   document.getElementById("coachmenu").onclick = () => { store.set("dial_coach_classic", CLASSIC ? "0" : "1"); if (CLASSIC && ["usage"].includes(section)) go("#/admin/today"); else renderHome(); };
@@ -5142,9 +5142,14 @@ async function renderAdminPage(section, tab){
   if (section === "weekly") return fill(pane, async () => { const T = await adminTeams(), holder = document.createElement("div"), inner = document.createElement("div"); holder.className = inner.className = "stack";
     holder.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="muted" style="font-size:15px;line-height:1.5;max-width:560px">What each team's District Administrator sees. You can enter or correct numbers here too.${T.sel === "all" ? " Showing your own team: pick a team to see another." : ""}</div>${teamPicker(T)}</div>`), inner);
     pane.replaceChildren(holder); wireTeamPicker(); heistUpdate(inner); await paneDistrict(inner, T); });
-  if (section === "pending") return fill(pane, () => panePending(pane));
+  if (section === "signage" || section === "pending"){      // Digital Signage: the screens, and the pending lists behind two of them
+    const tabs = tabBar([["signage", "Screens"], ["pending", "Pending deals"]], section, t => `#/admin/${t}`);
+    tabs.firstElementChild.style.maxWidth = "420px";
+    tabs.querySelectorAll("[data-t]").forEach(b => { const move = b.onclick; b.onclick = () => { if (!pane.unsaved || !pane.unsaved() || confirm("Leave without saving your changes?")) move(); }; });
+    pane.before(tabs);
+    return fill(pane, () => section === "pending" ? panePending(pane) : paneSignage(pane));
+  }
   if (section === "office") return fill(pane, () => paneOffice(pane));
-  if (section === "signage") return fill(pane, () => paneSignage(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
   if (section === "archive") return fill(pane, () => paneAssessments(pane, true));
   if (section === "research") return fill(pane, () => paneTeamResearch(pane));
