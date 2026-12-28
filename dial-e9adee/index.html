@@ -568,6 +568,7 @@ function parseRoute(){
   if (p[0] === "researched") return {page:"researched"};
   if (p[0] === "research") return {page:"research", id: /^\d+$/.test(p[1] || "") ? +p[1] : null};
   if (p[0] === "oa") return {page:"oa", id: /^\d+$/.test(p[1] || "") ? +p[1] : null, fresh: p[1] === "new"};
+  if (p[0] === "pending") return {page:"pending"};      // the District Administrator's second page
   if (p[0] === "prospector") return {page:"prospector", tab:["mine","pool","expired","archived","all"].includes(p[1]) ? p[1] : "mine"};
   return {page:"home"};
 }
@@ -4409,9 +4410,109 @@ async function paneEffort(pane){
 // date and replace. After a month ends they close it out with the final numbers. The super admin has the same page
 // under Coaching > Admin, with a team picker.
 async function renderDistrict(){
-  const pane = pageShell({wide: true, title: "Weekly numbers", sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
+  const pending = parseRoute().page === "pending";
+  const pane = pageShell({wide: true, title: pending ? "Pending deals" : "Weekly numbers", sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
+  const tabs = tabBar([["home", "Weekly numbers"], ["pending", "Pending deals"]], pending ? "pending" : "home");
+  tabs.firstElementChild.style.maxWidth = "420px";
+  tabs.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { if (pane.unsaved && pane.unsaved() && !confirm("Leave without saving your changes?")) return; go(b.dataset.t === "pending" ? "#/pending" : "#/"); });
+  pane.before(tabs);
+  if (pending) return await fill(pane, () => panePending(pane));
   heistUpdate(pane);
   await fill(pane, () => paneDistrict(pane));
+}
+// Pending deals (Kevin, 2026-12-28): the two lists behind the TV's Paper Chase and Endgame slides, on a page of their own for
+// the District Administrator and for Kevin (Coaching > Reports). One blank line shows at a time, the plus adds another, and
+// Close takes a line off the TV. server/pending.py dates each BP, so its days go up by themselves.
+const PENDING_KINDS = {
+  bp: {title: "Pending BPs", slide: "The Paper Chase", last: "Days outstanding", one: "pending BP", many: "pending BPs", none: "No pending BPs."},
+  decision: {title: "Pending Decisions", slide: "The Endgame", last: "Decision date", one: "pending decision", many: "pending decisions", none: "No pending decisions."}};
+async function panePending(pane){
+  let S;
+  try { S = await api("/api/da/pending"); }
+  catch(e){ if (e.message === "signed out") throw e;
+    if (!/not found/i.test(e.message)) throw e;
+    pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The practice server doesn't have these lists yet. ${ME.super_admin ? "Restart it from Admin, People &amp; teams, then come back to this page." : "They will be here after its next restart."}</div>`)); return; }
+  pane.replaceChildren(h(`<div class="muted" style="font-size:15px;line-height:1.5;max-width:680px">These lists run the two pending slides on the office TV. The TV picks up a change within a minute. Totals are worked out for you.</div>`));
+  const boxes = {}, open = [];
+  // The same steps as the slide: amber from 7 days, pink from 10, red from 14.
+  const heat = d => d >= 14 ? ["var(--red-t)", "Red"] : d >= 10 ? ["var(--pink-t)", "Pink"] : d >= 7 ? ["var(--amber-t)", "Amber"] : ["inherit", ""];
+  const day = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC", ...(s.slice(0, 4) === S.today.slice(0, 4) ? {} : {year: "numeric"})});
+  const when = s => s < S.today ? [`${day(s)} · past due`, "var(--red-t)"] : s === S.today ? ["Today", "var(--red-t)"] : [day(s), "inherit"];
+  const form = (kind, it) => {      // one line to fill in: new, or an entry being changed
+    const K = PENDING_KINDS[kind], id = "pd" + Math.random().toString(36).slice(2, 8), reps = S.reps.slice();
+    if (it && !reps.some(r => r.id === it.rep)) reps.push({id: it.rep, name: it.bpa});
+    const el = h(`<form class="stack" style="gap:10px;border-top:1px solid var(--line);padding:14px 0" novalidate autocomplete="off">
+      ${kind === "decision" && !it ? `<div data-pickbox><label for="${id}k">From a closed BP (last 30 days)</label><select id="${id}k" data-pick></select></div>` : ""}
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div style="flex:3 1 200px"><label for="${id}p">Prospect name</label><input id="${id}p" data-p maxlength="60" value="${it ? esc(it.prospect) : ""}"></div>
+        <div style="flex:1.4 1 130px"><label for="${id}r">BPA</label><select id="${id}r" data-r><option value="">Choose</option>${reps.map(r => `<option value="${r.id}"${it && it.rep === r.id ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
+        <div style="flex:1 1 110px"><label for="${id}e">Potential EEs</label><input id="${id}e" data-e type="number" inputmode="numeric" min="1" step="1" value="${it ? it.ees : ""}"></div>
+        <div style="flex:1.2 1 140px"><label for="${id}d">${K.last}</label><input id="${id}d" data-d ${kind === "bp" ? `type="number" inputmode="numeric" min="0" step="1"` : `type="date"`} value="${it ? (kind === "bp" ? it.days : it.date) : ""}"></div>
+        <div class="row" style="gap:8px;flex:0 0 auto"><button type="submit" class="btn small" style="width:auto;min-height:44px;padding:0 20px">${it ? "Save" : "Add"}</button><button type="button" class="btn ghost small" data-x style="width:auto;min-height:44px">${it ? "Cancel" : "Clear"}</button></div>
+      </div><div role="status" data-say style="font-size:14px;color:var(--red-t)"></div></form>`).firstElementChild;
+    const $q = q => el.querySelector(q), say = t => { $q("[data-say]").textContent = t; };
+    let tap = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+    el.used = () => !![..."pred"].some(k => $q(`[data-${k}]`).value.trim());
+    el.recent = () => { const p = $q("[data-pick]"); if (!p) return; const was = p.value;
+      p.innerHTML = `<option value="">Type a name instead</option>` + S.recent.map(r => `<option value="${r.id}">${esc(r.prospect)}</option>`).join(""); if (S.recent.some(r => String(r.id) === was)) p.value = was;
+      $q("[data-pickbox]").hidden = !S.recent.length; };
+    el.recent();
+    if ($q("[data-pick]")) $q("[data-pick]").onchange = e => { const r = S.recent.find(r => String(r.id) === e.target.value); if (!r) return;
+      $q("[data-p]").value = r.prospect; $q("[data-e]").value = r.ees; $q("[data-r]").value = reps.some(x => x.id === r.rep) ? r.rep : ""; say(""); $q("[data-d]").focus(); };
+    el.onsubmit = async e => { e.preventDefault();
+      const n = k => { const v = $q(`[data-${k}]`).value.trim(); return /^\d+$/.test(v) ? Number(v) : null; };
+      const body = {prospect: $q("[data-p]").value.trim(), rep: n("r"), ees: n("e"), ...(kind === "bp" ? {days: n("d")} : {date: $q("[data-d]").value})};
+      const bad = !body.prospect ? ["p", "Enter the prospect's name."] : !body.rep ? ["r", "Pick the BPA."] : !body.ees ? ["e", "Enter the potential EEs as a whole number."] : body.days === null ? ["d", "Enter the days outstanding. Use 0 if it starts today."]
+        : body.date === "" ? ["d", "Enter the decision date."] : null;
+      if (bad){ say(bad[1]); $q(`[data-${bad[0]}]`).focus(); return; }
+      const b = $q("[type=submit]"); b.disabled = true; say("");
+      const send = () => it ? api("/api/da/pending/" + it.id, {method: "PUT", body}) : api("/api/da/pending", {body: {...body, kind, tap}});
+      try { S = await send().catch(x => /reach/.test(x.message) ? send() : Promise.reject(x));      // the same id: a repeat is never two lines
+        if (it) open.splice(open.indexOf(it.id), 1);
+        else { const f = boxes[kind].forms; el.remove(); if (!f.children.length) blank(kind, true); }
+        draw(`${it ? "Saved" : "Added"} ${body.prospect}.`, kind); }
+      catch(x){ if (x.message !== "signed out") say("Not saved: " + x.message); b.disabled = false; } };
+    $q("[data-x]").onclick = () => { if (it){ open.splice(open.indexOf(it.id), 1); return draw("", kind); }
+      const f = boxes[kind].forms; el.remove(); if (!f.children.length) blank(kind); };
+    return el;
+  };
+  const blank = (kind, focus) => { const el = form(kind); boxes[kind].forms.append(el); if (focus) el.querySelector("[data-p]").focus(); };
+  const row = (kind, it) => { const [txt, color] = kind === "bp" ? [`${it.days} day${it.days === 1 ? "" : "s"}`, heat(it.days)[0]] : when(it.date);
+    return h(`<div class="row" style="gap:6px 14px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding:10px 0" data-line="${it.id}">
+      <strong style="flex:3 1 200px;font-size:16px;min-width:0;overflow-wrap:anywhere">${esc(it.prospect)}</strong><span style="flex:1 1 90px;font-size:15px">${esc(it.bpa)}</span><span style="flex:0 1 80px;font-size:15px;white-space:nowrap">${it.ees.toLocaleString("en-US")} EE${it.ees === 1 ? "" : "s"}</span>
+      <span style="flex:1.4 1 110px;font-size:16px;font-weight:800;white-space:nowrap;color:${color}">${esc(txt)}</span>
+      <span class="row" style="gap:8px;flex:0 0 auto;margin-left:auto"><button type="button" class="btn ghost small" data-edit aria-label="Edit ${esc(it.prospect)}" style="width:auto;min-height:44px">Edit</button><button type="button" class="btn ghost small" data-close aria-label="Close ${esc(it.prospect)}" style="width:auto;min-height:44px">Close</button></span></div>`).firstElementChild; };
+  const act = async (kind, id, what, name) => { try { S = await api(`/api/da/pending/${id}/${what}`, {method: "POST", body: {}}); draw(what === "close" ? `Closed ${name}. It is off the TV.` : `${name} is back on the list.`, kind, what === "close" ? {id, name} : null); }
+    catch(e){ if (e.message !== "signed out") draw("That didn't save: " + e.message, kind); } };
+  const draw = (msg, at, undo) => {
+    for (const kind in PENDING_KINDS){
+      const K = PENDING_KINDS[kind], B = boxes[kind], L = S[kind];
+      B.total.innerHTML = `<strong style="font-size:20px">${L.count}</strong> ${L.count === 1 ? K.one : K.many} <span class="muted">·</span> <strong style="font-size:20px">${L.ees.toLocaleString("en-US")}</strong> potential EE${L.ees === 1 ? "" : "s"}`;
+      const editing = new Map([...B.list.querySelectorAll("form")].map(f => [f.dataset.id, f]));      // a line being changed keeps what was typed
+      B.list.replaceChildren(...L.items.map(it => { if (!open.includes(it.id)){ const el = row(kind, it);
+          el.querySelector("[data-edit]").onclick = () => { open.push(it.id); draw("", kind); B.list.querySelector(`form[data-id="${it.id}"] [data-p]`).focus(); };
+          el.querySelector("[data-close]").onclick = e => { e.target.disabled = true; act(kind, it.id, "close", it.prospect); };
+          return el; }
+        const f = editing.get(String(it.id)) || form(kind, it); f.dataset.id = it.id; return f; }));
+      if (!L.items.length) B.list.append(h(`<div class="muted" style="font-size:15px;border-top:1px solid var(--line);padding:14px 0">${K.none}</div>`));
+      B.forms.querySelectorAll("form").forEach(f => f.recent());
+      B.say.replaceChildren(kind === at && msg ? document.createTextNode(msg) : "");
+      if (kind === at && undo){ const u = h(`<button type="button" class="btn ghost small" style="width:auto;min-height:44px;margin-left:12px">Undo</button>`).firstElementChild; u.onclick = () => { u.disabled = true; act(kind, undo.id, "reopen", undo.name); }; B.say.append(u); }
+    } };
+  for (const kind in PENDING_KINDS){
+    const K = PENDING_KINDS[kind], el = h(`<section class="card stack" style="gap:12px" data-kind="${kind}">
+      <div class="between" style="gap:8px 20px;flex-wrap:wrap;align-items:baseline"><div><h2 style="margin:0;font-size:20px;font-weight:800">${K.title}</h2><div class="muted" style="font-size:14px">${K.slide}</div></div><div data-total style="font-size:15px"></div></div>
+      <div><div data-list></div><div data-forms></div></div>
+      <div class="row" style="gap:12px;flex-wrap:wrap;align-items:center"><button type="button" class="btn ghost small" data-plus style="width:auto;min-height:44px">+ Another line</button><span role="status" data-say style="font-size:14px;display:inline-flex;align-items:center"></span></div></section>`).firstElementChild;
+    boxes[kind] = {list: el.querySelector("[data-list]"), forms: el.querySelector("[data-forms]"), total: el.querySelector("[data-total]"), say: el.querySelector("[data-say]")};
+    // the forms have a data-say of their own, so this one is looked up before any is drawn
+    el.querySelector("[data-plus]").onclick = () => blank(kind, true);
+    pane.append(el); blank(kind);
+  }
+  pane.unsaved = () => open.length > 0 || Object.values(boxes).some(b => [...b.forms.children].some(f => f.used()));
+  draw();
+  const timer = setInterval(async () => { if (!pane.isConnected) return clearInterval(timer); if (document.hidden || open.length || pane.contains(document.activeElement) && document.activeElement.closest("form")) return;
+    try { const got = await api("/api/da/pending"); if (JSON.stringify(got) !== JSON.stringify(S)){ S = got; draw(); } } catch(e){} }, 60000);
 }
 // Heist Update (Kevin, 2026-12-28): while The Heist is on, a tool above the weekly numbers. One tap adds a DC or a BP to a
 // rep, and the office TV follows within 30 seconds. It is not there in other weeks. server/heist.py keeps every tap.
@@ -4466,7 +4567,7 @@ async function paneDistrict(pane, T){
   const teamQ = T && T.SUPER && T.sel !== "all" ? T.sel : null;
   let D, TAB = "prospecting", WEEK = null, dirty = false;
   const qs = () => [WEEK ? "week=" + WEEK : "", teamQ ? "team=" + teamQ : ""].filter(Boolean).join("&");
-  const load = async () => { D = await api("/api/da" + (qs() ? "?" + qs() : "")); WEEK = D.week.start; dirty = false; };
+  const load = async () => { D = await api("/api/da" + (qs() ? "?" + qs() : "")); WEEK = D.week.start; dirty = false; pane.unsaved = () => dirty; };
   await load();
   const short = n => n.split(/\s+/)[0] + (n.split(/\s+/)[1] ? " " + n.split(/\s+/)[1][0] + "." : "");
   const mon = () => D.week.month_label.split(" ")[0].slice(0, 3);
@@ -4985,7 +5086,7 @@ async function renderAdminPage(section, tab){
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
   const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
-  const FLAT = ["today", "usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "effort"] : []);
+  const FLAT = ["today", "usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "effort"] : []);
   // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
   // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
   const CLASSIC = store.get("dial_coach_classic") === "1";
@@ -5008,7 +5109,7 @@ async function renderAdminPage(section, tab){
     pane.before(adminNav(menu, section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   } else {
     menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"},
-      {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "By practice"}].concat(ME.super_admin ? [{id: "effort", label: "Sources and effort"}, {id: "weekly", label: "Weekly numbers"}] : [],
+      {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "By practice"}].concat(ME.super_admin ? [{id: "effort", label: "Sources and effort"}, {id: "weekly", label: "Weekly numbers"}, {id: "pending", label: "Pending deals"}] : [],
         [{id: "reports", label: "Date-range reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "assessments", label: "Assessments"}, {id: "archive", label: "Assessment archive"}, {id: "research", label: "Research"}, {id: "newbpa", label: "New BPA Training"}], PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [])},
       {id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}] : [])}];
     pane.before(adminNav(menu, isPractice ? "bypractice" : section === "shot" ? "binder" : section, s => `#/admin/${s}`));
@@ -5035,6 +5136,7 @@ async function renderAdminPage(section, tab){
   if (section === "weekly") return fill(pane, async () => { const T = await adminTeams(), holder = document.createElement("div"), inner = document.createElement("div"); holder.className = inner.className = "stack";
     holder.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="muted" style="font-size:15px;line-height:1.5;max-width:560px">What each team's District Administrator sees. You can enter or correct numbers here too.${T.sel === "all" ? " Showing your own team: pick a team to see another." : ""}</div>${teamPicker(T)}</div>`), inner);
     pane.replaceChildren(holder); wireTeamPicker(); heistUpdate(inner); await paneDistrict(inner, T); });
+  if (section === "pending") return fill(pane, () => panePending(pane));
   if (section === "office") return fill(pane, () => paneOffice(pane));
   if (section === "signage") return fill(pane, () => paneSignage(pane));
   if (section === "assessments") return fill(pane, () => paneAssessments(pane));
