@@ -5444,7 +5444,7 @@ async function renderAdminPage(section, tab){
   } else {
     // Reports is three pages (Kevin, 2026-12-30): Practice, Accounts and Numbers, each with its own tabs. New BPA Training
     // sits with the Team, and Prospector stands alone in the bar.
-    SUBS = {binder: [["binder", "Team Details"], ["newbpa", "New BPA Training"]], bypractice: [["bypractice", "Team dashboard"], ["reports", "Date range"]],
+    SUBS = {binder: [["binder", "Team Details"], ["shot", "Call Your Shot numbers"], ["newbpa", "New BPA Training"]], bypractice: [["bypractice", "Team dashboard"], ["reports", "Date range"]],
             assessments: [["assessments", "Assessments"], ["archive", "Archive"], ["research", "Research"], ["planmap", "Plan Mapper"]], weekly: [["weekly", "Weekly numbers"], ["effort", "Sources and effort"]]};
     const here0 = isPractice ? "bypractice" : section === "shot" ? "binder" : ["pending", "blast"].includes(section) ? "signage" : section;
     HOME_OF = Object.keys(SUBS).find(k => SUBS[k].some(x => x[0] === here0)) || here0;
@@ -5466,7 +5466,7 @@ async function renderAdminPage(section, tab){
   navEl.after(h(`<div class="between ahead" style="gap:10px;flex-wrap:wrap;align-items:center"><div>${inGroup ? `<span class="muted">${esc(inGroup.label)}</span> <span class="muted">·</span> <strong>${esc(inGroup.items.find(i => i.id === where).label)}</strong>` : ""}</div>
     <button type="button" id="coachmenu" style="background:none;border:none;padding:2px 0;font:inherit;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer">${CLASSIC ? "Switch to the new menu" : "Classic menu"}</button></div>`).firstElementChild);
   if (!CLASSIC && SUBS[HOME_OF]){      // the tabs inside a page of the new menu
-    const cur = isPractice ? "bypractice" : section === "shot" ? "binder" : section, tabs = SUBS[HOME_OF].filter(x => ME.super_admin || !["weekly", "effort"].includes(x[0]));
+    const cur = isPractice ? "bypractice" : section === "shot" ? (/^#\/admin\/shot\/\d+/.test(location.hash) ? "binder" : "shot") : section, tabs = SUBS[HOME_OF].filter(x => ME.super_admin || !["weekly", "effort"].includes(x[0]));
     if (tabs.length > 1){ const bar = h(`<div class="subtabs" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" data-sub="${id}" aria-current="${id === cur ? "page" : "false"}">${esc(label)}</button>`).join("")}</div>`).firstElementChild;
       document.querySelector(".ahead").after(bar); bar.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => go(`#/admin/${b.dataset.sub}`)); }
   }
