@@ -4942,14 +4942,12 @@ function bAgo(iso){ if (!iso) return "Never"; const n = Math.floor((new Date().s
 // The team as boxes (Kevin, 2026-12-30): the same boxes as a rep's page, one per practice, with everyone's scores rolled together.
 function teamBoxKit(team, reportFor){
   const TB = (() => { const secs = [], by = {};
-    team.reps.forEach(r => (r.sections || []).forEach(sc => { let S = secs.find(x => x.id === sc.id); if (!S){ S = {id: sc.id, title: sc.title || sc.tag || sc.id, ids: []}; secs.push(S); }
-      (sc.lines || []).forEach(t => { if (!by[t.id]){ by[t.id] = {id: t.id, short: t.short, name: t.name, plan: t.kind === "plan", training: false, rows: []}; S.ids.push(t.id); }
-        if (t.passed != null && t.kind !== "plan") by[t.id].training = true;
-        by[t.id].rows.push({uid: r.id, rep: r.name, avg: t.avg, scored: t.scored || 0, last: t.last, passed: t.passed, on: t.on, state: t.state, steps: t.steps_done, w7: t.scored_7d, rec: t.recent, pri: t.prior}); }); }));
+    (team.sections || []).forEach(sc => { const S = {id: sc.id, title: sc.title, ids: []}; secs.push(S);
+      (sc.practices || []).forEach(p => { by[p.id] = {...p}; S.ids.push(p.id); }); });
     Object.values(by).forEach(b => { const sc = b.rows.filter(x => x.avg != null && x.scored), n = sc.reduce((a, x) => a + x.scored, 0);
       b.scored = n; b.avg = n ? sc.reduce((a, x) => a + x.avg * x.scored, 0) / n : null; b.reps = sc.length; b.of = b.rows.filter(x => x.on || x.scored || x.passed).length;
       b.passed = b.rows.filter(x => x.passed).length; b.last = b.rows.map(x => x.last).filter(Boolean).sort().pop() || null;
-      b.has7 = b.rows.some(x => x.w7 != null); b.w7 = b.rows.reduce((a, x) => a + (x.w7 || 0), 0);
+      b.has7 = true; b.w7 = b.rows.reduce((a, x) => a + (x.w7 || 0), 0);
       const tot = k => b.rows.reduce((a, x) => x[k] ? [a[0] + x[k][0], a[1] + x[k][1]] : a, [0, 0]), R = tot("rec"), P = tot("pri");
       b.trend = R[1] && P[1] ? Math.round((R[0] / R[1] - P[0] / P[1]) * 100) / 100 : null; });
     return {secs, by}; })();
@@ -4958,16 +4956,16 @@ function teamBoxKit(team, reportFor){
     return `<button type="button" class="pbox${empty ? " empty" : ""}" data-tbox="${esc(b.id)}" aria-expanded="false"><span class="pbox-n">${esc(b.short)}</span>
       <span class="row" style="gap:6px;align-items:baseline;margin-top:4px">${b.plan ? `<span style="font-size:15px;font-weight:800;line-height:1.75">${b.passed} of ${b.rows.length} written</span>`
         : `<span class="mono" style="font-size:22px;font-weight:800;color:${b.avg == null ? "var(--line2)" : scoreColor(b.avg)}">${b.avg == null ? "–" : b.avg.toFixed(2)}</span>${b.trend ? `<span style="font-size:12.5px;font-weight:800;color:${b.trend > 0 ? "var(--green-t)" : "var(--red-t)"}" title="Last 30 days against the 30 before">${b.trend > 0 ? "▲" : "▼"} ${Math.abs(b.trend).toFixed(2)}</span>` : ""}`}</span>
-      <span class="muted" style="font-size:12px;line-height:1.3;margin-top:2px;display:block">${empty ? (b.of ? "Nobody has run it" : "Not switched on") : b.plan ? "" : `${b.reps} of ${b.of || b.rows.length} reps · ${b.scored} scored`}</span>
+      <span class="muted" style="font-size:12px;line-height:1.3;margin-top:2px;display:block">${empty ? (!b.of ? "Not switched on" : team.days ? `None in ${team.days} days` : "Nobody has run it") : b.plan ? "" : `${b.reps} of ${b.of || b.rows.length} reps · ${b.scored} scored`}</span>
       ${!empty && !b.plan && b.has7 ? `<span style="font-size:12px;font-weight:700;margin-top:3px;display:block;color:${b.w7 ? "var(--text)" : "var(--amber-t)"}">${b.w7 ? b.w7 + " this week" : "None this week"}</span>` : ""}
       ${b.training && !empty ? `<span style="font-size:12px;font-weight:700;margin-top:3px;display:block">${b.passed} of ${b.of || b.rows.length} passed</span>` : ""}</button>`; };
   const tdetail = b => { const rows = b.rows.slice().sort((x, y) => (y.avg == null ? -1 : y.avg) - (x.avg == null ? -1 : x.avg) || x.rep.localeCompare(y.rep));
-    return `<div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div><div style="font-weight:800;font-size:16px">${esc(b.name)}</div><div class="muted" style="font-size:13px">${b.avg != null ? `Team average ${b.avg.toFixed(2)} across ${b.scored} scored session${b.scored === 1 ? "" : "s"}. ` : ""}Highest first. Tap a rep for their runs.</div></div><span class="row" style="gap:8px">${reportFor && reportFor(b.id) ? `<button type="button" class="btn small" data-treport="${esc(b.id)}" style="width:auto">Open the team report</button>` : ""}<button type="button" class="btn ghost small" data-tclose>Close</button></span></div>
+    return `<div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div><div style="font-weight:800;font-size:16px">${esc(b.name)}</div><div class="muted" style="font-size:13px">${b.avg != null ? `Team average ${b.avg.toFixed(2)} across ${b.scored} scored session${b.scored === 1 ? "" : "s"}${team.days ? ` in the last ${team.days} days` : ""}. ` : ""}Highest first. Tap a rep for their runs.</div></div><span class="row" style="gap:8px">${reportFor && reportFor(b.id) ? `<button type="button" class="btn small" data-treport="${esc(b.id)}" style="width:auto">Open the team report</button>` : ""}<button type="button" class="btn ghost small" data-tclose>Close</button></span></div>
       <div>${rows.map(x => `<button type="button" data-trep="${x.uid}" data-tp="${esc(b.id)}" style="display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;background:none;border:none;border-top:1px solid var(--line);padding:8px 0;font:inherit;color:inherit;cursor:pointer">
-        <span style="flex:1;min-width:0;font-weight:700">${esc(x.rep)}</span><span class="muted" style="font-size:13px">${b.plan ? "" : x.scored ? `${x.scored} scored${x.last ? " · " + esc(bDay(x.last)) : ""}` : x.on ? "Never run" : "Not switched on"}${b.training && x.passed ? " · passed" : ""}</span>
+        <span style="flex:1;min-width:0;font-weight:700">${esc(x.rep)}</span><span class="muted" style="font-size:13px">${b.plan ? "" : x.scored ? `${x.scored} scored${x.last ? " · " + esc(bDay(x.last)) : ""}` : !x.on ? "Not switched on" : team.days ? `None in ${team.days} days` : "Never run"}${b.training && x.passed ? " · passed" : ""}</span>
         <span class="mono" style="min-width:44px;text-align:right;font-weight:800;color:${scoreColor(x.avg)}">${b.plan ? (x.passed ? "✓" : "–") : x.avg == null ? "–" : Number(x.avg).toFixed(2)}</span></button>`).join("")}</div>`; };
   const html = !TB.secs.some(S => S.ids.length) ? "" : `<div class="card stack" style="gap:14px" id="tboxes"><div><div style="font-size:17px;font-weight:800">The team by practice</div>
-      <div class="muted" style="font-size:13px;line-height:1.45">Every rep's scored sessions rolled together. The average counts each session once, so a rep who practices more weighs more. The arrow is the last 30 days against the 30 before.</div></div>
+      <div class="muted" style="font-size:13px;line-height:1.45">Every rep's scored sessions ${team.days ? `from the last ${team.days} days` : "of all time"}, rolled together. The average counts each session once, so a rep who practices more weighs more.${team.days ? ` The arrow is these ${team.days} days against the ${team.days} before.` : ""}</div></div>
       ${TB.secs.filter(S => S.ids.length).map(S => `<div data-tsec="${esc(S.id)}" class="stack" style="gap:8px"><div style="font-weight:800;font-size:14px;border-left:5px solid ${SEC_C[S.id] || "var(--line2)"};padding-left:8px">${esc(S.title)}</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px">${S.ids.map(id => tbox(TB.by[id])).join("")}</div><div class="stack hidden" style="gap:10px;border:1px solid var(--line2);border-radius:12px;padding:12px" data-tdetail></div></div>`).join("")}</div>`;
   const wire = body => body.querySelectorAll("[data-tbox]").forEach(btn => btn.onclick = () => { const sec = btn.closest("[data-tsec]"), holder = sec.querySelector("[data-tdetail]"), was = btn.getAttribute("aria-expanded") === "true";
@@ -4980,15 +4978,26 @@ function teamBoxKit(team, reportFor){
   return {html, wire};
 }
 // Reports > Practice opens on the team's boxes (Kevin, 2026-12-30): the dashboard for every practice, and the way into each practice's team report.
+// Practices grouped the way the home page groups them, New BPA Training last and all together, for any picker that lists them.
+function practiceGroups(list){
+  const step = id => { for (const [k, kids] of Object.entries({pnl: ["pnl_say", "pnl_call"], pnlx: ["pnlx_say", "pnlx_call"], cover: ["cover_say", "cover_call"]})) if (kids.includes(id)) return k; return id; };
+  const order = ["prospect", "discover", "value", "close", "money", "earn"], out = order.map(id => { const st = STAGES.find(x => x.id === id); return {id, label: st ? st.tag : id, items: list.filter(p => st && st.practices.includes(step(p.id)))}; });
+  const rest = list.filter(p => !out.some(g => g.items.includes(p)));
+  return out.concat(rest.length ? [{id: "other", label: "Other", items: rest}] : []).filter(g => g.items.length);
+}
 async function panePracticeDash(pane, avail){
-  const T = await adminTeams(), key = T.q || "own";
-  if (!BINDER || BINDER.key !== key || Date.now() - BINDER.at > 60000) BINDER = {key, at: Date.now(), d: await api(`/api/admin/binder${T.q ? "?" + T.q : ""}`)};
-  const kit = teamBoxKit(BINDER.d, id => avail.find(p => p.id === id) ? `#/admin/${id}/progress` : null);
+  const T = await adminTeams(), RANGES = [[7, "7 days"], [30, "30 days"], [90, "90 days"], [0, "All time"]];
+  let days = +(store.get("dial_dash_days") || 30); if (!RANGES.some(r => r[0] === days)) days = 30;      // 30 days unless picked (Kevin, 2026-12-30)
+  let d = null, old = false;
+  try { d = await api(`/api/admin/binder/practice?days=${days}${T.q ? "&" + T.q : ""}`); } catch(e){ if (e.message === "signed out") return; old = true; }
+  const kit = d ? teamBoxKit(d, id => avail.find(p => p.id === id) ? `#/admin/${id}/progress` : null) : null;
   pane.replaceChildren(h(`<div class="stack" style="gap:12px"><div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">Practice</h2>
       <div class="muted" style="font-size:15px;line-height:1.5">How ${esc(T.teamName || "the team")} is doing on every practice. Tap a box for the reps behind it, then open the team report for that practice.</div></div>${teamPicker(T)}</div>
-    ${kit.html || `<div class="card muted">No practice on file yet for ${esc(T.teamName || "this team")}.</div>`}</div>`));
+    <div class="subtabs" style="margin:0" role="group" aria-label="Time range">${RANGES.map(([n, l]) => `<button type="button" data-days="${n}" aria-current="${n === days ? "page" : "false"}">${l}</button>`).join("")}</div>
+    ${old ? `<div class="card muted">The dashboard turns on with the next server restart.</div>` : kit.html || `<div class="card muted">No practices are set up for ${esc(T.teamName || "this team")} yet.</div>`}</div>`));
   const sel = document.getElementById("tsel"); if (sel) sel.onchange = e => { store.set("dial_team", e.target.value); BINDER = null; renderHome(); };
-  kit.wire(pane);
+  pane.querySelectorAll("[data-days]").forEach(b => b.onclick = () => { store.set("dial_dash_days", b.dataset.days); fill(pane, () => panePracticeDash(pane, avail)); });
+  if (kit) kit.wire(pane);
 }
 async function paneBinder(pane){
   const uid = (location.hash.split("/")[3] || "").replace(/\D/g, "");
@@ -5722,7 +5731,7 @@ async function paneReports(pane){
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end">
         <div><label for="rs">From</label><input id="rs" type="date" value="${RPT.start}" max="${daysAgo(0)}"></div>
         <div><label for="re">Through</label><input id="re" type="date" value="${RPT.end}" max="${daysAgo(0)}"></div>
-        <div><label for="rp">Practice</label><select id="rp"><option value="all">All practices</option>${avail.map(p => `<option value="${p.id}"${RPT.practice===p.id?" selected":""}>${esc(p.name)}</option>`).join("")}</select></div>
+        <div><label for="rp">Practice</label><select id="rp"><option value="all">All practices</option>${practiceGroups(avail).map(g => `<optgroup label="${esc(g.label)}">${g.items.map(p => `<option value="${p.id}"${RPT.practice===p.id?" selected":""}>${esc(g.id === "earn" ? p.name.replace(/^(Training|Practice):\s*/, "") : p.name)}</option>`).join("")}</optgroup>`).join("")}</select></div>
         ${T.SUPER ? `<div><label for="rt">Team</label><select id="rt"><option value="all"${RPT.team==="all"?" selected":""}>All teams</option>${T.teams.map(t => `<option value="${t.id}"${String(t.id)===RPT.team?" selected":""}>${esc(t.code)}</option>`).join("")}</select></div>` : ""}
       </div>
       <div class="row" style="gap:8px;flex-wrap:wrap">
