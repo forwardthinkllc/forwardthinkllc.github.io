@@ -71,6 +71,17 @@ label{font-size:13px;font-weight:600;color:var(--text2);display:block;margin-bot
 .anav .adot{width:9px;height:9px;border-radius:50%;background:var(--pink);flex-shrink:0}
 .anav .s-earn .adot{background:#1F51FF}.anav .s-discover .adot{background:#00808B}.anav .s-value .adot{background:#FFB81C}.anav .s-close .adot{background:#6B3FBF}.anav .s-money .adot{background:#2E7D32}.anav .s-acct .adot,.anav .s-adm .adot{display:none}.anav .s-other .adot{background:var(--line2)}
 .anav.four{flex-wrap:nowrap}.anav.four .ai{flex:1 1 0;min-width:0}.anav.four .ai > button{padding:0 6px}.anav.four .adot{display:none}.anav.four .amenu{min-width:220px}.anav.four .ai:last-child .amenu{left:auto;right:0}
+.anav.four .ai > button{font-size:clamp(12px,3.4vw,14px);gap:4px}
+.sbar{position:sticky;top:0;z-index:30;display:flex;gap:10px 22px;align-items:center;flex-wrap:wrap;background:var(--surface2);border:1px solid var(--line2);border-radius:14px;padding:10px 14px;margin-bottom:12px}
+.sbar .sm{display:flex;flex-direction:column;gap:3px}.sbar .sl{font-size:12px;font-weight:700;color:var(--muted)}.sbar .sv{font-size:15px;font-weight:800;display:flex;gap:8px;align-items:center;white-space:nowrap}
+.sbar .sdots{display:flex;gap:4px}.sbar .sdots i{width:11px;height:11px;border-radius:50%;background:var(--green)}.sbar .sdots i.u{background:var(--line2)}.sbar .sdots i.q{background:var(--amber)}
+.sbar .strack{width:110px;height:8px;border-radius:6px;background:#C9E3E8;overflow:hidden}.sbar .strack i{display:block;height:100%}
+.sbar .sup{font-size:12px;color:var(--muted);margin-left:auto}.sbar .srs{height:40px;width:auto}
+.sbask{flex-basis:100%;border:2px solid var(--red-line);background:var(--red-bg);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.5}
+.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 12px}.subtabs button{height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--line2);background:var(--surface);color:var(--muted);font-weight:700;font-size:14px}.subtabs button[aria-current="page"]{background:var(--surface2);color:var(--text);border-color:var(--text)}
+.sbar .sh{display:none}
+@media (max-width:600px){.sbar{gap:6px 12px;padding:6px 6px 6px 12px;flex-wrap:nowrap}.sbar .sm{flex-direction:row;gap:5px;align-items:baseline}.sbar .sl{font-size:12px}.sbar .sv{font-size:14px;gap:0}
+  .sbar .sdots,.sbar .strack,.sbar .sup,.sbar .lg{display:none}.sbar .sh{display:inline}.sbar .srs{margin-left:auto;height:36px;padding:0 10px;font-size:13px}.sbar .sbask{position:absolute;left:0;right:0;top:100%;margin-top:6px}.sbar{position:sticky}}
 .anav .acaret{font-size:11px;opacity:.75}.anav .ahere{font-weight:600;opacity:.9}
 .amenu{position:absolute;top:46px;left:0;z-index:60;min-width:100%;width:max-content;max-width:86vw;background:var(--surface);border:1px solid var(--line2);border-radius:12px;padding:5px;box-shadow:0 10px 28px rgba(11,42,59,.16);display:flex;flex-direction:column;gap:2px}
 .amenu button{height:42px;padding:0 14px;text-align:left;border:none;border-radius:8px;background:transparent;color:var(--text);font-weight:600;font-size:14px;white-space:nowrap}
@@ -1549,6 +1560,58 @@ async function needsPdf(v, total){
 
 // Super admin: restart the practice server from here, for when nobody is at the Mac. The server stops itself and the
 // Mac starts it again; this waits until a new run of the server answers. It can't revive a server that is already down.
+// The super admin's status bar (Kevin, 2026-12-30): open seats on the Mac and on Cartesia, voice credits used this month and
+// Restart server, on every Coaching page and pinned while the page scrolls. It asks before restarting and names who is on a call.
+let SBAR_TIMER = null;
+async function statusBar(navEl){
+  const old = document.getElementById("sbar"); if (old) old.remove();
+  clearInterval(SBAR_TIMER);
+  if (!navEl || !navEl.isConnected) return;
+  const el = h(`<div class="sbar" id="sbar" aria-label="Server status"></div>`).firstElementChild; navEl.before(el);
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let busy = false;
+  const dots = p => { const cap = Math.max(0, p.cap || 0), act = Math.min(cap, p.active || 0); return `<span class="sdots" aria-hidden="true">${Array.from({length: Math.min(cap, 12)}, (_, i) => `<i class="${i < act ? "u" : ""}"></i>`).join("")}</span><span class="lg">${Math.max(0, cap - act)} of ${cap} open${p.queued ? ` <span style="color:var(--amber-t);font-size:13px">· ${p.queued} waiting</span>` : ""}</span><span class="sh" style="${p.queued ? "color:var(--amber-t)" : ""}">${Math.max(0, cap - act)}/${cap}</span>`; };
+  async function draw(){
+    if (!el.isConnected){ clearInterval(SBAR_TIMER); return; }
+    if (busy) return;
+    const [cap, voice, srv] = await Promise.all([api("/api/admin/capacity?team=all").catch(() => null), api("/api/admin/voice-usage").catch(() => null), api("/api/admin/server", {noAuthRedirect: true}).catch(() => null)]);
+    if (!el.isConnected || busy) return;
+    if (!srv){ el.innerHTML = `<div class="sm"><span class="sl">Practice server</span><span class="sv" style="color:var(--red-t)">Can't reach it</span></div><span class="sup" style="display:block">If it crashed, the Mac brings it back in a few seconds.</span>`; return; }
+    const pools = (cap && cap.pools) || {}, live = srv.live || [];
+    const tone = voice && voice.pct >= 90 ? "red" : voice && (voice.pct >= 70 || voice.projected_pct >= 100) ? "amber" : "aqua";
+    el.innerHTML = `${pools.mac ? `<div class="sm"><span class="sl">Mac<span class="lg"> seats</span></span><span class="sv">${dots(pools.mac)}</span></div>` : ""}
+      ${pools.cloud && cap.cloud_on ? `<div class="sm"><span class="sl">Cartesia<span class="lg"> seats</span></span><span class="sv">${dots(pools.cloud)}</span></div>` : ""}
+      ${voice && voice.configured && voice.plan_credits ? `<div class="sm"><span class="sl">Voice<span class="lg"> used this month</span></span><span class="sv"><span class="strack" role="progressbar" aria-label="Voice credits used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, voice.pct)}"><i style="width:${Math.min(100, voice.pct)}%;background:var(--${tone === "aqua" ? "aqua" : tone})"></i></span><span style="color:${tone === "aqua" ? "inherit" : `var(--${tone}-t)`}">${voice.pct}%</span></span></div>` : ""}
+      ${cap && cap.mac_ok === false ? `<div class="sm"><span class="sl">Mac</span><span class="sv" style="color:var(--amber-t);font-size:13px">${esc(cap.mac_reason || "Under load")}</span></div>` : ""}
+      <span class="sup">Up since ${esc(fmtDate(srv.started_at))}${live.length ? ` · ${live.length} on a call` : ""}</span>
+      <button type="button" class="btn ghost small srs" id="sbrs" style="background:var(--surface)">Restart<span class="lg"> server</span></button>`;
+    document.getElementById("sbrs").onclick = () => ask();
+  }
+  async function ask(){
+    if (el.querySelector(".sbask")) return;
+    let now; try { now = await api("/api/admin/server"); } catch(e){ el.append(h(`<div class="sbask">Can't reach the server, so there is nothing to restart from here. If it crashed, the Mac brings it back on its own in a few seconds. If the Mac is off or frozen, it needs someone at it.</div>`).firstElementChild); return; }
+    const live = now.live || [], who = live.map(l => `${l.name} (${practiceName(l.practice)}${l.status === "queued" ? ", waiting" : ""})`).join(", ");
+    busy = true;
+    const box = h(`<div class="sbask" role="alertdialog" aria-label="Restart the server"><strong style="color:var(--red-t)">Restart the server now?</strong> ${live.length ? `${live.length === 1 ? "1 person is" : live.length + " people are"} on a call and will be cut off: ${esc(who)}. That run won't be scored.` : "Nobody is on a call."} It takes about 20 seconds.${now.scoring ? ` ${now.scoring} run${now.scoring === 1 ? " is" : "s are"} being scored and will pick up again afterward.` : ""}
+      <div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn small" style="width:auto;background:var(--red);color:#fff;border-color:var(--red)" id="sbyes">Restart now</button><button type="button" class="btn ghost small" style="width:auto;background:var(--surface)" id="sbno">Cancel</button></div></div>`).firstElementChild;
+    el.append(box);
+    document.getElementById("sbno").onclick = () => { box.remove(); busy = false; };
+    document.getElementById("sbyes").onclick = async () => {
+      const t0 = Date.now(), secs = () => Math.round((Date.now() - t0) / 1000);
+      try { await api("/api/admin/restart", {body: {force: true}}); } catch(e){ box.textContent = "The restart didn't start: " + e.message; busy = false; return; }
+      for (;;){
+        box.textContent = `Restarting… ${secs()} s`;
+        await wait(2500);
+        if (!el.isConnected) return;
+        let back = null; try { back = await api("/api/admin/server", {noAuthRedirect: true}); } catch(e){}
+        if (back && back.boot && back.boot !== now.boot){ busy = false; await draw(); el.append(h(`<div class="sbask" style="border-color:var(--green-line);background:var(--green-bg)"><strong style="color:var(--green-t)">Back up.</strong> The restart took ${secs()} seconds.</div>`).firstElementChild); return; }
+        if (secs() > 120){ box.textContent = "It hasn't come back after two minutes. Give it another minute and reload this page. If it is still down, the Mac needs a look."; busy = false; return; }
+      }
+    };
+  }
+  await draw();
+  SBAR_TIMER = setInterval(draw, 30000);
+}
 async function serverBar(pane){
   let v; try { v = await api("/api/admin/server"); } catch(e){ return; }
   const old = document.getElementById("srvbar"); if (old) old.remove();
@@ -4912,6 +4975,33 @@ async function paneBinder(pane){
         ${a.tabs.map(t => `<div><div class="muted" style="font-size:12px;font-weight:800;margin-bottom:4px">${esc(t.title)}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px 14px">${t.metrics.map(m => `<div><div style="font-size:19px;font-weight:800;line-height:1.15">${m.value == null ? `<span class="faint">–</span>` : m.value}</div><div class="muted" style="font-size:12px;line-height:1.25">${esc(m.label)}</div></div>`).join("")}</div></div>`).join("")}</div>`).join(`<div style="border-top:1px solid var(--line)"></div>`)}
       <div class="faint" style="font-size:13px">Entered by the District Administrator. Final numbers also fill this rep's monthly check-in in Call Your Shot.</div></div>`; };
   const rateHtml = pr => !pr || pr.percent == null ? `<span class="faint">No assessments</span>` : `<span style="font-weight:800;color:${pr.percent >= 100 ? "var(--green-t)" : "var(--amber-t)"}">${pr.percent}%</span><span class="muted" style="font-size:13px"> ${pr.practices} for ${pr.assessments}</span>`;
+  // The team as boxes (Kevin, 2026-12-30): the same boxes as a rep's page, one per practice, with everyone's scores rolled together.
+  // Tap one to see the reps ranked on it. It sits under the rep table, because the individual comes first.
+  const TB = (() => { const secs = [], by = {};
+    team.reps.forEach(r => (r.sections || []).forEach(sc => { let S = secs.find(x => x.id === sc.id); if (!S){ S = {id: sc.id, title: sc.title || sc.tag || sc.id, ids: []}; secs.push(S); }
+      (sc.lines || []).forEach(t => { if (!by[t.id]){ by[t.id] = {id: t.id, short: t.short, name: t.name, plan: t.kind === "plan", training: false, rows: []}; S.ids.push(t.id); }
+        if (t.passed != null && t.kind !== "plan") by[t.id].training = true;
+        by[t.id].rows.push({uid: r.id, rep: r.name, avg: t.avg, scored: t.scored || 0, last: t.last, passed: t.passed, on: t.on, state: t.state, steps: t.steps_done}); }); }));
+    Object.values(by).forEach(b => { const sc = b.rows.filter(x => x.avg != null && x.scored), n = sc.reduce((a, x) => a + x.scored, 0);
+      b.scored = n; b.avg = n ? sc.reduce((a, x) => a + x.avg * x.scored, 0) / n : null; b.reps = sc.length; b.of = b.rows.filter(x => x.on || x.scored || x.passed).length;
+      b.passed = b.rows.filter(x => x.passed).length; b.last = b.rows.map(x => x.last).filter(Boolean).sort().pop() || null; });
+    return {secs, by}; })();
+  const SEC_C = {earn: "#1F51FF", prospect: "var(--pink)", discover: "#00808B", close: "#6B3FBF", money: "#2E7D32"};
+  const tbox = b => { const empty = b.avg == null && !b.passed;
+    return `<button type="button" class="pbox${empty ? " empty" : ""}" data-tbox="${esc(b.id)}" aria-expanded="false"><span class="pbox-n">${esc(b.short)}</span>
+      <span class="row" style="gap:6px;align-items:baseline;margin-top:4px">${b.plan ? `<span style="font-size:15px;font-weight:800;line-height:1.75">${b.passed} of ${b.rows.length} written</span>`
+        : `<span class="mono" style="font-size:22px;font-weight:800;color:${b.avg == null ? "var(--line2)" : scoreColor(b.avg)}">${b.avg == null ? "–" : b.avg.toFixed(2)}</span>`}</span>
+      <span class="muted" style="font-size:12px;line-height:1.3;margin-top:2px;display:block">${empty ? (b.of ? "Nobody has run it" : "Not switched on") : b.plan ? "" : `${b.reps} of ${b.of || b.rows.length} reps · ${b.scored} scored`}</span>
+      ${b.training && !empty ? `<span style="font-size:12px;font-weight:700;margin-top:3px;display:block">${b.passed} of ${b.of || b.rows.length} passed</span>` : ""}</button>`; };
+  const tdetail = b => { const rows = b.rows.slice().sort((x, y) => (y.avg == null ? -1 : y.avg) - (x.avg == null ? -1 : x.avg) || x.rep.localeCompare(y.rep));
+    return `<div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div><div style="font-weight:800;font-size:16px">${esc(b.name)}</div><div class="muted" style="font-size:13px">${b.avg != null ? `Team average ${b.avg.toFixed(2)} across ${b.scored} scored session${b.scored === 1 ? "" : "s"}. ` : ""}Highest first. Tap a rep for their runs.</div></div><button type="button" class="btn ghost small" data-tclose>Close</button></div>
+      <div>${rows.map(x => `<button type="button" data-trep="${x.uid}" data-tp="${esc(b.id)}" style="display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;background:none;border:none;border-top:1px solid var(--line);padding:8px 0;font:inherit;color:inherit;cursor:pointer">
+        <span style="flex:1;min-width:0;font-weight:700">${esc(x.rep)}</span><span class="muted" style="font-size:13px">${b.plan ? "" : x.scored ? `${x.scored} scored${x.last ? " · " + esc(bDay(x.last)) : ""}` : x.on ? "Never run" : "Not switched on"}${b.training && x.passed ? " · passed" : ""}</span>
+        <span class="mono" style="min-width:44px;text-align:right;font-weight:800;color:${scoreColor(x.avg)}">${b.plan ? (x.passed ? "✓" : "–") : x.avg == null ? "–" : Number(x.avg).toFixed(2)}</span></button>`).join("")}</div>`; };
+  const teamBoxes = () => !TB.secs.some(S => S.ids.length) ? "" : `<div class="card stack" style="gap:14px" id="tboxes"><div><div style="font-size:17px;font-weight:800">The team by practice</div>
+      <div class="muted" style="font-size:13px;line-height:1.45">Every rep's scored sessions rolled together. The average counts each session once, so a rep who practices more weighs more.</div></div>
+      ${TB.secs.filter(S => S.ids.length).map(S => `<div data-tsec="${esc(S.id)}" class="stack" style="gap:8px"><div style="font-weight:800;font-size:14px;border-left:5px solid ${SEC_C[S.id] || "var(--line2)"};padding-left:8px">${esc(S.title)}</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px">${S.ids.map(id => tbox(TB.by[id])).join("")}</div><div class="stack hidden" style="gap:10px;border:1px solid var(--line2);border-radius:12px;padding:12px" data-tdetail></div></div>`).join("")}</div>`;
   if (!uid){
     if (!team.reps.length){ body.replaceChildren(h(`<div class="card muted">No active reps on ${esc(team.team || "this team")}.</div>`)); return; }
     const cell = (label, html) => `<span data-l="${esc(label)}">${html}</span>`;
@@ -4929,11 +5019,18 @@ async function paneBinder(pane){
           ${cell("Open accounts", a.assessments || a.needs ? `<span style="font-size:14px">${[a.assessments ? `${a.assessments} assessment${a.assessments === 1 ? "" : "s"}` : "", a.needs ? `${a.needs} needs analys${a.needs === 1 ? "is" : "es"}` : ""].filter(Boolean).join(" · ")}</span>` : `<span class="faint">None</span>`)}
         </button>`; }).join("")}</div>
       <div class="faint" style="font-size:13px">Scored counts every scored session across all practices. Open a rep for the detail.</div>
+      ${teamBoxes()}
       ${actTeam()}
       ${team.record && team.record.closed ? `<div class="card stack" style="gap:4px"><div style="font-weight:800;font-size:15px">Deal likelihood against real outcomes</div>
         <div style="font-size:14px;line-height:1.5">${team.record.closed} closed deal${team.record.closed === 1 ? "" : "s"} on file. ${["won", "lost"].map(o => `${team.record[o].n} ${o}${team.record[o].avg_scored != null ? ` (scored ${team.record[o].avg_scored}% on average before close)` : ""}`).join(", ")}${team.record.unmarked ? `. ${team.record.unmarked} not marked yet` : ""}.</div>
         <div class="faint" style="font-size:13px">Mark each closed deal won or lost on the rep's tab. Marked deals are shown to the model the next time it scores one.</div></div>` : ""}`));
     body.querySelectorAll("[data-rep]").forEach(b => b.onclick = () => go(`#/admin/binder/${b.dataset.rep}`));
+    body.querySelectorAll("[data-tbox]").forEach(btn => btn.onclick = () => { const sec = btn.closest("[data-tsec]"), holder = sec.querySelector("[data-tdetail]"), was = btn.getAttribute("aria-expanded") === "true";
+      body.querySelectorAll("[data-tbox]").forEach(x => x.setAttribute("aria-expanded", "false")); body.querySelectorAll("[data-tdetail]").forEach(x => x.classList.add("hidden"));
+      if (was) return;
+      btn.setAttribute("aria-expanded", "true"); holder.innerHTML = tdetail(TB.by[btn.dataset.tbox]); holder.classList.remove("hidden");
+      holder.querySelector("[data-tclose]").onclick = () => { holder.classList.add("hidden"); btn.setAttribute("aria-expanded", "false"); };
+      holder.querySelectorAll("[data-trep]").forEach(r => r.onclick = () => go(`#/admin/binder/${r.dataset.trep}${TB.by[r.dataset.tp].plan ? "" : "/p/" + r.dataset.tp}`)); });
     return;
   }
 
@@ -5263,29 +5360,41 @@ async function renderAdminPage(section, tab){
   const pane = pageShell({wide: true, title: "Coaching", sub: ME.super_admin ? "Every team" : (ME.team_code || "")});
   const isPractice = !FLAT.includes(section) && section !== "shot";
   const ACCT = {id: "acct", label: "Account Details", items: [{id: "assessments", label: "Assessments"}, {id: "research", label: "Research"}, {id: "archive", label: "Archive"}]};
-  let menu;
+  let menu, SUBS = {}, HOME_OF = null;
   if (CLASSIC){
     const skills = groups.find(g => g.id === "money");      // New BPA Training sits under Skills Training (Kevin, 2026-12-23)
     if (skills) skills.items.unshift({id: "newbpa", label: "New BPA Training"}); else groups.push({id: "money", label: "Skills Training", items: [{id: "newbpa", label: "New BPA Training"}]});
     menu = [{id: "usage", label: "Usage"}, {id: "binder", label: "Team Details"}].concat(groups, [ACCT, {id: "adm", label: "Admin", items: ADMIN_ITEMS}]);
     pane.before(adminNav(menu, section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   } else {
+    // Reports is three pages (Kevin, 2026-12-30): Practice, Accounts and Numbers, each with its own tabs. New BPA Training
+    // sits with the Team, and Prospector stands alone in the bar.
+    SUBS = {binder: [["binder", "Team Details"], ["newbpa", "New BPA Training"]], bypractice: [["bypractice", "By practice"], ["reports", "Date range"]],
+            assessments: [["assessments", "Assessments"], ["archive", "Archive"], ["research", "Research"], ["planmap", "Plan Mapper"]], weekly: [["weekly", "Weekly numbers"], ["effort", "Sources and effort"]]};
+    const here0 = isPractice ? "bypractice" : section === "shot" ? "binder" : ["pending", "blast"].includes(section) ? "signage" : section;
+    HOME_OF = Object.keys(SUBS).find(k => SUBS[k].some(x => x[0] === here0)) || here0;
     menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"},
-      {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "By practice"}].concat(ME.super_admin ? [{id: "effort", label: "Sources and effort"}, {id: "weekly", label: "Weekly numbers"}] : [],
-        [{id: "reports", label: "Date-range reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "assessments", label: "Assessments"}, {id: "archive", label: "Assessment archive"}, {id: "research", label: "Research"}, {id: "newbpa", label: "New BPA Training"}], PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [])},
-      {id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}] : [])}];
-    pane.before(adminNav(menu, isPractice ? "bypractice" : section === "shot" ? "binder" : ["pending", "blast"].includes(section) ? "signage" : section, s => `#/admin/${s}`));
+      {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "Practice"}, {id: "assessments", label: "Accounts"}].concat(ME.super_admin ? [{id: "weekly", label: "Numbers"}] : [])}]
+      .concat(PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [],
+      [{id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}] : [])}]);
+    pane.before(adminNav(menu, HOME_OF, s => `#/admin/${s}`));
     pane.previousElementSibling.classList.add("four");
   }
   const navEl = pane.previousElementSibling;
   // Voice credits and the server bar are plumbing: on every page in the classic menu, only on the Admin pages in the new one.
   const plumbing = CLASSIC || ["people", "usage", "office"].includes(section);
   if (ME.super_admin && plumbing) voiceUsageBar(navEl);
-  if (ME.super_admin && plumbing) serverBar(pane);
+  if (ME.super_admin && CLASSIC) serverBar(pane);
+  if (ME.super_admin && !CLASSIC) statusBar(navEl);
   // The menu button stays one width whatever is picked (Kevin, 2026-12-23): the choice inside a dropdown is named here instead.
-  const where = isPractice && !CLASSIC ? "bypractice" : ["pending", "blast"].includes(section) ? "signage" : section, inGroup = menu.find(g => g.items && g.items.some(i => i.id === where));
+  const where = !CLASSIC && HOME_OF ? HOME_OF : ["pending", "blast"].includes(section) ? "signage" : section, inGroup = menu.find(g => g.items && g.items.some(i => i.id === where));
   navEl.after(h(`<div class="between ahead" style="gap:10px;flex-wrap:wrap;align-items:center"><div>${inGroup ? `<span class="muted">${esc(inGroup.label)}</span> <span class="muted">·</span> <strong>${esc(inGroup.items.find(i => i.id === where).label)}</strong>` : ""}</div>
     <button type="button" id="coachmenu" style="background:none;border:none;padding:2px 0;font:inherit;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer">${CLASSIC ? "Switch to the new menu" : "Classic menu"}</button></div>`).firstElementChild);
+  if (!CLASSIC && SUBS[HOME_OF]){      // the tabs inside a page of the new menu
+    const cur = isPractice ? "bypractice" : section === "shot" ? "binder" : section, tabs = SUBS[HOME_OF].filter(x => ME.super_admin || !["weekly", "effort"].includes(x[0]));
+    if (tabs.length > 1){ const bar = h(`<div class="subtabs" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" data-sub="${id}" aria-current="${id === cur ? "page" : "false"}">${esc(label)}</button>`).join("")}</div>`).firstElementChild;
+      document.querySelector(".ahead").after(bar); bar.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => go(`#/admin/${b.dataset.sub}`)); }
+  }
   document.getElementById("coachmenu").onclick = () => { store.set("dial_coach_classic", CLASSIC ? "0" : "1"); if (CLASSIC && ["usage"].includes(section)) go("#/admin/today"); else renderHome(); };
   if (section === "today") return fill(pane, () => paneToday(pane));
   if (section === "usage") return fill(pane, () => paneUsage(pane));
