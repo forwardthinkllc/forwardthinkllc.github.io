@@ -5731,7 +5731,7 @@ async function paneReports(pane){
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end">
         <div><label for="rs">From</label><input id="rs" type="date" value="${RPT.start}" max="${daysAgo(0)}"></div>
         <div><label for="re">Through</label><input id="re" type="date" value="${RPT.end}" max="${daysAgo(0)}"></div>
-        <div><label for="rp">Practice</label><select id="rp"><option value="all">All practices</option>${practiceGroups(avail).map(g => `<optgroup label="${esc(g.label)}">${g.items.map(p => `<option value="${p.id}"${RPT.practice===p.id?" selected":""}>${esc(g.id === "earn" ? p.name.replace(/^(Training|Practice):\s*/, "") : p.name)}</option>`).join("")}</optgroup>`).join("")}</select></div>
+        <div><label for="rp">Practice</label><select id="rp"><option value="all">All practices</option>${practiceGroups(avail).map(g => `<optgroup label="${esc(g.label)}">${g.items.length > 1 ? (v => `<option value="${v}"${RPT.practice === v ? " selected" : ""}>All ${esc(g.label)} (${g.items.length})</option>`)(g.items.map(p => p.id).join(",")) : ""}${g.items.map(p => `<option value="${p.id}"${RPT.practice===p.id?" selected":""}>${esc(g.id === "earn" ? p.name.replace(/^(Training|Practice):\s*/, "") : p.name)}</option>`).join("")}</optgroup>`).join("")}</select></div>
         ${T.SUPER ? `<div><label for="rt">Team</label><select id="rt"><option value="all"${RPT.team==="all"?" selected":""}>All teams</option>${T.teams.map(t => `<option value="${t.id}"${String(t.id)===RPT.team?" selected":""}>${esc(t.code)}</option>`).join("")}</select></div>` : ""}
       </div>
       <div class="row" style="gap:8px;flex-wrap:wrap">
