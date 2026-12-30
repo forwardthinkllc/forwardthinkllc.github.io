@@ -272,7 +272,7 @@ html.has-earn body::before{background:linear-gradient(90deg,#1F51FF 0 16.6%,var(
 .tool-note{font-size:14px;color:var(--text2)}
 .tool-go{font-weight:800;color:var(--stage-t);white-space:nowrap}
 .bind-row > span{min-width:0;font-size:14px;line-height:1.35;padding:10px 12px;border-left:1px solid var(--line);align-self:stretch;display:flex;flex-direction:column;justify-content:center}.bind-row > span:first-child{border-left:none;padding-left:16px}
-.bind-row .bv{font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}.bind-row .bo{color:var(--muted);font-weight:600;font-size:13px}.bind-row .bs{color:var(--muted);font-size:12px}.bind-row .bz{color:var(--faint)}
+.bind-row .bv{font-weight:800;font-size:16px;font-variant-numeric:tabular-nums}.bind-row .bo{color:var(--muted);font-weight:600;font-size:13px}.bind-row .bs{color:var(--muted);font-size:12px}.bind-row .bz{color:var(--faint)}
 .pg{color:var(--green-t)}.pa{color:var(--amber-t)}.pr{color:var(--red-t)}
 .pbar{display:block;height:5px;border-radius:3px;background:var(--surface2);margin-top:5px;overflow:hidden}.pbar i{display:block;height:100%;border-radius:3px;background:var(--line2)}.pbar.pg i{background:var(--green)}.pbar.pa i{background:var(--amber)}.pbar.pr i{background:var(--red)}
 .mo3{display:flex;gap:4px}.mo3 span{flex:1;max-width:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;height:38px;border-radius:8px;border:1px solid var(--line2);background:var(--surface2);color:var(--muted);font-size:11px;font-weight:800;line-height:1.2}.mo3 b{font-size:12.5px}
@@ -5043,7 +5043,7 @@ async function paneBinder(pane){
     if (key === "touches" || key === "calls"){
       if (t == null || !x.covered) return `<span class="wkc n">${n.toLocaleString()}<small>total</small></span>`;
       const std = Math.round(t / x.days), avg = n / x.covered, tone = avg >= std ? "g" : avg >= std * 0.625 ? "a" : "r";
-      return `<span class="wkc ${tone}" title="${n.toLocaleString()} over ${x.covered} working days">${Math.round(avg).toLocaleString()}<small>a day · of ${std}</small></span>`; }
+      return `<span class="wkc ${tone}" title="${n.toLocaleString()} over ${x.covered} working days">${Math.round(avg).toLocaleString()}<small>of ${std} per day</small></span>`; }
     if (t == null) return `<span class="wkc n">${n.toLocaleString()}</span>`;
     const tone = n >= t ? "g" : key === "dc_done" ? (n >= t * 0.625 ? "a" : "r") : n > 0 ? "a" : "r";
     return `<span class="wkc ${tone}">${n.toLocaleString()}<small>of ${Number(t).toLocaleString()}</small></span>`; };
@@ -5069,7 +5069,7 @@ async function paneBinder(pane){
     if (!team.reps.length){ body.replaceChildren(h(`<div class="card muted">No active reps on ${esc(team.team || "this team")}.</div>`)); return; }
     const cell = (label, html) => `<span data-l="${esc(label)}">${html}</span>`, dash = `<span class="bz">–</span>`;
     // Every cell reads the same way (Kevin, 2026-12-30): the number, "of" what is expected, and a bar colored by pace.
-    const pcell = (v, of, tone, sub) => `<span><span class="bv ${tone}">${v}</span> <span class="bo">of ${of}</span></span><span class="pbar ${tone}"><i style="width:${of ? Math.max(v ? 4 : 0, Math.min(100, Math.round(v / of * 100))) : 0}%"></i></span>${sub ? `<span class="bs" style="margin-top:3px">${esc(sub)}</span>` : ""}`;
+    const pcell = (v, of, tone, sub) => `<span class="bv ${tone}"${tone ? "" : ` style="font-weight:700"`}>${v} of ${of}</span><span class="pbar ${tone}"><i style="width:${of ? Math.max(v ? 4 : 0, Math.min(100, Math.round(v / of * 100))) : 0}%"></i></span>${sub ? `<span class="bs" style="margin-top:3px">${esc(sub)}</span>` : ""}`;
     // Call Your Shot as three tiles: last month, this month, next month.
     const mo3 = p => { const now = new Date(), tiles = [-1, 0, 1].map(k => { const dt = new Date(now.getFullYear(), now.getMonth() + k, 1), mm = dt.getFullYear() === p.year ? (p.months || []).find(x => x.m === dt.getMonth() + 1) : null;
         return `<span class="${mm && mm.done ? "d" : mm && mm.due ? "due" : ""}" title="${dt.toLocaleDateString(undefined, {month: "long", year: "numeric"})}"><b>${dt.toLocaleDateString(undefined, {month: "short"})}</b>${mm && mm.done ? "✓" : mm && mm.due ? "due" : "–"}</span>`; });
@@ -5079,7 +5079,7 @@ async function paneBinder(pane){
       ${team.reps.map(r => { const e = sec(r, "earn"), m = sec(r, "money"), a = r.accounts || {};
         return `<button type="button" class="bind-row" data-rep="${r.id}">
           <span><span style="font-weight:800;font-size:16px;display:block">${esc(r.name)}</span><span class="muted" style="font-size:13px">${esc(r.team_code || "")}</span></span>
-          ${cell("Last practice", (n => `<span class="bv ${n == null ? "bz" : n > 7 ? "pr" : n <= 1 ? "pg" : ""}">${esc(bAgo(r.last))}</span>`)(r.last ? Math.floor((Date.now() - new Date(r.last)) / 864e5) : null))}
+          ${cell("Last practice", (n => `<span class="bv ${n == null ? "pr" : n <= 0 ? "pg" : n <= 2 ? "pa" : "pr"}">${esc(bAgo(r.last))}</span>`)(r.last ? Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(r.last).setHours(0, 0, 0, 0)) / 864e5) : null))}
           ${cell("Practice this week", (x => x && !x.training ? pcell(x.practice_week.done, x.practice_week.of, x.practice_week.done >= x.practice_week.of ? "pg" : x.practice_week.done ? "pa" : "pr", `${r.scored_30d} scored in 30 days`) : `<span><span class="bv">${r.scored_7d}</span> <span class="bo">scored</span></span><span class="bs">${r.scored_30d} in 30 days${x && x.training ? " · in training" : ""}</span>`)(r.expect))}
           ${cell("Accounts practiced", !r.practice_rate || r.practice_rate.percent == null ? dash : pcell(r.practice_rate.practices, r.practice_rate.assessments, r.practice_rate.percent >= 100 ? "pg" : r.practice_rate.practices ? "pa" : "pr"))}
           ${cell("Earn the 305 passed", e ? pcell(e.passed, e.of, e.passed >= e.of ? "pg" : "pa") : dash)}
