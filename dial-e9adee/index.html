@@ -5035,22 +5035,29 @@ async function paneBinder(pane){
   // The month's numbers with pace in every column (Kevin, 2026-12-30): the count so far over the month's target, colored by
   // whether it keeps up with what has been entered. Touches 75 and calls 35 a working day; the rest from the rep's plan.
   const ACT_GROUPS = [["Prospecting", 2], ["Sales activity", 4], ["Results", 2], ["Paperwork to match", 2]];
-  const wkCell = (v, x, key) => { const t = x && x.targets ? x.targets[key] : null;
+  // Colors are against the standard itself, not a running pace (Kevin, 2026-12-30). Touches and calls: the average per working
+  // day entered, against 75 and 35. Discovery calls: at the goal or more is green, from five-eighths of it (5 to 7 against 8) amber,
+  // under that red. Everything else with a goal: at or above green, none red, anything between amber.
+  const wkCell = (v, x, key) => { const t = x && x.targets ? x.targets[key] : null, n = Number(v);
     if (v == null) return `<span class="wkc z">–</span>`;
-    if (t == null || !x.covered) return `<span class="wkc n">${Number(v).toLocaleString()}${t != null ? `<small>of ${Number(t).toLocaleString()}</small>` : ""}</span>`;
-    const due = t * x.covered / x.days, tone = v >= due ? "g" : v >= due * 0.6 ? "a" : "r";
-    return `<span class="wkc ${tone}" title="Expected by now: ${Math.round(due * 10) / 10}">${Number(v).toLocaleString()}<small>of ${Number(t).toLocaleString()}</small></span>`; };
+    if (key === "touches" || key === "calls"){
+      if (t == null || !x.covered) return `<span class="wkc n">${n.toLocaleString()}<small>total</small></span>`;
+      const std = Math.round(t / x.days), avg = n / x.covered, tone = avg >= std ? "g" : avg >= std * 0.625 ? "a" : "r";
+      return `<span class="wkc ${tone}" title="${n.toLocaleString()} over ${x.covered} working days">${Math.round(avg).toLocaleString()}<small>a day · of ${std}</small></span>`; }
+    if (t == null) return `<span class="wkc n">${n.toLocaleString()}</span>`;
+    const tone = n >= t ? "g" : key === "dc_done" ? (n >= t * 0.625 ? "a" : "r") : n > 0 ? "a" : "r";
+    return `<span class="wkc ${tone}">${n.toLocaleString()}<small>of ${Number(t).toLocaleString()}</small></span>`; };
   const wkGap = (logged, done, gap) => logged == null ? `<span class="wkc z">–</span>` : gap > 0 ? `<span class="wkc r">${done} of ${logged}<small>${gap} missing</small></span>` : gap < 0 ? `<span class="wkc a">${done} of ${logged}<small>${-gap} extra · check</small></span>` : `<span class="wkc g">${logged ? `${done} of ${logged}` : "✓"}${logged ? "<small>✓</small>" : ""}</span>`;
   const actTeam = () => [0, 1].map(i => { const rows = team.reps.filter(r => r.activity && r.activity[i] && r.activity[i].status); if (!rows.length) return "";
     const A = rows[0].activity[i], same = rows.every(r => r.activity[i].status === A.status && r.activity[i].weeks === A.weeks), X = r => r.expect && r.expect.months ? r.expect.months[i] : null, any = rows.map(X).find(Boolean);
     return `<div class="card" style="padding:0;overflow:hidden"><div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end;padding:14px 16px 10px"><div><div style="font-weight:800;font-size:17px">${esc(A.label)}: weekly numbers</div>
-        <div class="muted" style="font-size:13px;line-height:1.45">${any ? `Each cell is the month so far over the month's target. ${A.status === "final" ? "The month is closed, so color is the full month against target." : `Color is pace for what has been entered: ${any.covered} of ${any.days} working days.`}` : "Entered by the District Administrator."}</div></div>${same ? actState(A) : ""}</div>
+        <div class="muted" style="font-size:13px;line-height:1.45">${any ? `Touches and calls are the average a day over the ${any.covered} working day${any.covered === 1 ? "" : "s"} entered, against the standard. Everything else is the month so far over the month's goal.` : "Entered by the District Administrator."}</div></div>${same ? actState(A) : ""}</div>
       <div class="scroll-x"><table class="wkn"><colgroup><col style="width:18%">${ACT_COLS.map(() => "<col>").join("")}<col style="width:10.5%"><col style="width:10.5%">${same ? "" : `<col style="width:12%">`}</colgroup>
         <thead><tr><th rowspan="2">Rep</th>${ACT_GROUPS.map(g => `<th class="grp" colspan="${g[1]}">${g[0]}</th>`).join("")}${same ? "" : `<th rowspan="2"></th>`}</tr>
           <tr>${ACT_COLS.map(c => `<th>${c[1]}</th>`).join("")}<th>Assessments<small>of DCs logged</small></th><th>Critical Needs<small>of BPs</small></th></tr></thead>
         <tbody>${rows.map(r => { const c = r.activity[i].coverage, x = X(r);
           return `<tr><td><span style="font-weight:800;font-size:15px">${esc(r.name)}</span>${r.expect && r.expect.training ? `<span class="muted" style="font-size:12px;display:block">In New BPA Training</span>` : ""}</td>${ACT_COLS.map(k => `<td>${wkCell(actVal(r.activity[i], k[0]), x, k[0])}</td>`).join("")}<td>${c ? wkGap(c.dc_total, c.assessments, c.dc_gap) : `<span class="wkc z">–</span>`}</td><td>${c ? wkGap(c.bp, c.needs, c.bp_gap) : `<span class="wkc z">–</span>`}</td>${same ? "" : `<td>${actState(r.activity[i])}</td>`}</tr>`; }).join("")}</tbody></table></div>
-      <div class="faint" style="font-size:13px;line-height:1.45;padding:8px 16px 12px">Entered by the District Administrator. Targets: 75 touches and 35 calls a working day; discovery calls, business profiles and SAMs from each rep's Call Your Shot plan, never under 8, 2 and 1 a month. Nothing is expected of a rep in New BPA Training. Every discovery call logged should have a completed Opportunity Assessment, and every business profile a Critical Needs Analysis.</div></div>`; }).join("");
+      <div class="faint" style="font-size:13px;line-height:1.45;padding:8px 16px 12px">Entered by the District Administrator. Standards: 75 touches and 35 calls a working day. Goals for discovery calls, business profiles and SAMs come from each rep's Call Your Shot plan, never under 8, 2 and 1 a month. Green is at the standard or goal. Discovery calls are amber from 5 of 8 and red below. Everything else is red at zero and amber in between. Nothing is expected of a rep in New BPA Training. Every discovery call logged should have a completed Opportunity Assessment, and every business profile a Critical Needs Analysis.</div></div>`; }).join("");
   const actRep = d => { const months = (d.activity || []).filter(a => a.status); if (!months.length) return "";
     return `<div class="card stack" style="gap:14px"><div style="font-size:17px;font-weight:800">Weekly numbers</div>
       ${months.map(a => `<div class="stack" style="gap:10px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span style="font-weight:800;font-size:15px">${esc(a.label)}</span>${actState(a)}</div>
