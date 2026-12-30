@@ -1127,18 +1127,19 @@ async function renderResearch(id){
 // Assessment from it; they can't run it again and it doesn't use one of their daily targets.
 async function researchAssign(box, rid, toId, toName, onChange){
   if (!box) return;
-  let reps = []; try { reps = await api("/api/research/team/reps"); } catch(e){ box.remove(); return; }
+  let reps = []; try { reps = await handoffReps(); } catch(e){ box.remove(); return; }
   const draw = () => {
     box.innerHTML = `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
       <div style="font-size:14px;font-weight:700;flex:0 0 auto">${toId ? `Assigned to <span style="color:var(--green-t)">${esc(toName || "a rep")}</span>` : "Assign to a rep"}</div>
-      <div style="flex:1 1 180px;max-width:260px"><select data-asel aria-label="Rep">${[`<option value="">Choose a rep</option>`].concat(reps.filter(x => x.id !== toId).map(x => `<option value="${x.id}">${esc(x.name)}</option>`)).join("")}</select></div>
+      <div style="flex:1 1 180px;max-width:260px"><select data-asel aria-label="Rep">${[`<option value="">Choose a rep</option>`].concat(reps.filter(x => x.id !== toId).map(x => `<option value="${x.id}">${esc(x.label || x.name)}</option>`)).join("")}</select></div>
       <button class="btn small" type="button" data-ago style="width:auto" disabled>${toId ? "Reassign" : "Assign"}</button>
       ${toId ? `<button class="btn ghost small" type="button" data-aback style="width:auto">Take it back</button>` : ""}</div>
       <div class="muted" data-amsg style="font-size:13px;line-height:1.45;margin-top:6px">${toId ? "It is in their Account Researcher under Assigned to you." : "They'll see it in their Account Researcher under Assigned to you, with these notes and the Start an Opportunity Assessment button. It doesn't use one of their daily targets, and they can't run it again."}</div>`;
     const sel = box.querySelector("[data-asel]"), goBtn = box.querySelector("[data-ago]"), back = box.querySelector("[data-aback]"), msg = box.querySelector("[data-amsg]");
     sel.onchange = () => { goBtn.disabled = !sel.value; };
     const send = async (uid) => { goBtn.disabled = true; if (back) back.disabled = true;
-      try { const d = await api(`/api/research/team/${rid}/assign`, {body: {user_id: uid}}); toId = d.assigned_to; toName = d.assigned_name || ""; if (onChange) onChange(toId, toName); draw(); }
+      try { const d = await api(`/api/research/team/${rid}/assign`, {body: {user_id: uid}}); toId = d.assigned_to; toName = d.assigned_name || ""; if (onChange) onChange(toId, toName); draw();
+        if (d.moved && d.moved.length > 1){ const m2 = box.querySelector("[data-amsg]"); if (m2) m2.textContent = `Moved with it: ${d.moved.filter(x => x !== "research").join(", ")}.`; } }
       catch(e){ if (e.message === "signed out") return; msg.innerHTML = `<span style="color:var(--red-t)">${esc(e.message)}</span>`; goBtn.disabled = !sel.value; if (back) back.disabled = false; } };
     goBtn.onclick = () => send(Number(sel.value));
     if (back) back.onclick = () => send(null);
@@ -1278,16 +1279,19 @@ async function renderOaNew(){
 async function renderOa(id){
   const pane = pageShell({wide: true, brand: "Opportunity Assessment", back: {label: "Opportunity Assessments", hash: "#/oa"}});
   await fill(pane, async () => oaDraw(pane, await api("/api/oa/" + id)));
-  reassignCard(pane, `/api/oa/${id}/reassign`, "The assessment, its Discovery practice meeting, its Critical Needs Analysis and the research match move together.");
+  reassignCard(pane, `/api/oa/${id}/reassign`, "The whole account moves: the research, the assessment, its Discovery practice meeting, the Critical Needs Analysis, the Plan Mapper report and the research match. Practice sessions already scored stay with whoever ran them.");
 }
 // Managers only (Kevin, 2026-12-27): hand an account you ran to the rep who owns it. It then counts as theirs everywhere.
+// Who an account can be handed to: the reps on the team picked in Coaching (Kevin, 2026-12-30). With "All teams" picked, every rep, each with their team.
+function handoffReps(){ const sel = ME && ME.super_admin ? store.get("dial_team") : null, one = sel && sel !== "all";
+  return api("/api/research/team/reps" + (one ? `?team=${encodeURIComponent(sel)}` : "")).then(list => list.map(r => ({...r, label: r.name + (ME.super_admin && !one && r.team ? " · " + r.team : "")}))); }
 async function reassignCard(pane, path, what){
   if (!ME || ME.role !== "admin" || !pane.isConnected) return;
-  let reps; try { reps = await api("/api/research/team/reps"); } catch(e){ return; }
+  let reps; try { reps = await handoffReps(); } catch(e){ return; }
   if (!reps.length || !pane.isConnected || document.getElementById("rscard")) return;
   pane.after(h(`<div class="card stack" style="gap:10px" id="rscard"><div><div style="font-weight:800;font-size:16px">Hand this account to a rep</div>
       <div class="muted" style="font-size:14px;line-height:1.5">${esc(what)} It keeps its dates and counts as theirs from then on.</div></div>
-    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="min-width:220px"><label for="rsto">Rep</label><select id="rsto"><option value="">Pick a rep</option>${reps.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("")}</select></div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="min-width:220px"><label for="rsto">Rep</label><select id="rsto"><option value="">Pick a rep</option>${reps.map(r => `<option value="${r.id}">${esc(r.label || r.name)}</option>`).join("")}</select></div>
       <button type="button" class="btn ghost small" id="rsgo" style="height:48px" disabled>Reassign</button></div>
     <div class="muted" style="font-size:14px" id="rsmsg" role="status"></div></div>`).firstElementChild);
   const sel = document.getElementById("rsto"), go1 = document.getElementById("rsgo"), msg = document.getElementById("rsmsg");
