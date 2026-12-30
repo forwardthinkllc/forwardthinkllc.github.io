@@ -935,7 +935,8 @@ async function renderHub(){
       if (NEW){
         const open = earnList.filter(p => !passed(p)), done = earnList.filter(passed);
         return `<section class="stage s-earn">${earnPanel()}<div class="rows">${open.map(p => pracRow(p, {next: p === upNext, train: true})).join("") || `<div class="card" style="font-size:15px">Every training is passed.</div>`}
-            ${done.length ? `<div class="muted" style="font-size:14px;padding:2px 4px">Passed: ${esc(done.map(p => p.short || p.name).join(", "))}.</div>` : ""}</div></section>`
+            ${done.length ? `<div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:15px">Passed · ${done.length}</div><div class="muted" style="font-size:13px;line-height:1.45">Locked, so they can't be taken again. Open one to read the training again or see your results.</div>
+              ${done.map(p => `<a href="#/p/${p.id}" style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none"><span style="font-weight:700"><span aria-hidden="true" style="color:var(--green-t)">✓</span> ${esc(p.short || p.name)}</span><span class="btn ghost small" style="width:auto">Review</span></a>`).join("")}</div>` : ""}</div></section>`
           + STAGES.filter(s => !s.person && stageList(s).length).map(s => `<section class="stage s-${s.id} shut" style="opacity:.55"><div class="stage-panel" style="cursor:default"><h2>${esc(s.title)}</h2><div class="stage-tag">${esc(s.tag)}</div><div style="margin-left:auto;font-size:13px;font-weight:800">Opens after training</div></div></section>`).join("");
       }
       return STAGES.filter(s => s.person ? ME.super_admin : true).map(s => { const all = stageList(s).filter(p => p.available || s.person); if (!all.length) return "";
@@ -1735,11 +1736,12 @@ async function paneTabPractice(pane, practice){
     if (e.code === "training_passed"){   // an Earn the 305 training: the first pass completes it and locks it
       pane.replaceChildren(h(`<div class="card stack" style="gap:12px;align-items:flex-start;border-color:var(--green-line);background:var(--green-bg)">
         <div style="font-size:22px;font-weight:800;color:var(--green-t)"><span aria-hidden="true">✓</span> Passed</div>
-        <div style="font-size:16px;line-height:1.5">${esc(practiceName(practice))} is complete and locked. Your results are on the History tab.</div>
+        <div style="font-size:16px;line-height:1.5">${esc(practiceName(practice))} is complete and locked, so it can't be taken again. The training itself is below to read whenever you want, and your results are on the History tab.</div>
         <div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="capgo">Back to your trainings</button><button type="button" class="btn ghost" id="caphist">See your results</button></div></div>`));
       document.getElementById("capgo").onclick = () => go(isPnlCall(practice) ? pnlHome(practice) : "#/");
       document.getElementById("caphist").onclick = () => go(`#/p/${practice}/history`);
-      if (isQuiz(practice)) addStudy(pane, practice, false);     // the material stays available after they pass
+      if (isQuiz(practice)) addStudy(pane, practice, true);     // the material stays available after they pass
+      else addReview(pane, practice);
       return;
     }
     if (e.code !== "target_reached") throw e;
@@ -2175,6 +2177,36 @@ function gatePanel(r){
 // What the rep reads before the try. It comes from the practice server (the same files the try is built from), only for
 // people who have the training, and never ships in this page. The study sheet is the same material as a PDF.
 const STUDY_SHEET = {traits: "What a Good Prospect Looks Like - Study Sheet.pdf", whybuy: "Why Our Clients Become Clients - Study Sheet.pdf"};
+// A passed training, to read again (Kevin, 2026-12-30): every training screen, one at a time, and the document it was built
+// from. Nothing to answer and nothing to record, so nothing is run again. It stays until they pass out of New BPA Training.
+async function addReview(pane, practice){
+  let d; try { d = await api(`/api/study/${encodeURIComponent(practice)}/review`); } catch(e){ return; }      // an older server, or not theirs any more: the card above stands on its own
+  if (!pane.isConnected || !d || d.kind !== "lesson") return;
+  const all = []; (d.sections || []).forEach(sec => (sec.screens || []).forEach(x => all.push({...x, chapter: sec.title})));
+  if (!all.length) return;
+  const box = h(`<div class="stack" style="gap:12px" id="reviewbox"></div>`).firstElementChild; pane.append(box);
+  let page = 0;
+  const draw = () => { const x = all[page], last = page === all.length - 1;
+    box.replaceChildren(h(`<div><div class="eyebrow" style="color:var(--pink-t)">${esc(d.title)}${x.chapter ? " · " + esc(x.chapter) : ""} · read again · ${page + 1} of ${all.length}</div>
+        <div aria-hidden="true" style="height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden"><div style="height:100%;width:${Math.round((page + 1) / all.length * 100)}%;background:var(--stage, var(--pink))"></div></div></div>
+      <div class="card stack" style="gap:14px">
+        <h2 style="margin:0;font-size:26px;font-weight:800;line-height:1.15">${esc(x.title || "")}</h2>
+        <div style="font-size:17px;line-height:1.5;color:var(--text2)">${esc(x.lead || "")}</div>
+        ${(x.stats || []).length ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">${x.stats.map(t => `<div style="padding:12px 14px;border-radius:12px;background:var(--surface2)"><div style="font-size:30px;font-weight:800;line-height:1.1;color:var(--pink-t)">${esc(t.n)}</div><div style="font-size:14px;line-height:1.4;color:var(--text2);margin-top:4px">${esc(t.label)}</div></div>`).join("")}</div>` : ""}
+        ${(x.points || []).map(p => `<div style="font-size:16px;line-height:1.5;display:grid;grid-template-columns:12px minmax(0,1fr);gap:8px"><span aria-hidden="true" class="muted">·</span><span>${esc(p)}</span></div>`).join("")}
+      </div>
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">${page ? `<button class="btn ghost" type="button" id="rvback">Back</button>` : ""}${last ? "" : `<button class="btn" type="button" id="rvnext">Next</button>`}
+        ${d.sheet ? `<button type="button" class="btn ghost small" id="rvdl">${esc(d.sheet.label)}</button>` : ""}<span class="faint" id="rvmsg" style="font-size:13px">${last ? "That's the whole training." : ""}</span></div>`));
+    const b = document.getElementById("rvback"), n = document.getElementById("rvnext"), dl = document.getElementById("rvdl"), go2 = k => { page += k; draw(); box.scrollIntoView({behavior: "smooth", block: "start"}); };
+    if (b) b.onclick = () => go2(-1); if (n) n.onclick = () => go2(1);
+    if (dl) dl.onclick = async () => { const msg = document.getElementById("rvmsg"), was = dl.textContent; dl.disabled = true; dl.textContent = "Preparing…";
+      try { const res = await fetch(API + "/api/study/" + encodeURIComponent(practice) + "/sheet", {headers: {"Authorization": "Bearer " + TOKEN}});
+        if (!res.ok) throw new Error("Couldn't get the file.");
+        const url = URL.createObjectURL(await res.blob()), a = document.createElement("a"); a.href = url; a.download = d.sheet.name || "Training.pdf"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); }
+      catch(e){ msg.textContent = e.message === "Failed to fetch" ? "Can't reach the practice line. It may be offline." : e.message; msg.style.color = "var(--red-t)"; }
+      finally { dl.disabled = false; dl.textContent = was; } }; };
+  draw();
+}
 function addStudy(pane, practice, open, before){
   const box = document.createElement("details");
   box.className = "card"; box.id = "studybox"; box.open = !!open;
