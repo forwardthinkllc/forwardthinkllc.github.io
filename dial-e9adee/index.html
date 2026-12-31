@@ -844,7 +844,7 @@ async function loyaltyRep(el){
 // Managers and the District Administrator: enter an event, correct it, and see what came of each one.
 async function paneLoyaltyAdmin(pane){
   const pick = ME.super_admin ? store.get("dial_team") : null, Q = pick && pick !== "all" ? `?team=${encodeURIComponent(pick)}` : "";
-  let S, MSG = "", EDIT = null;
+  let S, MSG = "", EDIT = null, ADD = false, ARCH = false, COPY = false;
   try { S = await api("/api/da/net/loyalty" + Q); }
   catch(e){ if (e.message === "signed out") throw e; pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">${esc(/not found/i.test(e.message) ? "Loyalty Events turn on with the practice server's next restart." : e.message)}</div>`)); return; }
   const td = "padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left", th = td + ";font-size:11px;color:var(--faint);background:var(--surface2)";
@@ -857,7 +857,8 @@ async function paneLoyaltyAdmin(pane){
       <button type="button" class="btn ghost small" data-gdrop aria-label="Remove this guest">Remove</button></div>`;
   function draw(){
     const ev = EDIT != null ? S.events.find(e => e.id === EDIT) : null;
-    const rows = S.events.map(e => { const c = e.counts, late = e.past && !e.marked;
+    const isDA = ME && ME.role === "da", showForm = isDA || ev || ADD;      // a manager reads; the form opens only when they ask for it
+    const row = e => { const c = e.counts, late = e.past && !e.marked;
       return `<tr><td style="${td}"><span style="font-size:12px;font-weight:800;color:var(--blue-t)">${esc(netDay(e.day))}${e.time ? " · " + esc(e.time) : ""}</span><br><strong>${esc(e.title)}</strong><div class="muted" style="font-size:12.5px">${esc(e.venue)}</div>
           <details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--blue-t)">Guests and referrals</summary><div style="font-size:13.5px;line-height:1.6;margin-top:4px">
             ${e.guests.map(g => `<div>${g.attended == null ? "" : g.attended ? `<span style="color:var(--green-t);font-weight:800">✓</span> ` : `<span class="muted">✗</span> `}${esc(g.name)} · ${esc(loyRole(S, g.role))}${g.company ? " · " + esc(g.company) : ""}${g.opened ? ` · <span style="color:var(--green-t);font-weight:700">followed up</span>` : g.attended == null ? "" : ` · <span style="color:var(--red-t);font-weight:700">no follow-up yet</span>`}</div>`).join("")}
@@ -865,11 +866,13 @@ async function paneLoyaltyAdmin(pane){
         <td style="${td}">${esc(e.rep)}${e.cohost ? `<br>${esc(e.cohost)}<div class="muted" style="font-size:12px">Follow-up: ${esc(e.owner.split(" ")[0])}</div>` : ""}</td>
         <td style="${td}">${late ? `<span style="color:var(--red-t);font-weight:800">Not marked</span>` : e.marked ? `${c.attended} of ${c.guests}` : `<span class="muted">Upcoming · ${c.guests}</span>`}</td>
         <td style="${td}">${e.marked ? `<strong style="color:${c.followed >= c.guests ? "var(--green-t)" : c.followed ? "var(--amber-t)" : "var(--red-t)"}">${c.followed} of ${c.guests}</strong>` : ""}</td>
-        <td style="${td}"><strong>${c.referrals}</strong></td><td style="${td}"><a href="#" data-edit="${e.id}" style="font-weight:700">Edit</a></td></tr>`; }).join("");
+        <td style="${td}"><strong>${c.referrals}</strong></td><td style="${td}"><a href="#" data-edit="${e.id}" style="font-weight:700">Edit</a></td></tr>`; };
+    const live = S.events.filter(e => !e.archived), old = S.events.filter(e => e.archived);
+    const table = list => `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px;background:var(--surface);border:1px solid var(--line)"><tr>${["Event", "Host", "Attended", "Followed up", "Referrals", ""].map(x => `<th style="${th}">${x}</th>`).join("")}</tr>${list.map(row).join("")}</table></div>`;
     pane.replaceChildren(h(`<div class="stack" style="gap:20px">
-      <div class="muted" style="font-size:15px;line-height:1.5;max-width:760px">${esc(S.team)} Loyalty Events. Enter the event and its guests here. The rep marks who came and the referrals guests committed to, then sends each guest the follow-up the page writes. Separate from the networking calendar.</div>
+      <div class="muted" style="font-size:15px;line-height:1.5;max-width:760px">${esc(S.team)} Loyalty Events. ${isDA ? "Enter the event and its guests here. The rep marks who came and the referrals guests committed to, then sends each guest the follow-up the page writes." : "Entered by the District Administrator. The rep marks who came, adds the referrals guests committed to, and sends each follow-up."} Separate from the networking calendar.</div>
       ${MSG ? `<div class="card" role="status" style="font-weight:700;font-size:15px;border-left:6px solid #7A3E65">${esc(MSG)}</div>` : ""}
-      <form class="card stack" id="loyform" style="gap:10px;order:${ME && ME.role === "da" || ev ? 1 : 2}" novalidate autocomplete="off"><div style="font-size:18px;font-weight:800">${ev ? "Correct this event" : "Enter an event"}</div>
+      <form class="card stack${showForm ? "" : " hidden"}" id="loyform" style="gap:10px;order:${isDA || ev ? 1 : 2}" novalidate autocomplete="off"><div style="font-size:18px;font-weight:800">${ev ? "Correct this event" : "Enter an event"}</div>
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="flex:1 1 180px"><label for="lyrep">Rep</label><select id="lyrep">${opts(S.reps, ev && ev.rep_id, "Pick the rep")}</select></div>
           <div style="flex:1 1 180px"><label for="lyco">Co-host (optional)</label><select id="lyco">${opts(S.reps, ev && ev.cohost_id, "None")}</select></div>
           <div style="flex:1 1 180px" id="lyownbox"><label for="lyown">Who owns the follow-up</label><select id="lyown"></select></div></div>
@@ -880,12 +883,13 @@ async function paneLoyaltyAdmin(pane){
         <div id="lyguests" class="stack" style="gap:8px">${(ev ? ev.guests : [null]).map(guestRow).join("")}</div>
         <div class="row" style="gap:12px;flex-wrap:wrap;align-items:center"><button type="button" class="btn ghost small" id="lyadd">Add a guest</button><button type="submit" class="btn small">${ev ? "Save" : "Enter the event"}</button>
           ${ev ? `<button type="button" class="btn ghost small" id="lycancel">Cancel</button><a href="#" id="lygone" style="font-weight:700;font-size:13px;color:var(--red-t)">Take this event off the list</a>` : ""}<span id="lyerr" role="alert" style="color:var(--red-t);font-weight:700;font-size:14px"></span></div></form>
-      <div style="order:${ME && ME.role === "da" || ev ? 2 : 1}"><div style="font-size:18px;font-weight:800">Events</div><div class="muted" style="font-size:13px;margin:2px 0 8px">The last 120 days and everything coming up. A guest counts as followed up when their email was opened in Outlook.</div>
-        ${S.events.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px;background:var(--surface);border:1px solid var(--line)"><tr>${["Event", "Host", "Attended", "Followed up", "Referrals", ""].map(x => `<th style="${th}">${x}</th>`).join("")}</tr>${rows}</table></div>` : `<div class="card" style="font-size:15px">No Loyalty Events entered yet.</div>`}</div>
-      ${S.can_copy ? `<form class="card stack" id="lycopy" style="gap:10px;order:3"><div style="font-size:18px;font-weight:800">The wording every email uses</div>
+      <div style="order:${isDA || ev ? 2 : 1}"><div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div style="font-size:18px;font-weight:800">Events</div>${showForm ? "" : `<button type="button" class="btn ghost small" id="lyopen">Enter an event</button>`}</div><div class="muted" style="font-size:13px;margin:2px 0 8px">Upcoming and open events. An event leaves this list the day after every guest is followed up, and moves to the archive. A guest counts as followed up when their email was opened in Outlook.</div>
+        ${live.length ? table(live) : `<div class="card muted" style="font-size:15px">${S.events.length ? "Nothing open. Every event is followed up and in the archive." : isDA ? "No Loyalty Events entered yet." : "No Loyalty Events yet. The District Administrator enters them."}</div>`}
+        ${old.length ? `<details id="lyarch" style="margin-top:14px"${ARCH ? " open" : ""}><summary style="cursor:pointer;font-size:15px;font-weight:800">Archive report <span class="muted" style="font-weight:600;font-size:13px">${old.length} event${old.length === 1 ? "" : "s"} fully followed up · ${old.reduce((t, e) => t + e.counts.attended, 0)} of ${old.reduce((t, e) => t + e.counts.guests, 0)} guests attended · ${(n => n + (n === 1 ? " referral" : " referrals"))(old.reduce((t, e) => t + e.counts.referrals, 0))}</span></summary><div style="margin-top:8px">${table(old)}</div></details>` : ""}</div>
+      ${S.can_copy ? `<details style="order:3" id="lycopybox"${COPY ? " open" : ""}><summary style="cursor:pointer;font-size:15px;font-weight:800">The wording every email uses <span class="muted" style="font-weight:600;font-size:13px">open to change it</span></summary><form class="card stack" id="lycopy" style="gap:10px;margin-top:8px">
         <div><label for="lywho">Who to look for</label><textarea id="lywho" rows="3" maxlength="700">${esc(S.copy.who)}</textarea></div>
         <div><label for="lyintro">The introduction a guest can forward. Keep [Rep] and [Company Name]: they are filled in for each email.</label><textarea id="lyintro" rows="4" maxlength="900">${esc(S.copy.intro)}</textarea></div>
-        <div><button type="submit" class="btn ghost small">Save the wording</button></div></form>` : ""}</div>`));
+        <div><button type="submit" class="btn ghost small">Save the wording</button></div></form></details>` : ""}</div>`));
     const q = s => pane.querySelector(s), box = q("#lyguests"), err = t => { q("#lyerr").textContent = t; };
     const owners = keepCur => { const r = q("#lyrep"), c = q("#lyco"), o = q("#lyown"), cur = keepCur ?? o.value;
       q("#lyownbox").style.display = c.value && c.value !== r.value ? "" : "none";
@@ -898,7 +902,10 @@ async function paneLoyaltyAdmin(pane){
       const guests = [...box.querySelectorAll("[data-grow]")].map(r => ({id: r.dataset.id ? +r.dataset.id : null, name: r.querySelector('[data-k="name"]').value.trim(), role: r.querySelector('[data-k="role"]').value, company: r.querySelector('[data-k="company"]').value.trim(), email: r.querySelector('[data-k="email"]').value.trim()})).filter(g => g.name);
       const body = {rep_id: +q("#lyrep").value || 0, cohost_id: +q("#lyco").value || null, owner_id: +q("#lyown").value || null, title: q("#lytitle").value.trim(), day: q("#lyday").value, time: q("#lytime").value.trim(), venue: q("#lyvenue").value.trim(), guests};
       if (!body.rep_id) return err("Pick the rep."); if (body.title.length < 3) return err("Give the event a title."); if (!body.day) return err("Pick the date."); if (!guests.length) return err("Add at least one guest.");
-      try { const r = await api("/api/da/net/loyalty" + (ev ? "/" + ev.id : "") + Q, {method: ev ? "PUT" : "POST", body}); S = r; MSG = r.message || ""; EDIT = null; draw(); } catch(e){ if (e.message === "signed out") throw e; err(e.message); } };
+      try { const r = await api("/api/da/net/loyalty" + (ev ? "/" + ev.id : "") + Q, {method: ev ? "PUT" : "POST", body}); S = r; MSG = r.message || ""; EDIT = null; ADD = false; draw(); } catch(e){ if (e.message === "signed out") throw e; err(e.message); } };
+    if (q("#lyopen")) q("#lyopen").onclick = () => { ADD = true; MSG = ""; draw(); q("#loyform").scrollIntoView({block: "start"}); q("#lyrep").focus(); };
+    if (q("#lyarch")) q("#lyarch").ontoggle = () => { ARCH = q("#lyarch").open; };
+    if (q("#lycopybox")) q("#lycopybox").ontoggle = () => { COPY = q("#lycopybox").open; };
     if (ev){ q("#lycancel").onclick = () => { EDIT = null; MSG = ""; draw(); };
       q("#lygone").onclick = async x => { x.preventDefault(); if (!confirm(`Take "${ev.title}" off the list? It comes off the rep's page too.`)) return;
         try { const r = await api(`/api/da/net/loyalty/${ev.id}/remove` + Q, {method: "POST", body: {}}); S = r; MSG = r.message || ""; EDIT = null; draw(); } catch(e){ if (e.message === "signed out") throw e; err(e.message); } }; }
