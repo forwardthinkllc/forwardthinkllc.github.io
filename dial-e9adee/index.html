@@ -59,6 +59,10 @@ label{font-size:13px;font-weight:600;color:var(--text2);display:block;margin-bot
 .btn.danger{background:transparent;border:1px solid var(--red-line);color:var(--red-t)}
 .err{background:var(--red-bg);color:var(--red-t);border-radius:12px;padding:12px 14px;font-size:14px}
 .note{background:var(--blue-bg);color:var(--text2);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.45}
+/* Every word capitalized in header lines, menus, tabs and table headers (Kevin, 2026-12-31). Sentences stay sentences:
+   a heading that is a sentence or a quote carries class "sent", and the small notes inside a header are left alone. */
+h1,h2,h3,h4,th,summary,.tabs button,.subtabs button,.amenu button,.ahead,.ttl{text-transform:capitalize}
+h1.sent,h2.sent,h3.sent,h4.sent,th small,th .faint,th .muted,summary span,summary small,.tabs .pill,.subtabs .pill,.stage-sub{text-transform:none}
 .tabs{display:flex;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px}
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:1 0 auto;padding:0 12px;white-space:nowrap;height:40px;border:none;border-radius:10px;background:transparent;color:var(--muted);font-weight:700;font-size:14px}
@@ -804,12 +808,12 @@ async function loyaltyRep(el){
         <span class="row" style="gap:10px;align-items:center"><a href="#" data-peek="${g.id}" style="font-size:13px;font-weight:700">${SHOW === g.id ? "Hide the email" : "Read the email"}</a><a class="btn small" href="${esc(prosOutlook(g.mail))}" target="_blank" rel="noopener" data-mail="${g.id}" style="background:var(--stage);border-color:var(--stage);color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center">Open in Outlook</a></span></div>
         ${SHOW === g.id ? `<div style="margin-top:8px;padding:12px 14px;background:var(--surface2);border-radius:10px;font-size:14px;line-height:1.5;white-space:pre-wrap"><strong>${esc(g.mail.subject)}</strong>\n\n${esc(g.mail.body)}</div>` : ""}</div>`).join("") : "";
     return `<div class="card stack" style="gap:12px" data-ev="${e.id}">${who}
-      <div><div style="font-weight:800;font-size:15px;margin-bottom:6px">Who attended</div><div class="stack" style="gap:6px">${guests}</div>
+      <div><div style="font-weight:800;font-size:15px;margin-bottom:6px">Who Attended</div><div class="stack" style="gap:6px">${guests}</div>
         <div style="margin-top:8px"><button type="button" class="btn small" data-save="${e.id}" style="background:var(--stage);border-color:var(--stage);color:#fff">${e.marked ? "Save changes" : "Save who attended"}</button></div></div>
-      <div><div style="font-weight:800;font-size:15px">Committed referrals</div>${refs}
+      <div><div style="font-weight:800;font-size:15px">Committed Referrals</div>${refs}
         <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px"><div style="flex:2 1 170px"><label>Referral's name</label><input data-rn maxlength="80"></div><div style="flex:2 1 170px"><label>Company</label><input data-rc maxlength="80"></div>
           <div style="flex:2 1 170px"><label>From which guest</label><select data-rg><option value="">Pick the guest</option>${e.guests.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select></div><button type="button" class="btn ghost small" data-radd="${e.id}">Add</button></div></div>
-      ${e.marked ? `<div><div style="font-weight:800;font-size:15px">Follow-up emails</div><div class="muted" style="font-size:13px;margin-bottom:2px">One per guest, written for them. Outlook opens with the subject and message filled in. Read it, then send it yourself.</div>${mails}</div>` : `<div class="muted" style="font-size:13px">The follow-up emails appear once you save who attended.</div>`}</div>`;
+      ${e.marked ? `<div><div style="font-weight:800;font-size:15px">Follow-Up Emails</div><div class="muted" style="font-size:13px;margin-bottom:2px">One per guest, written for them. Outlook opens with the subject and message filled in. Read it, then send it yourself.</div>${mails}</div>` : `<div class="muted" style="font-size:13px">The follow-up emails appear once you save who attended.</div>`}</div>`;
   };
   const due = e => e.mine && (e.past || e.day === V.today) && (!e.marked || e.counts.followed < e.counts.guests);
   if (store.get("dial_home_jump") === "loyalty"){      // arrived from a Loyalty notice: open the event it is about and go to it
@@ -872,7 +876,7 @@ async function paneLoyaltyAdmin(pane){
     pane.replaceChildren(h(`<div class="stack" style="gap:20px">
       <div class="muted" style="font-size:15px;line-height:1.5;max-width:760px">${esc(S.team)} Loyalty Events. ${isDA ? "Enter the event and its guests here. The rep marks who came and the referrals guests committed to, then sends each guest the follow-up the page writes." : "Entered by the District Administrator. The rep marks who came, adds the referrals guests committed to, and sends each follow-up."} Separate from the networking calendar.</div>
       ${MSG ? `<div class="card" role="status" style="font-weight:700;font-size:15px;border-left:6px solid #7A3E65">${esc(MSG)}</div>` : ""}
-      <form class="card stack${showForm ? "" : " hidden"}" id="loyform" style="gap:10px;order:${isDA || ev ? 1 : 2}" novalidate autocomplete="off"><div style="font-size:18px;font-weight:800">${ev ? "Correct this event" : "Enter an event"}</div>
+      <form class="card stack${showForm ? "" : " hidden"}" id="loyform" style="gap:10px;order:${isDA || ev ? 1 : 2}" novalidate autocomplete="off"><div style="font-size:18px;font-weight:800">${ev ? "Correct This Event" : "Enter An Event"}</div>
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="flex:1 1 180px"><label for="lyrep">Rep</label><select id="lyrep">${opts(S.reps, ev && ev.rep_id, "Pick the rep")}</select></div>
           <div style="flex:1 1 180px"><label for="lyco">Co-host (optional)</label><select id="lyco">${opts(S.reps, ev && ev.cohost_id, "None")}</select></div>
           <div style="flex:1 1 180px" id="lyownbox"><label for="lyown">Who owns the follow-up</label><select id="lyown"></select></div></div>
@@ -969,7 +973,7 @@ async function netRep(el){
     draw();
   };
   const fbCard = e => `<div class="card stack" style="gap:10px;max-width:540px;border-left:6px solid var(--red)" data-fbcard="${e.id}"><div class="muted" style="font-size:14px">Tick what was true. Leave a box empty if it wasn't.</div>
-    ${[["attendance", "Good attendance"], ["connections", "Quality connections"], ["followups", "Follow ups booked"]].map(([k, l]) => `<label class="netchk"><input type="checkbox" data-k="${k}">${l}</label>`).join("")}
+    ${[["attendance", "Good Attendance"], ["connections", "Quality Connections"], ["followups", "Follow Ups Booked"]].map(([k, l]) => `<label class="netchk"><input type="checkbox" data-k="${k}">${l}</label>`).join("")}
     <div class="row" style="gap:12px;flex-wrap:wrap;align-items:center"><button type="button" class="btn small" data-fbsave="${e.id}">Save</button>
       <label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:600"><input type="checkbox" data-k="missed" style="width:18px;height:18px;padding:0">I didn't make it</label></div></div>`;
   function draw(){
@@ -981,7 +985,7 @@ async function netRep(el){
           <button type="button" class="btn small" data-csave="${c.id}" style="background:var(--stage);border-color:var(--stage);color:#fff">Save</button><button type="button" class="btn ghost small" data-cdrop="${c.id}">Give it up</button></div>` : "")).join("");
     const cap = V.community_limit, atCap = cap != null && n >= cap;
     const take = atCap ? `<div class="card" style="font-size:14.5px;line-height:1.5"><strong>You own ${n} communit${n === 1 ? "y" : "ies"}, the most you can.</strong> Give one up to take another, or ask Kevin to raise your limit.${V.taken.length ? `<div class="muted" style="font-size:13px;margin-top:4px">Already taken by others: ${esc(V.taken.map(t => `${t.name} (${t.by})`).join(", "))}.</div>` : ""}</div>`
-      : `<div class="card stack" style="gap:10px;font-size:14px"><div style="font-weight:800;font-size:15px">Take a community</div>
+      : `<div class="card stack" style="gap:10px;font-size:14px"><div style="font-weight:800;font-size:15px">Take A Community</div>
       <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="flex:1 1 230px"><label for="nctake">Community</label><select id="nctake"><option value="">Pick one</option>${V.available.map(c => `<option>${esc(c.name)}</option>`).join("")}<option value="__other">Other: type the name and website</option></select></div>
         <div style="flex:1 1 170px"><label for="ncsince">Membership start (optional)</label><input type="date" id="ncsince"></div>
         <button type="button" class="btn small" id="ncgo" style="background:var(--stage);border-color:var(--stage);color:#fff">Make it mine</button></div>
@@ -1086,7 +1090,7 @@ async function paneNetAdmin(pane){
       <div class="muted" style="font-size:15px;line-height:1.5;max-width:760px">${esc(S.team)} networking. Reps see events from today to six weeks past the most recent Monday; later ones wait here until then. A rep may hold ${S.limit} open-list events a week. Events in their own community, and events they add, do not count.</div>
       ${MSG ? `<div class="card" role="status" style="font-weight:700;font-size:15px;border-left:6px solid #46607A">${esc(MSG)}</div>` : ""}
       ${S.load ? `<div class="card between" style="gap:12px;flex-wrap:wrap;align-items:center"><div><strong>${S.load} event${S.load === 1 ? " is" : "s are"} ready to load.</strong><div class="muted" style="font-size:13px">The list found for this team. Nothing goes on the reps' page until you press this.</div></div><button type="button" class="btn small" id="nload">Load ${S.load === 1 ? "it" : "them"}</button></div>` : ""}
-      ${S.blackouts ? `<div><div style="font-size:18px;font-weight:800">Blackout periods</div>
+      ${S.blackouts ? `<div><div style="font-size:18px;font-weight:800">Blackout Periods</div>
         <div class="muted" style="font-size:13px;line-height:1.45;margin:2px 0 8px;max-width:760px">Holidays, the sales kickoff, a training trip. Whole team: events on those days show to no rep. One rep: they show to everyone but that rep. If that rep owns a community, its events on those days open to the rest of the team, with a note to check with the owner.</div>
         <form class="card row" id="nbform" style="gap:10px;flex-wrap:wrap;align-items:flex-end" novalidate autocomplete="off"><div style="flex:1 1 150px"><label for="nbstart">From</label><input type="date" id="nbstart"></div><div style="flex:1 1 150px"><label for="nbend">Through</label><input type="date" id="nbend"></div>
           <div style="flex:1 1 170px"><label for="nbwho">Who</label><select id="nbwho"><option value="">Whole team</option>${S.reps.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("")}</select></div>
@@ -1098,10 +1102,10 @@ async function paneNetAdmin(pane){
           ${S.reps.map(r => `<span style="white-space:nowrap">${esc(r.name.split(" ")[0])} ${r.owned} of ${S.can_limit ? `<input type="number" min="0" max="20" value="${r.limit}" data-lim="${r.id}" aria-label="Limit for ${esc(r.name)}" style="width:64px;padding:6px 8px;font-size:14px;display:inline-block">` : `<strong${r.limit !== S.community_limit ? ` style="color:var(--amber-t)"` : ""}>${r.limit}</strong>`}</span>`).join("")}</div>` : ""}
         <div id="ncaddbox"></div>${tbl(["Community", "Owner", "Member since", "Renews", "Events", ""], S.communities.map(crow).join(""))}
         ${(S.removed || []).length ? `<div class="muted" style="font-size:13.5px;line-height:1.6;margin-top:8px">Removed: ${S.removed.map(r => `${esc(r.name)}${S.can_remove ? ` (<a href="#" data-cback="${r.id}">bring back</a>)` : ""}`).join(", ")}. Their events stay on the open list as one-offs.</div>` : ""}</div>
-      <div><div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div style="font-size:18px;font-weight:800">Events coming up</div><button type="button" class="btn ghost small" id="neadd">Add an event</button></div>
+      <div><div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div style="font-size:18px;font-weight:800">Events Coming Up</div><button type="button" class="btn ghost small" id="neadd">Add an event</button></div>
         <div class="muted" style="font-size:13px;margin:2px 0 8px">Open another seat on a taken event when a room is worth two people.</div>
         <div id="neaddbox"></div>${up.length ? tbl(heads, up.map(erow).join("")) : `<div class="card" style="font-size:15px">No events yet. Add one, or load the list.</div>`}</div>
-      ${past.length ? `<div><div style="font-size:18px;font-weight:800">Past events</div><div class="muted" style="font-size:13px;margin:2px 0 8px">The last 45 days, newest first.</div>${tbl(heads, past.map(erow).join(""))}</div>` : ""}</div>`));
+      ${past.length ? `<div><div style="font-size:18px;font-weight:800">Past Events</div><div class="muted" style="font-size:13px;margin:2px 0 8px">The last 45 days, newest first.</div>${tbl(heads, past.map(erow).join(""))}</div>` : ""}</div>`));
     const q = s => pane.querySelector(s), all = (s, fn) => pane.querySelectorAll(s).forEach(fn);
     if (q("#nload")) q("#nload").onclick = () => act("/load");
     if (q("#nbform")) q("#nbform").onsubmit = x => { x.preventDefault(); const start = q("#nbstart").value, who = q("#nbwho").value, reason = q("#nbwhy").value.trim();
@@ -1330,15 +1334,15 @@ async function renderHub(){
         const again = async () => { try { HOME = await api("/api/home"); } catch(e){} renderHub(); };
         const startOa = (company, website) => { OA_PREFILL = {company, website}; go("#/oa/new"); };
         function newPanel(){
-          open("new", `<div><div style="font-weight:800;font-size:18px">New account</div><div class="muted" style="font-size:14px;line-height:1.45">Type it once. It carries into whichever one you pick.</div></div>
+          open("new", `<div><div style="font-weight:800;font-size:18px">New Account</div><div class="muted" style="font-size:14px;line-height:1.45">Type it once. It carries into whichever one you pick.</div></div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"><div><label for="hnco">Company legal name / DBA</label><input id="hnco" maxlength="140" autocomplete="off"></div>
               <div><label for="hnsite">Company website</label><input id="hnsite" maxlength="200" placeholder="example.com" inputmode="url" autocapitalize="none" spellcheck="false" autocomplete="off"></div></div>
             <div id="hnerr"></div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px">
-              ${inStage("prospect", `<div class="card stack" style="gap:8px;border-left:6px solid var(--stage);height:100%"><div class="row" style="gap:10px;align-items:center"><span class="tool-ic">AR</span><div><div style="font-weight:800;font-size:16px">Research it</div><div class="muted" style="font-size:13px">No meeting yet</div></div></div>
+              ${inStage("prospect", `<div class="card stack" style="gap:8px;border-left:6px solid var(--stage);height:100%"><div class="row" style="gap:10px;align-items:center"><span class="tool-ic">AR</span><div><div style="font-weight:800;font-size:16px">Research It</div><div class="muted" style="font-size:13px">No meeting yet</div></div></div>
                 <div style="font-size:14px;line-height:1.45">A summary of the company and how many of our good-fit points it matches, ready to paste into Salesforce.</div><div class="muted" style="font-size:13px" id="hnleft">Uses one of today's research targets.</div>
                 <button type="button" class="btn small" id="hnres" style="margin-top:auto;background:var(--stage);border-color:var(--stage);color:var(--stage-on)">Run the research</button></div>`)}
-              ${inStage("discover", `<div class="card stack" style="gap:8px;border-left:6px solid var(--stage);height:100%"><div class="row" style="gap:10px;align-items:center"><span class="tool-ic">OA</span><div><div style="font-weight:800;font-size:16px">Write the assessment</div><div class="muted" style="font-size:13px">Discovery call is booked</div></div></div>
+              ${inStage("discover", `<div class="card stack" style="gap:8px;border-left:6px solid var(--stage);height:100%"><div class="row" style="gap:10px;align-items:center"><span class="tool-ic">OA</span><div><div style="font-weight:800;font-size:16px">Write The Assessment</div><div class="muted" style="font-size:13px">Discovery call is booked</div></div></div>
                 <div style="font-size:14px;line-height:1.45">Add the contact and the meeting date, and get the pre-call planning form. This is what puts the account on your list.</div><div class="muted" style="font-size:13px">It looks the company up itself, so you can skip the first step.</div>
                 <button type="button" class="btn small" id="hnoa" style="margin-top:auto;background:var(--stage);border-color:var(--stage);color:var(--stage-on)">Start the assessment</button></div>`)}</div>
             ${W.top.length ? `<div style="border-top:1px solid var(--line);padding-top:12px"><div class="muted" style="font-size:12px;font-weight:800;margin-bottom:6px">Or pick up one you already researched</div>
@@ -1354,7 +1358,7 @@ async function renderHub(){
         }
         function waitPanel(){
           const body = rows => rows.length ? rows.map(x => resRow(x)).join("") : `<div class="muted" style="font-size:15px;padding:10px 0">Nothing here.</div>`;
-          open("wait", `<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end;padding-bottom:4px"><div><div style="font-weight:800;font-size:18px">Researched, nothing started yet</div>
+          open("wait", `<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end;padding-bottom:4px"><div><div style="font-weight:800;font-size:18px">Researched, Nothing Started Yet</div>
                 <div class="muted" style="font-size:14px;line-height:1.45">Your ${W.top.length === 1 ? "best fit" : W.top.length + " best fits"} from the last ${W.days} days. When a discovery call is booked, start the assessment here and the research comes with it.</div></div>
               <input id="hwq" placeholder="Find one by name" style="max-width:240px" autocomplete="off"></div>
             <div id="hwlist">${body(W.top)}</div>
@@ -1387,7 +1391,7 @@ async function renderHub(){
           box.querySelector("[data-y]").onclick = async () => { const v = document.getElementById("hmv" + a.oa_id).value; if (!v) return;
             try { await api("/api/home/meeting", {method: "PUT", body: {oa_id: a.oa_id, at: v}}); renderHub(); } catch(e){ fail(e); } }; };
         const cl = card.querySelector("[data-close]"); if (cl) cl.onclick = () => {
-          show(`<div style="font-weight:800;font-size:15px">Close ${esc(a.company)} as</div><div class="row" style="gap:8px;flex-wrap:wrap">${[["dc_canceled", "DC Cancelled"], ["won", "Closed Won"], ["lost", "Closed Lost"]].map(([k, l]) => `<button type="button" class="btn ghost small" data-how="${k}">${l}</button>`).join("")}<button type="button" class="hlink" data-n>Keep it open</button></div>`);
+          show(`<div style="font-weight:800;font-size:15px">Close ${esc(a.company)} As</div><div class="row" style="gap:8px;flex-wrap:wrap">${[["dc_canceled", "DC Cancelled"], ["won", "Closed Won"], ["lost", "Closed Lost"]].map(([k, l]) => `<button type="button" class="btn ghost small" data-how="${k}">${l}</button>`).join("")}<button type="button" class="hlink" data-n>Keep it open</button></div>`);
           box.querySelector("[data-n]").onclick = hide;
           box.querySelectorAll("[data-how]").forEach(b => b.onclick = () => { const label = b.textContent;
             show(`<div style="font-size:15px;line-height:1.5">Close <strong>${esc(a.company)}</strong> as <strong>${esc(label)}</strong>? It leaves your list, and its Critical Needs notes are deleted. Your manager keeps the record. This can't be undone.</div>
@@ -1676,7 +1680,7 @@ async function reassignCard(pane, path, what){
   if (!ME || ME.role !== "admin" || !pane.isConnected) return;
   let reps; try { reps = await handoffReps(); } catch(e){ return; }
   if (!reps.length || !pane.isConnected || document.getElementById("rscard")) return;
-  pane.after(h(`<div class="card stack" style="gap:10px" id="rscard"><div><div style="font-weight:800;font-size:16px">Hand this account to a rep</div>
+  pane.after(h(`<div class="card stack" style="gap:10px" id="rscard"><div><div style="font-weight:800;font-size:16px">Hand This Account To A Rep</div>
       <div class="muted" style="font-size:14px;line-height:1.5">${esc(what)} It keeps its dates and counts as theirs from then on.</div></div>
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="min-width:220px"><label for="rsto">Rep</label><select id="rsto"><option value="">Pick a rep</option>${reps.map(r => `<option value="${r.id}">${esc(r.label || r.name)}</option>`).join("")}</select></div>
       <button type="button" class="btn ghost small" id="rsgo" style="height:48px" disabled>Reassign</button></div>
@@ -1692,7 +1696,7 @@ function oaDraw(pane, v){
   const f = v.fields || {}, qs = v.questions || [];
   if (v.status === "working"){
     pane.replaceChildren(h(`<div class="card stack" style="gap:10px;align-items:center;text-align:center;padding:36px 20px">
-      <div style="font-size:20px;font-weight:800">Filling in the form for ${esc(v.company)}</div>
+      <div style="font-size:20px;font-weight:800">Filling In The Form For ${esc(v.company)}</div>
       <div class="muted" style="font-size:15px;line-height:1.45">This takes about a minute. You can leave this page; the PDF will be here when you come back.</div></div>`));
     setTimeout(async () => { if (!here()) return; try { const n = await api("/api/oa/" + v.id); if (here()) oaDraw(pane, n); } catch(e){} }, 3000);
     return;
@@ -2061,7 +2065,7 @@ async function voiceNotice(pane){
   if (!v || !v.configured || v.ok !== false) return;
   const since = v.since ? fmtDate(v.since) : "";
   const el = h(`<div id="voicenote" class="err" role="alert" style="margin-bottom:16px;text-align:left">
-    <div style="font-weight:800;font-size:16px">Discovery practice is paused</div>
+    <div style="font-weight:800;font-size:16px">Discovery Practice Is Paused</div>
     <div style="font-size:14px;line-height:1.5;margin-top:4px">${esc(v.reason || "The meeting voice isn't available.")}${since ? " First seen " + esc(since) + "." : ""}
       ${v.blocked_meetings ? ` ${v.blocked_meetings} discovery meeting${v.blocked_meetings === 1 ? "" : "s"} couldn't start.` : ""}
       ${v.fallback_sessions ? ` ${v.fallback_sessions} objection session${v.fallback_sessions === 1 ? "" : "s"} ran on the local voice instead.` : ""}
@@ -2215,7 +2219,7 @@ async function paneTabAsking(pane, practice){
     ${prog.focus ? `<div class="note"><strong>Your focus: ${esc(prog.focus.skill)}.</strong></div>` : ""}
     <div>
       <div class="eyebrow" style="color:var(--pink-t)">${n} buyers · about a minute each</div>
-      <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">Everything's been covered. Ask.</h2>
+      <h2 class="sent" style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">Everything's been covered. Ask.</h2>
       <div style="font-size:16px;color:var(--text2);line-height:1.45">Each buyer is ready or close to it, and none of them will say so first. Ask for the business. Then stop talking.</div>
     </div>
     <div class="card stack" style="gap:8px">
@@ -2242,7 +2246,7 @@ async function paneTabPremium(pane, practice){
     ${prog.focus ? `<div class="note"><strong>Your focus: ${esc(prog.focus.skill)}.</strong></div>` : ""}
     <div>
       <div class="eyebrow" style="color:var(--pink-t)">${n} buyers · one question · about a minute each</div>
-      <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">"Why are you more expensive?"</h2>
+      <h2 class="sent" style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">"Why are you more expensive?"</h2>
       <div style="font-size:16px;color:var(--text2);line-height:1.45">They'll ask it five different ways. You have about fifteen seconds each time. This is practice on belief: say it like you know the price is fair, and stand on something real.</div>
     </div>
     <div class="card stack" style="gap:8px">
@@ -2279,7 +2283,7 @@ async function paneTabChampion(pane, practice){
     ${prog.focus ? `<div class="note"><strong>Your focus: ${esc(prog.focus.skill)}.</strong></div>` : ""}
     <div>
       <div class="eyebrow" style="color:var(--pink-t)">${n} buyers · about a minute each</div>
-      <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">"I have to take this to my partner."</h2>
+      <h2 class="sent" style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">"I have to take this to my partner."</h2>
       <div style="font-size:16px;color:var(--text2);line-height:1.45">This is where deals walk out the door. The person who signs wasn't in the room, and your buyer is about to explain three meetings in two minutes. Don't let them go alone, and don't let them go empty-handed.</div>
     </div>
     <div class="card stack" style="gap:8px">
@@ -2346,7 +2350,7 @@ async function paneTabPitch(pane, practice){
     <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div><span class="pill">Pass at ${rc.pass_mark || 4}</span></div>
     <div>
       <div class="eyebrow" style="color:var(--pink-t)">Elevator pitch · ${S.low} to ${S.high} seconds</div>
-      <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">"${esc(rc.ask)}"</h2>
+      <h2 class="sent" style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">"${esc(rc.ask)}"</h2>
       <div style="font-size:16px;color:var(--text2);line-height:1.45">Read who you just met, then record your answer the way you'd say it out loud. Nobody answers back. You're scored on what you say and how you pace it.</div>
     </div>
     <div class="card stack" style="gap:10px">
@@ -2497,7 +2501,7 @@ function fieldGuide(practice, rc){
   return `<div class="card stack" style="gap:10px">
     <div class="eyebrow">${esc(G.kicker(rc))}</div>
     <div style="font-size:15px;line-height:1.5">${esc(G.intro)}</div>
-    <div style="font-weight:800;font-size:15px;margin-top:2px">Field guide</div>
+    <div style="font-weight:800;font-size:15px;margin-top:2px">Field Guide</div>
     <div class="faint" style="font-size:13px;margin-top:-6px">Things to think about, not lines to say. A script is what gets you hung up on.</div>
     ${G.sections.map(([title, items], i) => `<details class="fg"${i === 0 ? " open" : ""} style="border-top:1px solid var(--line);padding-top:8px">
       <summary style="cursor:pointer;font-weight:700;font-size:15px">${esc(title)}</summary>
@@ -2632,7 +2636,7 @@ async function paneTabTraits(pane, practice){
       pane.replaceChildren(h(`${head()}
         <div>
           <div class="eyebrow" style="color:var(--pink-t)">Good prospect fits · no voice</div>
-          <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">Who is worth your call?</h2>
+          <h2 class="sent" style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">Who is worth your call?</h2>
           <div style="font-size:16px;color:var(--text2);line-height:1.45">The team looks for 25 traits. They all count the same, and none is required: plenty of clients don't match the whole list. Know why each one matters and where to find it.</div>
         </div>
         <div class="card stack" style="gap:6px">
@@ -2718,7 +2722,7 @@ async function paneTabWhy(pane, practice){
     <div class="between"><div class="muted" style="font-size:14px">${prog.scored_7d} scored this week · ${esc(prog.level)}</div><span class="pill">Pass at ${rc.pass_mark || 4}</span></div>
     <div>
       <div class="eyebrow" style="color:var(--pink-t)">Why clients become clients · typed, no voice</div>
-      <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">Why would they sign?</h2>
+      <h2 class="sent" style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">Why would they sign?</h2>
       <div style="font-size:16px;color:var(--text2);line-height:1.45">Three people, three companies. For each one, give three reasons their company would become a client, in your own words. Make at least one about the seat that person sits in.</div>
     </div>
     <div class="card stack" style="gap:8px">
@@ -2875,7 +2879,7 @@ async function paneTabPnl(pane, FIELD){      // FIELD: the Field Test (Follow th
 
   function glossary(){
     const box = h(`<div class="pl-sheet" id="plsheet" role="dialog" aria-label="Words to know"><div class="card stack" style="gap:10px;max-width:640px;margin:0 auto">
-      <div class="between"><div style="font-size:20px;font-weight:800">Words to know</div><button type="button" class="btn ghost small" id="plclose">Close</button></div>
+      <div class="between"><div style="font-size:20px;font-weight:800">Words To Know</div><button type="button" class="btn ghost small" id="plclose">Close</button></div>
       ${GLOSS.map(g => `<div class="pl-term"><b>${esc(g.term)}</b><span>${esc(g.means)}</span></div>`).join("")}</div></div>`);
     document.body.appendChild(box);
     const el = document.getElementById("plsheet"); document.getElementById("plclose").onclick = () => el.remove();
@@ -3030,7 +3034,7 @@ async function paneTabPnl(pane, FIELD){      // FIELD: the Field Test (Follow th
     const shown = c => c.unit === "$" ? plMoney(v[c.id]) : c.id === "band" ? (v.band > 0 ? "+" : "") + v.band + "% (" + plMoney(v.band / 100 * B.payroll) + ")" : v[c.id] + " " + c.unit;
     pane.replaceChildren(h(`<div class="between" style="gap:10px;flex-wrap:wrap">${backBtn}${glossBtn}</div>
       <div class="stack" style="gap:6px"><div class="eyebrow" style="color:var(--pink-t)">Step 3 · Move it</div>
-        <h2 style="margin:0;font-size:26px;font-weight:800;line-height:1.15">Change one thing. Watch the profit.</h2>
+        <h2 class="sent" style="margin:0;font-size:26px;font-weight:800;line-height:1.15">Change one thing. Watch the profit.</h2>
         <div style="font-size:16px;line-height:1.5;color:var(--text2)">${esc(M.intro)}</div></div>
       <div class="card pl-read" id="plread" aria-live="polite"></div>
       <div class="card stack" id="plread2" style="gap:10px"></div>
@@ -3158,7 +3162,7 @@ async function paneTabPnl(pane, FIELD){      // FIELD: the Field Test (Follow th
           <div style="font-size:24px;font-weight:800;color:${r.ok ? "var(--green-t)" : "var(--amber-t)"}">${r.score} of ${r.of}${r.ok ? ". Passed." : ". Not passed."}</div>
           <div style="font-size:15px;line-height:1.5">${r.ok ? (r.rounds ? (r.step_done ? `That's all ${r.rounds} companies. Step ${S.n} is done.` : `That's ${r.rounds_done} of ${r.rounds} companies.`) : `Step ${S.n} is done.`) : `Passing takes ${r.need}. The next try is a new set.`}</div>
           <div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="plagain">${r.ok && r.step_done ? `Back to the ${NSTEPS} steps` : r.ok ? "Next company" : "Try a new set"}</button></div></div>
-        ${missed.length ? `<div class="card stack" style="gap:14px"><div style="font-weight:800;font-size:17px">What you missed</div>
+        ${missed.length ? `<div class="card stack" style="gap:14px"><div style="font-weight:800;font-size:17px">What You Missed</div>
           ${missed.map(x => `<div style="padding-top:12px;border-top:1px solid var(--line)"><div style="font-size:15px;font-weight:700;line-height:1.4">${esc(x.q)}</div>
             <div style="font-size:14px;line-height:1.5;margin-top:4px"><span class="muted">You answered:</span> ${esc(x.yours == null || x.yours === "" ? "left blank" : x.yours)}</div>
             <div style="font-size:14px;line-height:1.5"><span class="muted">The answer:</span> <strong>${esc(x.answer)}</strong></div>
@@ -3280,7 +3284,7 @@ async function paneTabLesson(pane, practice){
     pane.replaceChildren(h(`${head(2)}
       ${fresh ? `<div class="card" style="border-color:var(--green-line);background:var(--green-bg);color:var(--green-t);font-weight:800">All of them right. Now say it out loud.</div>` : ""}
       <div><div class="eyebrow" style="color:var(--pink-t)">${esc(where)} · your recorded answer · ${S.low} to ${S.high} seconds</div>
-        <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">"${esc(rc.ask)}"</h2>
+        <h2 class="sent" style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">"${esc(rc.ask)}"</h2>
         <div style="font-size:16px;color:var(--text2);line-height:1.45">A prospect just asked you this. Answer the way you would across the table. Nobody answers back. This is the part that's scored.</div></div>
       ${tips.length ? `<div class="card stack" style="gap:8px"><div class="eyebrow">Before you record</div>${tips.map(p => `<div style="font-size:15px;line-height:1.5;display:grid;grid-template-columns:12px minmax(0,1fr);gap:8px"><span aria-hidden="true" class="muted">·</span><span>${esc(p)}</span></div>`).join("")}</div>` : ""}
       <div id="recbox" class="card stack" style="gap:14px;align-items:center;text-align:center"></div>
@@ -3552,7 +3556,7 @@ async function paneTabNegotiation(pane, practice){
     ${prog.focus ? `<div class="note"><strong>Your focus: ${esc(prog.focus.skill)}.</strong> This session may lean toward it.</div>` : ""}
     <div>
       <div class="eyebrow" style="color:var(--pink-t)">One buyer · about 10 minutes</div>
-      <h2 style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">They want the deal. They're pushing on price.</h2>
+      <h2 class="sent" style="margin:6px 0 2px;font-size:28px;font-weight:800;line-height:1.15">They want the deal. They're pushing on price.</h2>
       <div style="font-size:16px;color:var(--text2);line-height:1.45">The win is a signature at full price. You get there by bringing them back to what their issues cost, not by moving the number. A discount offered early makes them trust the price less.</div>
     </div>
     ${objCard(c)}
@@ -3694,8 +3698,8 @@ async function paneTabShot(pane, TEAM_ONLY){      // TEAM_ONLY: the Coaching vie
     <h1 style="margin:0;font-size:28px;font-weight:800;line-height:1.15">Call Your Shot</h1><div style="font-size:16px;line-height:1.5;color:var(--text2)">${sub}</div></div>`;
 
   // Sent back by the manager (Kevin, 2026-12-28): the note, word for word, and the way into redoing just that part.
-  const backHtml = () => (S.sent_back || []).length ? `<div class="card stack" style="gap:10px;border:2px solid var(--red-line);background:var(--red-bg)"><div style="font-weight:800;font-size:18px;color:var(--red-t)">Your plan is incomplete</div>
-      ${S.sent_back.map(x => `<div class="between" style="gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--red-line);padding-top:10px"><div style="flex:1;min-width:220px"><div style="font-weight:800;font-size:15px">${esc(x.by)} sent back: ${esc(x.title)}</div><div style="font-size:15px;line-height:1.5;margin-top:2px">${esc(x.note)}</div></div>
+  const backHtml = () => (S.sent_back || []).length ? `<div class="card stack" style="gap:10px;border:2px solid var(--red-line);background:var(--red-bg)"><div style="font-weight:800;font-size:18px;color:var(--red-t)">Your Plan Is Incomplete</div>
+      ${S.sent_back.map(x => `<div class="between" style="gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--red-line);padding-top:10px"><div style="flex:1;min-width:220px"><div style="font-weight:800;font-size:15px">${esc(x.by)} Sent Back: ${esc(x.title)}</div><div style="font-size:15px;line-height:1.5;margin-top:2px">${esc(x.note)}</div></div>
         <button type="button" class="btn small" data-rework="${x.id}" style="width:auto">Rework this</button></div>`).join("")}
       <div style="font-size:13px;line-height:1.5;color:var(--red-t)">The rest of your plan stays as it is. Only what was sent back opens up.</div></div>` : "";
   const wireBack = () => pane.querySelectorAll("[data-rework]").forEach(b => b.onclick = async () => { b.disabled = true; try { S = await api("/api/shot/rework", {body: {id: +b.dataset.rework}}); PRACTICES = null; draw(); top(); } catch(e){ if (e.message !== "signed out"){ b.disabled = false; alertLine(b, e.message); } } });
@@ -3709,7 +3713,7 @@ async function paneTabShot(pane, TEAM_ONLY){      // TEAM_ONLY: the Coaching vie
     const mathLine = (n, z) => { if (!RT || !(n > 0) || !(z > 0)) return ""; const t = takes(n, z), mo = t.c / 12, hot = t.c > 1.25 * RT.dc_min;
       return `<span${hot ? ` style="color:var(--amber-t);font-weight:700"` : ""}>${t.d} deal${t.d === 1 ? "" : "s"} · ${t.b} BPs · ${t.c} DCs a year${t.c > RT.dc_min ? `, about ${mo.toFixed(1).replace(/\.0$/, "")} DCs a month` : `. The minimum of ${RT.dc_min / 12} DCs a month covers it`}${hot ? ". That's well over the standard. A bigger deal size brings it down." : ""}</span>`; };
     const gapHtml = u => !u.gap ? "" : `<div class="between" style="gap:10px;flex-wrap:wrap;align-items:center;background:var(--amber-bg);border:1px solid var(--amber-line);border-radius:10px;padding:10px 14px"><div style="flex:1;min-width:220px;font-size:14px;line-height:1.5"><strong>Plan says ${u.gap.plan}, goal is ${u.gap.goal}.</strong> ${u.gap.sent ? `Sent back. Waiting on ${esc(u.name.split(/\s+/)[0])} to redo the goal.` : `The dashboard already uses ${u.gap.goal}. The written plan doesn't.`}</div>${u.gap.sent ? "" : `<button type="button" class="btn small" data-gap="${u.id}" style="width:auto">Ask ${esc(u.name.split(/\s+/)[0])} to redo the goal</button>`}</div>`;
-    pane.appendChild(h(`<div class="card stack" style="gap:12px" id="shotteam"><div style="font-weight:800;font-size:18px">Your team's plans</div>
+    pane.appendChild(h(`<div class="card stack" style="gap:12px" id="shotteam"><div style="font-weight:800;font-size:18px">Your Team's Plans</div>
       <div class="muted" style="font-size:14px;line-height:1.5">Set each person's number for the year, in employees sold. Their conversation opens with it. ${RT ? `The deal size is the average number of employees per deal you want them to plan on. A bigger goal can come from bigger companies instead of more meetings. 1 in 4 DCs becomes a BP and 1 in 5 BPs closes.` : `At the team's standard rates, 60 takes ${m["60"].deals} deals and ${m["60"].dcs} discovery calls, 80 takes ${m["80"].deals} and ${m["80"].dcs}, 100 takes ${m["100"].deals} and ${m["100"].dcs}.`}</div>
       ${(() => { const row = u => `<div style="padding-top:12px;border-top:1px solid var(--line)" class="stack" data-user="${u.id}"><div class="between" style="gap:10px;flex-wrap:wrap"><div><div style="font-weight:800">${esc(u.name)}${u.team && !u.mine ? ` <span class="faint" style="font-weight:600;font-size:12px">${esc(u.team)}</span>` : ""}</div>
           <div class="muted" style="font-size:13px">${u.incomplete ? `<span style="color:var(--red-t);font-weight:800">Incomplete · sent back: ${esc((u.sent_back || []).join(", "))}</span> · ` : u.flags ? `<span style="color:var(--amber-t);font-weight:700">${u.flags} thin or empty ${u.flags === 1 ? "box" : "boxes"}</span> · ` : ""}${u.status === "done" ? "Plan finished" + (u.month_due ? ` · ${esc((u.months.find(m => m.m === u.month_due) || {}).name || "")} check-in is due` : "") : u.status === "review" ? "Reading it over" : u.status === "talking" ? "In the conversation: " + esc(u.part || "") : u.status === "month" ? "In a monthly check-in" : "Not started"}</div><div style="margin-top:6px">${shotMonths(u.months)}</div></div>
@@ -3788,16 +3792,16 @@ async function paneTabShot(pane, TEAM_ONLY){      // TEAM_ONLY: the Coaching vie
     const lastM = [...S.messages].reverse().find(m => String(m.part || "").startsWith("month") && m.role === "assistant");
     pane.replaceChildren(h(`${headHtml((S.sent_back || []).length ? `Your ${S.year} plan needs more work before it counts.` : `Your ${S.year} plan is written.`)}
       ${backHtml()}
-      <div class="card stack" style="gap:8px"><div class="between" style="gap:10px;flex-wrap:wrap"><div style="font-weight:800;font-size:16px">Monthly check-ins</div>${shotMonths(S.months)}</div>
+      <div class="card stack" style="gap:8px"><div class="between" style="gap:10px;flex-wrap:wrap"><div style="font-weight:800;font-size:16px">Monthly Check-Ins</div>${shotMonths(S.months)}</div>
         <div class="muted" style="font-size:14px;line-height:1.5">On the first of each month, tell me how the last one came out. I work out what's left for the year and fill in that month's row on your plan. At the end of each quarter your one-page summary is rewritten too.</div>
         ${lastM && !S.month_due ? `<div style="font-size:15px;line-height:1.5"><strong>Where you stand.</strong> ${esc(lastM.text)}</div>` : ""}
         ${S.months.some(m => m.done) ? `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="muted" style="font-size:14px">Wrong numbers in a month?</span><select id="shotredom" aria-label="Month to redo" style="width:auto">${S.months.filter(m => m.done).map(m => `<option value="${m.m}">${esc(m.name)}</option>`).join("")}</select><button type="button" class="btn ghost small" id="shotredo">Redo that check-in</button></div>` : ""}</div>
-      ${S.month_due ? `<div class="card stack hl" style="gap:8px;align-items:flex-start"><div style="font-weight:800;font-size:18px">Your ${esc(S.month_due_name)} check-in is due</div><div style="font-size:15px;line-height:1.5">${S.month_due % 3 === 0 ? "This one closes the quarter, so there are a few more questions and you get a fresh one-page summary." : "Your numbers for the month and one question. About a minute."}</div><button type="button" class="btn" id="shotq">Start the check-in</button></div>` : ""}
-      <div class="card stack" style="gap:12px"><div style="font-weight:800;font-size:18px">Print these</div>
+      ${S.month_due ? `<div class="card stack hl" style="gap:8px;align-items:flex-start"><div style="font-weight:800;font-size:18px">Your ${esc(S.month_due_name)} Check-In Is Due</div><div style="font-size:15px;line-height:1.5">${S.month_due % 3 === 0 ? "This one closes the quarter, so there are a few more questions and you get a fresh one-page summary." : "Your numbers for the month and one question. About a minute."}</div><button type="button" class="btn" id="shotq">Start the check-in</button></div>` : ""}
+      <div class="card stack" style="gap:12px"><div style="font-weight:800;font-size:18px">Print These</div>
         ${cur ? files(cur) : `<div class="muted">Nothing made yet.</div>`}
         <div class="muted" style="font-size:14px;line-height:1.5">The plan is Insperity's own form with your answers in it. The check-in pages are blank for you to use through the year. Your manager can see both.</div>
         <div><button type="button" class="btn ghost small" id="shotedit">Edit my plan</button></div></div>
-      ${older.length ? `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">Earlier versions</div>${older.map(v => files(v)).join("")}</div>` : ""}`));
+      ${older.length ? `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">Earlier Versions</div>${older.map(v => files(v)).join("")}</div>` : ""}`));
     wireFiles(pane); wireBack();
     document.getElementById("shotedit").onclick = () => { review(true); top(); };
     const redo = document.getElementById("shotredo"); if (redo) redo.onclick = async () => { redo.disabled = true; try { S = await api("/api/shot/month/redo", {body: {m: +document.getElementById("shotredom").value}}); draw(); } catch(e){ if (e.message !== "signed out"){ redo.disabled = false; alertLine(redo, e.message); } } };
@@ -3836,25 +3840,25 @@ async function paneTabPnlCall(pane, practice){
       <div style="font-size:16px;color:var(--text2);line-height:1.5">${c.cover ? "They think this is a benefits meeting. Keep it one. You have four spokes, three questions each, to find two business needs. Some spokes will be dry. Leave those in one question." : c.field ? "This one is scored like a real meeting. They will not share revenue or profit, they volunteer nothing, and they will not help you. Earn each answer, and earn the census." : "They are friendly and they know you are new. They will not tell you their revenue or profit, and that is normal. Ask which way things are heading, offer the typical numbers below as guesses, and let them correct you."}</div>
     </div>
     ${objCard(c)}
-    <div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">${c.cover ? "The seven spokes. Two are live." : "Worth asking about"}</div>
+    <div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">${c.cover ? "The seven spokes. Two are live." : "Worth Asking About"}</div>
       ${(c.ask_about || []).map(x => `<div style="font-size:15px;line-height:1.5">${esc(x)}</div>`).join("")}</div>
     ${c.cover ? "" : `    <div class="ngrid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
-      <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:15px">Where people cost sits for them</div><div style="font-size:14px;line-height:1.5;color:var(--text2)">${esc(c.people_sit || "")}</div></div>
-      <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:15px">What squeezes their margin</div><div style="font-size:14px;line-height:1.5;color:var(--text2)">${esc(c.squeeze || "")}</div></div>
+      <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:15px">Where People Cost Sits For Them</div><div style="font-size:14px;line-height:1.5;color:var(--text2)">${esc(c.people_sit || "")}</div></div>
+      <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:15px">What Squeezes Their Margin</div><div style="font-size:14px;line-height:1.5;color:var(--text2)">${esc(c.squeeze || "")}</div></div>
     </div>`}
-    ${c.cover ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">You are scored on</div>
+    ${c.cover ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">You Are Scored On</div>
       <div style="font-size:15px;line-height:1.5"><strong>Leaving from benefits.</strong> Every trip out starts with a question about the plan, the renewal, the cost or claims.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Finding the needs.</strong> A need counts when they say it and say how much it matters. If you said it, it does not count.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Reading the dry spokes.</strong> A no is an answer. One question and you are back at the plan.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Choosing the next spoke.</strong> From what they just said, not from a list.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Coming home.</strong> Three questions out, then back. If they have to ask about the rates, you stayed too long.</div>
-      <div style="font-size:15px;line-height:1.5"><strong>The next step.</strong> The census, asked for with both needs as the reason. No price and no promise of savings.</div></div>` : c.field ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">You are scored on</div>
+      <div style="font-size:15px;line-height:1.5"><strong>The next step.</strong> The census, asked for with both needs as the reason. No price and no promise of savings.</div></div>` : c.field ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">You Are Scored On</div>
       <div style="font-size:15px;line-height:1.5"><strong>Questions that earn answers.</strong> No pitch first. Find which way they are leaning and what is pressing on them this year.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Working without their numbers.</strong> Never ask for revenue or profit twice. Benchmarks are guesses for them to correct.</div>
       <div style="font-size:15px;line-height:1.5"><strong>People tied to their numbers.</strong> Put a yearly figure on a people cost from what they tell you, and tie it to what this seat answers for.</div>
       <div style="font-size:15px;line-height:1.5"><strong>The cost as a swap.</strong> The 3% aim, stated as an aim, and able to stand up when they test it. A price or a promise ends the call.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Holding up.</strong> Calm when challenged. Terms and math right.</div>
-      <div style="font-size:15px;line-height:1.5"><strong>The next step.</strong> Ask for the census, with a reason. They agree only if you earned it.</div></div>` : `    <div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">What a good conversation has in it</div>
+      <div style="font-size:15px;line-height:1.5"><strong>The next step.</strong> Ask for the census, with a reason. They agree only if you earned it.</div></div>` : `    <div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:16px">What A Good Conversation Has In It</div>
       <div style="font-size:15px;line-height:1.5"><strong>Questions first.</strong> Learn about their business before you describe ours.</div>
       <div style="font-size:15px;line-height:1.5"><strong>Which way they are leaning.</strong> Taking cost out, adding people, or doing more with the team they have.</div>
       <div style="font-size:15px;line-height:1.5"><strong>No numbers needed.</strong> If they will not share one, ask about direction instead.</div>
@@ -3878,7 +3882,7 @@ function coverPanel(r){
       <div style="font-weight:800;font-size:17px;color:${r.passed ? "var(--green-t)" : "var(--amber-t)"}">${r.passed ? "Passed. Meeting-ready." : "Below the pass line"}${L.level ? ` <span class="pill" style="margin-left:6px">Level ${esc(L.level)} prospect</span>` : ""}</div>
       <div style="font-size:14px;color:var(--text2)">${esc(r.passed ? `Overall ${L.pass_mark} or better, with nothing under ${L.floor}.` : String(r.pass_detail || "").replace(/^Not yet: /, "To pass, you need "))}</div></div>` : ""}
     <div class="card stack" style="gap:12px">
-      <div style="font-weight:800;font-size:16px">${r.cover ? "The wheel" : "They led with benefit cost: the wheel"}</div>
+      <div style="font-weight:800;font-size:16px">${r.cover ? "The Wheel" : "They led with benefit cost: the wheel"}</div>
       ${r.wheel ? `<div class="muted" style="font-size:13px;line-height:1.45">Shown beside your score. It does not change it.</div>` : ""}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px">
         ${stat(L.spokes_run, "spokes run")}${stat(L.pull_backs, "times they pulled you back to price", true)}${stat(L.pushes, "times you pushed after a no", true)}${r.cover ? stat(L.not_from_benefits, "spokes that did not start from benefits", true) : ""}</div>
@@ -4424,7 +4428,7 @@ function prosLocked(pane){
   const names = open.map(practiceName);
   pane.replaceChildren(h(`<div class="card stack" style="gap:14px;align-items:flex-start">
     <span class="chip miss">Locked for today</span>
-    <div style="font-size:22px;font-weight:800">Warm up first</div>
+    <div style="font-size:22px;font-weight:800">Warm Up First</div>
     <div class="muted" style="font-size:15px;line-height:1.5">Finish one ${esc(names.join(" or "))} run today and Prospector opens until midnight. Any score counts.</div>
     <div class="row" style="flex-wrap:wrap">${open.map(id => `<button class="btn small" type="button" data-gate="${id}">Start ${esc(practiceName(id))}</button>`).join("")}</div></div>`));
   pane.querySelectorAll("[data-gate]").forEach(b => b.onclick = () => go(`#/p/${b.dataset.gate}/practice`));
@@ -4730,7 +4734,7 @@ function sellerList(box, qd){
       const idleN = act.filter(i => slIdle(i) >= 1).length, oldest = act.reduce((m, i) => Math.max(m, slIdle(i)), 0);
       return `<details class="card" data-rep="${esc(n)}" style="background:var(--surface2);margin-top:8px"${f.rep || names.length === 1 ? " open" : ""}>
         <summary style="cursor:pointer;list-style:none" class="between">
-          <span style="font-weight:800;font-size:16px;white-space:nowrap;color:var(--green-t)">${esc(n === "(open pool)" ? "Open pool" : n)}</span>
+          <span style="font-weight:800;font-size:16px;white-space:nowrap;color:var(--green-t)">${esc(n === "(open pool)" ? "Open Pool" : n)}</span>
           <span class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">
             <span class="chip on">${g.length} shown</span><span class="chip on">${act.length} active</span>
             ${act.length ? `<span class="chip" style="color:var(--green-t);background:var(--surface);border:1px solid var(--green-t)" title="When this rep's active leads were entered">${esc(slDay(act.reduce((m, i) => String(i.created) < m ? String(i.created) : m, "9")))} to ${esc(slDay(act.reduce((m, i) => String(i.created) > m ? String(i.created) : m, "")))}</span>` : ""}
@@ -4810,7 +4814,7 @@ async function paneShotRep(pane, uid){
       <div>${shotMonths(P.months)}</div>
       ${v ? files(v, true) : `<div class="muted" style="font-size:14px">No printable plan yet. It is made when ${esc(first)} finishes the conversation.</div>`}
       <div class="faint shot-msg" style="font-size:13px" id="sprmsg"></div></div>
-    ${P.actuals.length ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:17px">Monthly check-ins</div>
+    ${P.actuals.length ? `<div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:17px">Monthly Check-Ins</div>
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:420px"><thead><tr style="text-align:right;color:var(--muted);font-size:12px"><th style="text-align:left;padding:4px 6px 4px 0">Month</th><th style="padding:4px 6px">DCs</th><th style="padding:4px 6px">BPs</th><th style="padding:4px 6px">Deals</th><th style="padding:4px 6px">EEs</th><th style="padding:4px 6px">SAM</th><th style="padding:4px 0 4px 6px">EEs left</th>${SB ? "<th></th>" : ""}</tr></thead>
         <tbody>${P.actuals.map(m => `<tr style="border-top:1px solid var(--line);text-align:right"><td style="text-align:left;padding:6px 6px 6px 0;font-weight:700">${esc(m.name)}</td><td class="mono" style="padding:6px">${m.dc}</td><td class="mono" style="padding:6px">${m.bp}</td><td class="mono" style="padding:6px">${m.deals}</td><td class="mono" style="padding:6px">${m.ees}</td><td class="mono" style="padding:6px">${m.sam}</td><td class="mono" style="padding:6px 0 6px 6px">${m.left_ees == null ? "–" : m.left_ees}</td>${SB ? `<td style="padding:6px 0 6px 10px;white-space:nowrap">${(o => o ? pill("Sent back", "red") : (P.months_done || []).includes(m.m) && P.can_send ? `<button type="button" data-sb="month:${m.m}" data-sbt="the ${esc(m.name)} check-in" style="background:none;border:none;padding:2px 0;font:inherit;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer;margin-left:6px">Send back</button>` : "")(open.find(x => x.part === "month:" + m.m))}</td>` : ""}</tr>${m.note ? `<tr><td colspan="8" class="muted" style="font-size:13px;line-height:1.45;padding:0 0 8px">${esc(m.note)}</td></tr>` : ""}${(o => o ? `<tr><td colspan="8" style="font-size:13px;line-height:1.45;padding:0 0 8px;text-align:left"><strong>Your note:</strong> ${esc(o.note)} <button type="button" data-unsb="${o.id}" style="background:none;border:none;padding:2px 0;font:inherit;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer;margin-left:6px">Take it back</button></td></tr>` : "")(open.find(x => x.part === "month:" + m.m))}${SB ? `<tr><td colspan="8" style="padding:0;text-align:left"><div data-sbform="month:${m.m}"></div></td></tr>` : ""}`).join("")}</tbody></table></div></div>` : ""}
     ${P.boxes.some(b => b.text) ? groups.map(([title, keys], gi) => { const rows = keys.map(k => by[k]).filter(b => b && (b.text || SB)); if (!rows.length) return "";
@@ -4820,7 +4824,7 @@ async function paneShotRep(pane, uid){
         ${text.map(b => `<div><div style="font-weight:700;font-size:14px">${esc(b.label)} ${flagPill(b.flag)}</div><div style="font-size:15px;line-height:1.55;margin-top:2px;white-space:pre-wrap">${b.text ? esc(b.text) : `<span class="faint">Nothing written.</span>`}</div></div>`).join("")}</div>`; }).join("")
       + (P.partners.length || SB ? `<div class="card stack" style="gap:8px">${sbHead("partners", "Partnerships", SB && P.partners_flag ? pill(P.partners.length ? `${P.partners.length} named, ${P.partners_min} expected` : "None named", P.partners.length ? "amber" : "red") : "")}${P.partners.map(p => `<div style="font-size:15px;line-height:1.5"><strong>${esc(p.group)}${p.items.length ? ": " + esc(p.items.join(", ")) : ""}.</strong> ${esc(p.contact_outcome)} <span class="muted">${esc(p.quarters.join(", "))}</span></div>`).join("")}</div>` : "")
       : `<div class="card muted">${P.status === "new" ? `${esc(first)} hasn't started the plan.` : "Nothing is written yet."}</div>`}
-    ${older.length ? `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">Earlier versions</div>${older.map(x => files(x, false)).join("")}</div>` : ""}
+    ${older.length ? `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">Earlier Versions</div>${older.map(x => files(x, false)).join("")}</div>` : ""}
     <div class="faint" style="font-size:13px">${SB ? `Send back returns one part to ${esc(first)} with your note. The rest of the plan stands. ` : "This page is for reading. "}To set ${esc(first)}'s number or start the plan over, use Call Your Shot in the Coaching menu, under Skills Training.</div>`));
   document.getElementById("sprback").onclick = () => go(`#/admin/binder/${uid}`);
   pane.querySelectorAll("[data-sb]").forEach(b => b.onclick = () => { const id = b.dataset.sb, slot = pane.querySelector(`[data-sbform="${id}"]`), was = open.find(x => x.part === id); if (slot.firstChild){ slot.replaceChildren(); return; }
@@ -4867,7 +4871,7 @@ async function drawPlanReports(box, teamQ){
   const reps = []; D.reports.forEach(r => { let g = reps.find(x => x.id === r.rep_id); if (!g) reps.push(g = {id: r.rep_id, name: r.rep, rows: []}); g.rows.push(r); });
   reps.sort((a, b) => a.name.localeCompare(b.name));
   box.replaceChildren(h(`<div class="stack" style="gap:14px">
-    <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:18px">Plan Mapper reports <span class="muted" style="font-weight:600;font-size:14px">${esc(D.team.code)} · ${D.reports.length} account${D.reports.length === 1 ? "" : "s"}</span></div>
+    <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:18px">Plan Mapper Reports <span class="muted" style="font-weight:600;font-size:14px">${esc(D.team.code)} · ${D.reports.length} account${D.reports.length === 1 ? "" : "s"}</span></div>
       <div class="muted" style="font-size:14px;line-height:1.5;max-width:680px">Each time a rep runs the Plan Mapper, the match is kept under the account name they typed. A new run for the same account replaces the last one. The PDF opens with the matched plans, side by side with the current ones.</div>
       <div class="faint" style="font-size:13px" id="plmsg"></div></div>
     ${reps.length ? reps.map(g => `<div class="card stack" style="gap:2px"><div style="font-weight:800;font-size:17px;padding-bottom:6px">${esc(g.name)} <span class="muted" style="font-weight:600;font-size:14px">${g.rows.length}</span></div>
@@ -4903,17 +4907,17 @@ async function paneEffort(pane){
     <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">Sources and effort</h2>
         <div class="muted" style="font-size:15px;line-height:1.5">Where discovery calls came from, and what it took to book one.</div></div>
       <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end">${teamPicker(T)}<div><label for="efy">Year</label><select id="efy" style="width:auto">${E.years.map(y => `<option${y === E.year ? " selected" : ""}>${y}</option>`).join("")}</select></div></div></div>
-    <div class="card stack" style="gap:14px"><div><div style="font-weight:800;font-size:18px">How discovery calls were booked, ${E.year}</div>
+    <div class="card stack" style="gap:14px"><div><div style="font-weight:800;font-size:18px">How Discovery Calls Were Booked, ${E.year}</div>
         <div class="muted" style="font-size:14px;line-height:1.5">${S.total} completed Opportunity Assessment${S.total === 1 ? "" : "s"} for ${esc(E.team)}, by the "How did you book this DC" answer. Year to date.</div></div>
       ${S.total ? `<div class="row" style="gap:28px;flex-wrap:wrap;align-items:center">${srcPie(S.order, S.team, S.total, 220)}
         <table style="border-collapse:collapse;font-size:15px;width:auto;min-width:250px;flex:0 1 340px"><tbody>${S.order.filter(k => S.team[k] || k !== "Not recorded").map(k => `<tr style="border-top:1px solid var(--line)"><td style="padding:7px 14px 7px 0;white-space:nowrap">${sw(k)}${esc(k)}</td><td class="mono" style="padding:7px 10px;text-align:right">${S.team[k]}</td><td class="mono" style="padding:7px 0;text-align:right;font-weight:800">${pct(S.team[k], S.total)}%</td></tr>`).join("")}
           <tr style="border-top:2px solid var(--line2)"><td style="padding:7px 14px 7px 0;font-weight:800">Total</td><td class="mono" style="padding:7px 10px;text-align:right;font-weight:800">${S.total}</td><td></td></tr></tbody></table></div>
-      <div class="stack" style="gap:6px"><div style="font-weight:800;font-size:15px">By rep</div>
+      <div class="stack" style="gap:6px"><div style="font-weight:800;font-size:15px">By Rep</div>
         <div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:720px"><thead><tr style="color:var(--muted);font-size:12px"><th style="text-align:left;padding:4px 6px 4px 0">Rep</th><th style="padding:4px 6px;text-align:right">Total</th><th style="padding:4px 10px;text-align:left">Mix</th>${S.order.filter(k => S.team[k] || k !== "Not recorded").map(k => `<th style="padding:4px 6px;text-align:right;white-space:nowrap">${sw(k)}${esc(k)}</th>`).join("")}</tr></thead>
           <tbody>${S.reps.map(r => `<tr style="border-top:1px solid var(--line)"><td style="padding:8px 6px 8px 0;font-weight:700;white-space:nowrap">${esc(r.name)}</td><td class="mono" style="padding:8px 6px;text-align:right">${r.total}</td><td style="padding:8px 10px;width:26%">${bar(r)}</td>
             ${S.order.filter(k => S.team[k] || k !== "Not recorded").map(k => `<td class="mono" style="padding:8px 6px;text-align:right;white-space:nowrap">${r.counts[k] ? `${r.counts[k]} <span class="muted" style="font-size:12px">${pct(r.counts[k], r.total)}%</span>` : `<span class="faint">–</span>`}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`
         : `<div class="muted" style="font-size:15px">No completed assessments for ${esc(E.team)} in ${E.year}.</div>`}</div>
-    <div class="card stack" style="gap:16px"><div><div style="font-weight:800;font-size:18px">What it takes to book a discovery call, ${E.year}</div>
+    <div class="card stack" style="gap:16px"><div><div style="font-weight:800;font-size:18px">What It Takes To Book A Discovery Call, ${E.year}</div>
         <div class="muted" style="font-size:14px;line-height:1.5">Plain division of the District Administrator's numbers, month by month. The ${E.year} column divides the year's totals. Hover or tap a figure for the numbers behind it.</div></div>
       ${E.months.length && any ? ratioTable("Prospecting calls per discovery call", "calls_per_dc", "Calls divided by Discovery Calls Total.") + ratioTable("Prospecting touches per discovery call", "touches_per_dc", "Total Touches divided by Discovery Calls Total.")
         : `<div class="muted" style="font-size:15px;line-height:1.5">Nothing to show yet. This fills in once the District Administrator has entered Calls, Total Touches and Discovery Calls Total for ${E.year}.</div>`}</div>`));
@@ -5342,10 +5346,10 @@ async function paneToday(pane){
       <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="pill" style="${PILL.red};font-size:14px;padding:6px 12px">${D.fix.length} to fix</span><span class="pill" style="${PILL.amber};font-size:14px;padding:6px 12px">${D.check.length} to check</span><span class="pill" style="${PILL.green};font-size:14px;padding:6px 12px">${D.clear.length} clear</span></div>${teamPicker(T)}</div></div>
     ${!D.reps.length ? `<div class="card muted">No active reps on ${esc(D.team)}.</div>` : !D.fix.length && !D.check.length ? `<div class="card" style="${PILL.green};font-size:16px;font-weight:700">Nothing needs you today.</div>` : ""}
     ${list("Fix", D.fix)}${list("Check", D.check)}
-    ${!D.events ? "" : `<div class="card stack" style="gap:10px"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:17px">Events today</div><span class="muted" style="font-size:13px">Networking a rep is going to, and Loyalty Events</span></div>
+    ${!D.events ? "" : `<div class="card stack" style="gap:10px"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:17px">Events Today</div><span class="muted" style="font-size:13px">Networking a rep is going to, and Loyalty Events</span></div>
       ${!D.events.length ? `<div class="muted" style="font-size:14px">Nothing on the calendar today.</div>` : `<div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:560px"><thead><tr style="color:var(--muted);font-size:12px;text-align:left"><th style="padding:4px 10px 6px 0">Time</th><th style="padding:4px 10px 6px 0">Event</th><th style="padding:4px 10px 6px 0">Type</th><th style="padding:4px 10px 6px 0">Who</th><th style="padding:4px 0 6px">Where</th></tr></thead>
         <tbody>${D.events.map(e => `<tr data-evt="${e.kind === "Networking" ? "events" : "loyalty"}" style="border-top:1px solid var(--line);cursor:pointer"><td style="padding:8px 10px 8px 0;white-space:nowrap">${esc(e.time || "Time not set")}</td><td style="padding:8px 10px 8px 0;font-weight:700">${esc(e.name)}${e.note ? `<div class="faint" style="font-size:12px;font-weight:400">${esc(e.note)}</div>` : ""}</td><td style="padding:8px 10px 8px 0;white-space:nowrap">${esc(e.kind)}</td><td style="padding:8px 10px 8px 0">${esc((e.who || []).join(", "))}</td><td style="padding:8px 0">${esc(e.venue || "")}</td></tr>`).join("")}</tbody></table></div>`}</div>`}
-    ${D.reps.length ? `<div class="card stack" style="gap:10px"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:17px">The team at a glance</div><span class="muted" style="font-size:13px">This month so far · tap a rep to open their tab</span></div>
+    ${D.reps.length ? `<div class="card stack" style="gap:10px"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:17px">The Team At A Glance</div><span class="muted" style="font-size:13px">This month so far · tap a rep to open their tab</span></div>
       <div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:740px"><thead><tr style="color:var(--muted);font-size:12px"><th style="text-align:left;padding:4px 6px 6px 0">Rep</th><th style="padding:4px 6px 6px">Practice this week</th><th style="padding:4px 6px 6px">Practice to assessments</th><th style="padding:4px 6px 6px">Assessments of DCs</th><th style="padding:4px 6px 6px">Critical Needs of BPs</th><th style="padding:4px 6px 6px">Plan pace</th><th style="padding:4px 6px 6px">Check-in</th></tr></thead>
         <tbody>${D.reps.map(scoreRow).join("")}</tbody></table></div>
       <div class="faint" style="font-size:13px">Practice this week is scored sessions against one a workday so far. Plan pace is employees sold against a straight line to their number for the year.</div></div>` : ""}
@@ -5388,7 +5392,7 @@ function teamBoxKit(team, reportFor){
       <div>${rows.map(x => `<button type="button" data-trep="${x.uid}" data-tp="${esc(b.id)}" style="display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;background:none;border:none;border-top:1px solid var(--line);padding:8px 0;font:inherit;color:inherit;cursor:pointer">
         <span style="flex:1;min-width:0;font-weight:700">${esc(x.rep)}</span><span class="muted" style="font-size:13px">${b.plan ? "" : x.scored ? `${x.scored} scored${x.last ? " · " + esc(bDay(x.last)) : ""}` : !x.on ? "Not switched on" : team.days ? `None in ${team.days} days` : "Never run"}${b.training && x.passed ? " · passed" : ""}</span>
         <span class="mono" style="min-width:44px;text-align:right;font-weight:800;color:${scoreColor(x.avg)}">${b.plan ? (x.passed ? "✓" : "–") : x.avg == null ? "–" : Number(x.avg).toFixed(2)}</span></button>`).join("")}</div>`; };
-  const html = !TB.secs.some(S => S.ids.length) ? "" : `<div class="card stack" style="gap:14px" id="tboxes"><div><div style="font-size:17px;font-weight:800">The team by practice</div>
+  const html = !TB.secs.some(S => S.ids.length) ? "" : `<div class="card stack" style="gap:14px" id="tboxes"><div><div style="font-size:17px;font-weight:800">The Team By Practice</div>
       <div class="muted" style="font-size:13px;line-height:1.45">Every rep's scored sessions ${team.days ? `from the last ${team.days} days` : "of all time"}, rolled together. The average counts each session once, so a rep who practices more weighs more.${team.days ? ` The arrow is these ${team.days} days against the ${team.days} before.` : ""}</div></div>
       ${TB.secs.filter(S => S.ids.length).map(S => `<div data-tsec="${esc(S.id)}" class="stack" style="gap:8px"><div style="font-weight:800;font-size:14px;border-left:5px solid ${SEC_C[S.id] || "var(--line2)"};padding-left:8px">${esc(S.title)}</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px">${S.ids.map(id => tbox(TB.by[id])).join("")}</div><div class="stack hidden" style="gap:10px;border:1px solid var(--line2);border-radius:12px;padding:12px" data-tdetail></div></div>`).join("")}</div>`;
@@ -5466,7 +5470,7 @@ async function paneBinder(pane){
   const wkGap = (logged, done, gap) => logged == null ? `<span class="wkc z">–</span>` : gap > 0 ? `<span class="wkc r">${done} of ${logged}<small>${gap} missing</small></span>` : gap < 0 ? `<span class="wkc a">${done} of ${logged}<small>${-gap} extra · check</small></span>` : `<span class="wkc g">${logged ? `${done} of ${logged}` : "✓"}${logged ? "<small>✓</small>" : ""}</span>`;
   const actTeam = () => [0, 1].map(i => { const rows = team.reps.filter(r => r.activity && r.activity[i] && r.activity[i].status); if (!rows.length) return "";
     const A = rows[0].activity[i], same = rows.every(r => r.activity[i].status === A.status && r.activity[i].weeks === A.weeks), X = r => r.expect && r.expect.months ? r.expect.months[i] : null, any = rows.map(X).find(Boolean);
-    return `<div class="card" style="padding:0;overflow:hidden"><div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end;padding:14px 16px 10px"><div><div style="font-weight:800;font-size:17px">${esc(A.label)}: weekly numbers</div>
+    return `<div class="card" style="padding:0;overflow:hidden"><div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end;padding:14px 16px 10px"><div><div style="font-weight:800;font-size:17px">${esc(A.label)}: Weekly Numbers</div>
         <div class="muted" style="font-size:13px;line-height:1.45">${any ? `Touches and calls are the average a day over the ${any.covered} working day${any.covered === 1 ? "" : "s"} entered, against the standard. Everything else is the month so far over the month's goal.` : "Entered by the District Administrator."}</div></div>${same ? actState(A) : ""}</div>
       <div class="scroll-x"><table class="wkn"><colgroup><col style="width:18%">${ACT_COLS.map(() => "<col>").join("")}<col style="width:10.5%"><col style="width:10.5%">${same ? "" : `<col style="width:12%">`}</colgroup>
         <thead><tr><th rowspan="2">Rep</th>${ACT_GROUPS.map(g => `<th class="grp" colspan="${g[1]}">${g[0]}</th>`).join("")}${same ? "" : `<th rowspan="2"></th>`}</tr>
@@ -5475,7 +5479,7 @@ async function paneBinder(pane){
           return `<tr><td><span style="font-weight:800;font-size:15px">${esc(r.name)}</span>${r.expect && r.expect.training ? `<span class="muted" style="font-size:12px;display:block">In New BPA Training</span>` : ""}</td>${ACT_COLS.map(k => `<td>${wkCell(actVal(r.activity[i], k[0]), x, k[0])}</td>`).join("")}<td>${c ? wkGap(c.dc_total, c.assessments, c.dc_gap) : `<span class="wkc z">–</span>`}</td><td>${c ? wkGap(c.bp, c.needs, c.bp_gap) : `<span class="wkc z">–</span>`}</td>${same ? "" : `<td>${actState(r.activity[i])}</td>`}</tr>`; }).join("")}</tbody></table></div>
       <div class="faint" style="font-size:13px;line-height:1.45;padding:8px 16px 12px">Entered by the District Administrator. Standards: 75 touches and 35 calls a working day. Goals for discovery calls, business profiles and SAMs come from each rep's Call Your Shot plan, never under 8, 2 and 1 a month. Green is at the standard or goal. Discovery calls are amber from 5 of 8 and red below. Everything else is red at zero and amber in between. Nothing is expected of a rep in New BPA Training. Every discovery call logged should have a completed Opportunity Assessment, and every business profile a Critical Needs Analysis.</div></div>`; }).join("");
   const actRep = d => { const months = (d.activity || []).filter(a => a.status); if (!months.length) return "";
-    return `<div class="card stack" style="gap:14px"><div style="font-size:17px;font-weight:800">Weekly numbers</div>
+    return `<div class="card stack" style="gap:14px"><div style="font-size:17px;font-weight:800">Weekly Numbers</div>
       ${months.map(a => `<div class="stack" style="gap:10px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span style="font-weight:800;font-size:15px">${esc(a.label)}</span>${actState(a)}</div>
         ${a.coverage && (a.coverage.dc_total != null || a.coverage.bp != null) ? `<div class="stack" style="gap:4px">${gapLine("discovery call", "assessment", "assessments", a.coverage.dc_total, a.coverage.assessments, a.coverage.dc_gap, a.coverage.assessments_validated)}${gapLine("business profile", "Critical Needs Analysis", "Critical Needs Analyses", a.coverage.bp, a.coverage.needs, a.coverage.bp_gap, a.coverage.needs_validated)}</div>` : ""}
         ${a.tabs.map(t => `<div><div class="muted" style="font-size:12px;font-weight:800;margin-bottom:4px">${esc(t.title)}</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px 14px">${t.metrics.map(m => `<div><div style="font-size:19px;font-weight:800;line-height:1.15">${m.value == null ? `<span class="faint">–</span>` : m.value}</div><div class="muted" style="font-size:12px;line-height:1.25">${esc(m.label)}</div></div>`).join("")}</div></div>`).join("")}</div>`).join(`<div style="border-top:1px solid var(--line)"></div>`)}
@@ -5516,7 +5520,7 @@ async function paneBinder(pane){
         </button>`; }).join("")}</div>
       <div class="faint" style="font-size:13px">Scored counts every scored session across all practices. Open a rep for the detail.</div>
       ${actTeam()}
-      ${team.record && team.record.closed ? `<div class="card stack" style="gap:4px"><div style="font-weight:800;font-size:15px">Deal likelihood against real outcomes</div>
+      ${team.record && team.record.closed ? `<div class="card stack" style="gap:4px"><div style="font-weight:800;font-size:15px">Deal Likelihood Against Real Outcomes</div>
         <div style="font-size:14px;line-height:1.5">${team.record.closed} closed deal${team.record.closed === 1 ? "" : "s"} on file. ${["won", "lost"].map(o => `${team.record[o].n} ${o}${team.record[o].avg_scored != null ? ` (scored ${team.record[o].avg_scored}% on average before close)` : ""}`).join(", ")}${team.record.unmarked ? `. ${team.record.unmarked} not marked yet` : ""}.</div>
         <div class="faint" style="font-size:13px">Mark each closed deal won or lost on the rep's tab. Marked deals are shown to the model the next time it scores one.</div></div>` : ""}
       ${pendTable("bp")}
@@ -5543,10 +5547,10 @@ async function paneBinder(pane){
     ...(s.next_steps || []).length ? ["Before the next one-on-one", ...s.next_steps.map(x => "  " + x), ""] : [], s.watch ? "Keep an eye on: " + s.watch : ""].join("\n").trim();
   const sumHtml = s => s.empty ? `<div class="muted" style="font-size:15px">${esc(s.standing)}</div>` : `
     <div style="font-size:15px;line-height:1.55">${esc(s.standing)}</div>
-    ${(s.strengths || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">Doing well</div>${s.strengths.map(x => `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x)}</div>`).join("")}</div>` : ""}
-    ${(s.coachable || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">What to coach</div>${s.coachable.map(c => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="font-weight:700;font-size:15px">${esc(c.point)}</div>
+    ${(s.strengths || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">Doing Well</div>${s.strengths.map(x => `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x)}</div>`).join("")}</div>` : ""}
+    ${(s.coachable || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">What To Coach</div>${s.coachable.map(c => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="font-weight:700;font-size:15px">${esc(c.point)}</div>
       <div style="font-size:14px;line-height:1.5;color:var(--text2);margin-top:2px"><span class="muted">What shows it:</span> ${esc(c.evidence)}</div><div style="font-size:14px;line-height:1.5;margin-top:2px"><span class="muted">What to do:</span> ${esc(c.how)}</div></div>`).join("")}</div>` : ""}
-    ${(s.next_steps || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">Before the next one-on-one</div>${s.next_steps.map(x => `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x)}</div>`).join("")}</div>` : ""}
+    ${(s.next_steps || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">Before The Next One-On-One</div>${s.next_steps.map(x => `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x)}</div>`).join("")}</div>` : ""}
     ${s.watch ? `<div class="note" style="font-size:14px"><strong>Keep an eye on:</strong> ${esc(s.watch)}</div>` : ""}
     <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost small" data-copy>Copy</button><button type="button" class="btn ghost small" data-save>Download</button><span class="faint" style="font-size:13px">From ${s.sessions} scored session${s.sessions === 1 ? "" : "s"}.</span></div>`;
   async function summarize(scope, box, btn){
@@ -5646,9 +5650,9 @@ async function paneBinder(pane){
       <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${nFix ? `<span class="pill" style="${PILL.red};font-size:14px;padding:6px 12px">${nFix} to fix</span>` : ""}${nCheck ? `<span class="pill" style="${PILL.amber};font-size:14px;padding:6px 12px">${nCheck} to check</span>` : ""}${rv.count ? `<span class="pill" style="font-size:14px;padding:6px 12px">${rv.count} to review</span>` : ""}
         <button type="button" class="btn small" id="bnall" ${d.scored ? "" : "disabled"}>Coaching summary</button><button type="button" class="btn ghost small" id="bncsv" ${d.scored ? "" : "disabled"}>Sessions (CSV)</button></div></div>
     <div class="card stack hidden" style="gap:12px" id="bnallbox"></div>
-    ${needs.length ? `<div class="card stack" style="gap:2px" id="bnneeds"><div style="font-weight:800;font-size:17px;padding-bottom:6px">Needs you</div>${needs.map(r => needRowHtml(r, false)).join("")}</div>`
+    ${needs.length ? `<div class="card stack" style="gap:2px" id="bnneeds"><div style="font-weight:800;font-size:17px;padding-bottom:6px">Needs You</div>${needs.map(r => needRowHtml(r, false)).join("")}</div>`
       : !d.needs ? "" : `<div class="card row" style="gap:10px;align-items:center"><span class="pill" style="${PILL.green}">✓ Clear</span><span class="muted" style="font-size:14px">Nothing needs you for ${esc(d.name.split(/\s+/)[0])} right now.</span></div>`}
-    ${rv.count ? `<div class="card stack" style="gap:2px"><div style="font-weight:800;font-size:17px;padding-bottom:6px">To review <span class="muted" style="font-weight:600;font-size:14px">${rv.count} scored in the last ${rv.days} days that no manager has marked reviewed</span></div>
+    ${rv.count ? `<div class="card stack" style="gap:2px"><div style="font-weight:800;font-size:17px;padding-bottom:6px">To Review <span class="muted" style="font-weight:600;font-size:14px">${rv.count} scored in the last ${rv.days} days that no manager has marked reviewed</span></div>
       ${rv.items.map(x => `<div class="row" style="gap:10px;align-items:center;border-top:1px solid var(--line);padding:9px 0;flex-wrap:wrap"><span class="muted" style="font-size:13px;min-width:48px">${esc(bDay(x.at))}</span><span class="mono" style="font-size:15px;font-weight:800;min-width:38px;color:${scoreColor(x.overall)}">${num(x.overall)}</span>
         <div style="flex:1;min-width:190px"><div style="font-size:14px;font-weight:700">${esc(x.practice)}</div><div class="muted" style="font-size:13px;line-height:1.4">${x.passed ? "Passed. " : ""}${esc(x.note || "")}</div></div><button type="button" class="btn ghost small" data-ses="${x.id}">Review</button></div>`).join("")}
       ${rv.count > rv.items.length ? `<div class="faint" style="font-size:13px;padding-top:8px">${rv.count - rv.items.length} more. Open a practice below for all of its runs.</div>` : ""}</div>` : ""}
@@ -5769,10 +5773,10 @@ async function paneNewBpa(pane){
     ...(s.next_steps || []).length ? ["Before the next one-on-one", ...s.next_steps.map(x => "  " + x), ""] : [], s.watch ? "Keep an eye on: " + s.watch : ""].join("\n").trim();
   const sumHtml = s => s.empty ? `<div class="muted" style="font-size:15px">${esc(s.standing)}</div>` : `
     <div style="font-size:15px;line-height:1.55">${esc(s.standing)}</div>
-    ${(s.strengths || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">Doing well</div>${s.strengths.map(x => `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x)}</div>`).join("")}</div>` : ""}
-    ${(s.coachable || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">What to coach</div>${s.coachable.map(c => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="font-weight:700;font-size:15px">${esc(c.point)}</div>
+    ${(s.strengths || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">Doing Well</div>${s.strengths.map(x => `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x)}</div>`).join("")}</div>` : ""}
+    ${(s.coachable || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">What To Coach</div>${s.coachable.map(c => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div style="font-weight:700;font-size:15px">${esc(c.point)}</div>
       <div style="font-size:14px;line-height:1.5;color:var(--text2);margin-top:2px"><span class="muted">What shows it:</span> ${esc(c.evidence)}</div><div style="font-size:14px;line-height:1.5;margin-top:2px"><span class="muted">What to do:</span> ${esc(c.how)}</div></div>`).join("")}</div>` : ""}
-    ${(s.next_steps || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">Before the next one-on-one</div>${s.next_steps.map(x => `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x)}</div>`).join("")}</div>` : ""}
+    ${(s.next_steps || []).length ? `<div><div style="font-weight:800;font-size:15px;margin-bottom:4px">Before The Next One-On-One</div>${s.next_steps.map(x => `<div style="font-size:15px;line-height:1.5;margin-top:4px">${esc(x)}</div>`).join("")}</div>` : ""}
     ${s.watch ? `<div class="note" style="font-size:14px"><strong>Keep an eye on:</strong> ${esc(s.watch)}</div>` : ""}
     <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost small" data-copy>Copy</button><button type="button" class="btn ghost small" data-save>Download</button><span class="faint" style="font-size:13px">From ${s.sessions} scored session${s.sessions === 1 ? "" : "s"}.</span></div>`;
   async function summarize(category, box, btn){
@@ -7025,7 +7029,7 @@ async function painQuiz(id){
     $app.className = "wrap read";
     const picked = new Set();
     $app.replaceChildren(h(`<div class="stack" style="gap:16px;margin-top:3vh">
-      <div><h1 style="margin:0;font-family:var(--display);font-weight:400;font-size:34px;line-height:1.05;color:var(--blue-t)">What did you hear?</h1>
+      <div><h1 class="sent" style="margin:0;font-family:var(--display);font-weight:400;font-size:34px;line-height:1.05;color:var(--blue-t)">What did you hear?</h1>
         <div style="font-size:15px;color:var(--text2);line-height:1.5;margin-top:8px">Pick the issues this person told you about, up to ${q.max}. You get one answer, and it counts toward your score.</div></div>
       <div class="stack" style="gap:8px">${q.options.map(o => `<button type="button" class="qopt" data-q="${esc(o.qid)}" aria-pressed="false">${esc(o.label)}</button>`).join("")}</div>
       <div id="qmsg" class="faint" style="font-size:13px">0 of ${q.max} picked</div>
@@ -7373,7 +7377,7 @@ async function paneOffice(pane){
   const td = 'style="padding:5px 8px"', box = (kind, i, v, label) => `<input inputmode="decimal" data-${kind}="${i}" value="${show(v)}" aria-label="${label}" style="width:104px;padding:9px 10px;text-align:right">`;
   pane.replaceChildren(h(`
     <div class="card stack" style="gap:14px">
-      <div class="between" style="flex-wrap:wrap;gap:12px"><div style="flex:1 1 380px"><div style="font-weight:800;font-size:18px">Office budget and OOM Adds</div>
+      <div class="between" style="flex-wrap:wrap;gap:12px"><div style="flex:1 1 380px"><div style="font-weight:800;font-size:18px">Office Budget And OOM Adds</div>
         <div class="muted" style="font-size:14px;line-height:1.5;margin-top:4px">All numbers are employees sold. Each month's share of the budget sets how much of a rep's yearly number should be sold by then. OOM Adds count toward the office total only. Only you can see this page.</div></div>
         <select id="ofyear" aria-label="Year" style="width:120px">${[...new Set([y0, y0 + 1, OFFICE_YEAR])].sort().map(y => `<option${y === OFFICE_YEAR ? " selected" : ""}>${y}</option>`).join("")}</select></div>
       <div class="scroll-x"><table style="min-width:620px"><thead><tr><th>Month</th><th>Budget</th><th>Share of year</th><th>OOM Adds</th><th>Your reps</th><th>Office total</th></tr></thead>
@@ -7429,7 +7433,7 @@ async function paneSignage(pane){
       if (SIGNS[it.id]) SIGNS[it.id](card.querySelector("[data-more]"), it, body => send(it.id, body, say), async () => { D = await api("/api/admin/signage"); draw(); });
     });
     signHeist(pane);
-    const tv = h(`<section class="card stack" style="gap:12px"><div><div style="font-weight:800;font-size:18px">TV address</div>
+    const tv = h(`<section class="card stack" style="gap:12px"><div><div style="font-weight:800;font-size:18px">TV Address</div>
       <div class="muted" style="font-size:14px;line-height:1.5">${D.address ? "An address is in use. If you lose it or want to shut it off, make a new one: the old one stops working right away." : "The TV opens a private web address. Make one, then type it into the TV's browser or signage app."}</div></div>
       <div><button type="button" class="btn small${D.address ? " ghost" : ""}" id="sgnew" style="width:auto">${D.address ? "Make a new address" : "Make the TV address"}</button></div><div id="sgout" role="status" style="font-size:14px;line-height:1.5"></div></section>`).firstElementChild;
     pane.append(tv);
