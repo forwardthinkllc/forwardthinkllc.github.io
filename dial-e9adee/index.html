@@ -933,7 +933,7 @@ async function paneNetAdmin(pane){
         <td style="${td}"><input type="date" data-since value="${esc(c.member_since || "")}" style="${small}"></td>
         <td style="${td}">${c.renewal ? `<span style="${c.renewal.due ? "color:var(--amber-t);font-weight:800" : ""}">${esc(netDay(c.renewal.on).replace(/^\w+, /, ""))}</span>` : ""}</td>
         <td style="${td}">${c.id == null ? "" : `${c.upcoming} coming up${c.owner_id ? ` · ${c.registered} registered` : ""}`}</td>
-        <td style="${td}"><button type="button" class="btn ghost small" data-csave>Save</button></td></tr>`;
+        <td style="${td};white-space:nowrap"><button type="button" class="btn ghost small" data-csave>Save</button>${S.can_remove ? ` <a href="#" data-cgone style="font-weight:700;font-size:13px;margin-left:8px">Remove</a>` : ""}</td></tr>`;
     const erow = e => { const cl = e.claims, all = cl.length && cl.every(c => c.feedback && c.feedback.went);
       const line = c => c.feedback ? (c.feedback.went ? `${tick(c.feedback.attendance)} ${tick(c.feedback.connections)} ${tick(c.feedback.followups)}` : `<span class="muted">Didn't make it</span>`)
         : c.overdue ? `<span style="color:var(--red-t);font-weight:800">Feedback overdue, ${c.overdue} day${c.overdue === 1 ? "" : "s"}</span>` : `<span class="muted">Upcoming</span>`;
@@ -960,7 +960,8 @@ async function paneNetAdmin(pane){
         <div class="muted" style="font-size:13px;margin:2px 0 8px">One rep per community. A rep can take an open one from their own page. Pick "Hold it myself" to keep one off the reps' list.</div>
         ${S.community_limit != null ? `<div class="card row" style="gap:8px 18px;flex-wrap:wrap;align-items:center;font-size:14px;margin-bottom:8px"><strong>Communities a rep may own: ${S.community_limit}${S.can_limit ? ", unless you set another number here" : ". Only Kevin can change it for a rep"}.</strong>
           ${S.reps.map(r => `<span style="white-space:nowrap">${esc(r.name.split(" ")[0])} ${r.owned} of ${S.can_limit ? `<input type="number" min="0" max="20" value="${r.limit}" data-lim="${r.id}" aria-label="Limit for ${esc(r.name)}" style="width:64px;padding:6px 8px;font-size:14px;display:inline-block">` : `<strong${r.limit !== S.community_limit ? ` style="color:var(--amber-t)"` : ""}>${r.limit}</strong>`}</span>`).join("")}</div>` : ""}
-        <div id="ncaddbox"></div>${tbl(["Community", "Owner", "Member since", "Renews", "Events", ""], S.communities.map(crow).join(""))}</div>
+        <div id="ncaddbox"></div>${tbl(["Community", "Owner", "Member since", "Renews", "Events", ""], S.communities.map(crow).join(""))}
+        ${(S.removed || []).length ? `<div class="muted" style="font-size:13.5px;line-height:1.6;margin-top:8px">Removed: ${S.removed.map(r => `${esc(r.name)}${S.can_remove ? ` (<a href="#" data-cback="${r.id}">bring back</a>)` : ""}`).join(", ")}. Their events stay on the open list as one-offs.</div>` : ""}</div>
       <div><div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div style="font-size:18px;font-weight:800">Events coming up</div><button type="button" class="btn ghost small" id="neadd">Add an event</button></div>
         <div class="muted" style="font-size:13px;margin:2px 0 8px">Open another seat on a taken event when a room is worth two people.</div>
         <div id="neaddbox"></div>${up.length ? tbl(heads, up.map(erow).join("")) : `<div class="card" style="font-size:15px">No events yet. Add one, or load the list.</div>`}</div>
@@ -971,6 +972,9 @@ async function paneNetAdmin(pane){
       if (!start){ MSG = "Pick the first day of the blackout."; return draw(); }
       if (reason.length < 2){ MSG = "Say what the blackout is for: a holiday, the sales kickoff, a training trip."; return draw(); }
       act("/blackout", {start, end: q("#nbend").value || start, user_id: who ? +who : null, reason}); };
+    all("[data-c]", tr => { const a = tr.querySelector("[data-cgone]"); if (a) a.onclick = x => { x.preventDefault(); const c = S.communities[+tr.dataset.c];
+      if (confirm(`Remove ${c.name} from the list?${c.owner ? ` ${c.owner.split(" ")[0]} will no longer own it.` : ""} Its events stay on the open list as one-offs. You can bring it back later.`)) act("/community/remove", {id: c.id, name: c.name}); }; });
+    all("[data-cback]", a => a.onclick = x => { x.preventDefault(); act(`/community/${a.dataset.cback}/restore`, {}); });
     all("[data-lim]", i => i.onchange = () => { const v = parseInt(i.value, 10); if (!(v >= 0 && v <= 20)){ MSG = "The limit is a whole number from 0 to 20."; return draw(); } act("/limit", {user_id: +i.dataset.lim, communities: v}); });
     all("[data-bdrop]", a => a.onclick = x => { x.preventDefault(); act(`/blackout/${a.dataset.bdrop}/remove`, {}); });
     all("[data-c]", tr => tr.querySelector("[data-csave]").onclick = () => { const c = S.communities[+tr.dataset.c], who = tr.querySelector("[data-owner]").value, nm = tr.querySelector("[data-name]"), st = tr.querySelector("[data-site]");
