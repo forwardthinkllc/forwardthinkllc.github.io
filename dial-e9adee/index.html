@@ -593,7 +593,7 @@ function parseRoute(){
   if (p[0] === "researched") return {page:"researched"};
   if (p[0] === "research") return {page:"research", id: /^\d+$/.test(p[1] || "") ? +p[1] : null};
   if (p[0] === "oa") return {page:"oa", id: /^\d+$/.test(p[1] || "") ? +p[1] : null, fresh: p[1] === "new"};
-  if (p[0] === "pending" || p[0] === "blast" || p[0] === "events") return {page: p[0]};      // the District Administrator's other pages
+  if (p[0] === "pending" || p[0] === "blast" || p[0] === "events" || p[0] === "loyalty") return {page: p[0]};      // the District Administrator's other pages
   if (p[0] === "prospector") return {page:"prospector", tab:["mine","pool","expired","archived","all"].includes(p[1]) ? p[1] : "mine"};
   return {page:"home"};
 }
@@ -780,6 +780,128 @@ function homeBlock(cls, style, title, sub, foot, rows){
   return `<section class="stage ${cls}" style="${style || ""}"><div class="stage-panel" style="cursor:default${sub || foot ? "" : ";justify-content:center"}"><h2>${esc(title)}</h2>${sub ? `<div class="stage-sub">${sub}</div>` : ""}${foot ? `<div style="margin-top:auto;padding-top:6px;font-size:13px;font-weight:800">${foot}</div>` : ""}</div><div class="rows">${rows}</div></section>`;
 }
 const HOME_NAVY = "--stage:#0B2A3B;--stage-t:#0B2A3B;--stage-on:#fff";
+// ======================================================================= Loyalty Events (Kevin, 2026-12-31)
+// Under Networking on the page, and separate from it in every other way. The District Administrator enters the event and
+// its guests; the rep marks who came and the referrals guests committed to; each guest gets a written follow-up that opens
+// in Outlook, and opening it is counted. server/loyalty.py holds the rules and writes the emails.
+const LOY_STAGE = "--stage:#7A3E65;--stage-t:#63304F;--stage-on:#fff";
+const loyCount = c => `${c.followed} of ${c.guests} guest${c.guests === 1 ? "" : "s"} followed up · ${c.referrals} referral${c.referrals === 1 ? "" : "s"}`;
+const loyRole = (S, r) => (S.roles || {})[r] || r;
+// The rep's block, under their networking blocks.
+async function loyaltyRep(el){
+  let V, MSG = "", OPEN = null, SHOW = null;
+  try { V = await api("/api/net/loyalty"); }
+  catch(e){ if (e.message === "signed out") throw e; el.innerHTML = ""; return; }      // an older server: no block, nothing broken
+  const act = async (path, body) => { try { V = await api(path, {method: "POST", body}); MSG = ""; } catch(e){ if (e.message === "signed out") throw e; MSG = e.message; } draw(); };
+  const detail = e => {
+    const sel = `style="padding:8px 10px;font-size:14px"`;
+    const who = e.cohost ? `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;font-size:14px"><strong>Follow-up belongs to</strong><select data-own="${e.id}" ${sel}><option value="${e.rep_id}"${e.owner_id === e.rep_id ? " selected" : ""}>${esc(e.rep)}</option><option value="${e.cohost_id}"${e.owner_id === e.cohost_id ? " selected" : ""}>${esc(e.cohost)}</option></select></div>` : "";
+    if (!e.past && e.day !== V.today && !e.marked) return `<div class="card stack" style="gap:8px;font-size:14.5px">${who}<div><strong>Guests</strong></div>${e.guests.map(g => `<div>${esc(g.name)} · ${esc(loyRole(V, g.role))}${g.company ? " · " + esc(g.company) : ""}</div>`).join("")}<div class="muted" style="font-size:13px">Attendance opens on the day of the event.</div></div>`;
+    const guests = e.guests.map(g => `<label class="netchk" style="font-size:14.5px"><input type="checkbox" data-g="${g.id}"${g.attended ? " checked" : ""}><span>${esc(g.name)} <span class="muted" style="font-weight:600">· ${esc(loyRole(V, g.role))}${g.company ? " · " + esc(g.company) : ""}</span></span></label>`).join("");
+    const refs = e.referrals.map(r => `<div class="between" style="gap:10px;font-size:14.5px;padding:6px 0;border-top:1px solid var(--line)"><span><strong>${esc(r.name)}</strong>${r.company ? " · " + esc(r.company) : ""} <span class="muted">from ${esc(r.guest)}</span></span><a href="#" data-rdrop="${r.id}" style="font-weight:700;font-size:13px">Remove</a></div>`).join("");
+    const mails = e.marked ? e.guests.filter(g => g.mail).map(g => `<div style="border-top:1px solid var(--line);padding:10px 0"><div class="between" style="gap:10px;flex-wrap:wrap;align-items:center">
+        <span style="font-size:14.5px"><strong>${esc(g.name)}</strong> <span class="muted">· ${g.attended ? "attended" : "did not make it"}${g.opened ? ` · <span style="color:var(--green-t);font-weight:800">Opened in Outlook</span>` : ""}</span></span>
+        <span class="row" style="gap:10px;align-items:center"><a href="#" data-peek="${g.id}" style="font-size:13px;font-weight:700">${SHOW === g.id ? "Hide the email" : "Read the email"}</a><a class="btn small" href="${esc(prosOutlook(g.mail))}" target="_blank" rel="noopener" data-mail="${g.id}" style="background:var(--stage);border-color:var(--stage);color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center">Open in Outlook</a></span></div>
+        ${SHOW === g.id ? `<div style="margin-top:8px;padding:12px 14px;background:var(--surface2);border-radius:10px;font-size:14px;line-height:1.5;white-space:pre-wrap"><strong>${esc(g.mail.subject)}</strong>\n\n${esc(g.mail.body)}</div>` : ""}</div>`).join("") : "";
+    return `<div class="card stack" style="gap:12px" data-ev="${e.id}">${who}
+      <div><div style="font-weight:800;font-size:15px;margin-bottom:6px">Who attended</div><div class="stack" style="gap:6px">${guests}</div>
+        <div style="margin-top:8px"><button type="button" class="btn small" data-save="${e.id}" style="background:var(--stage);border-color:var(--stage);color:#fff">${e.marked ? "Save changes" : "Save who attended"}</button></div></div>
+      <div><div style="font-weight:800;font-size:15px">Committed referrals</div>${refs}
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px"><div style="flex:2 1 170px"><label>Referral's name</label><input data-rn maxlength="80"></div><div style="flex:2 1 170px"><label>Company</label><input data-rc maxlength="80"></div>
+          <div style="flex:2 1 170px"><label>From which guest</label><select data-rg><option value="">Pick the guest</option>${e.guests.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select></div><button type="button" class="btn ghost small" data-radd="${e.id}">Add</button></div></div>
+      ${e.marked ? `<div><div style="font-weight:800;font-size:15px">Follow-up emails</div><div class="muted" style="font-size:13px;margin-bottom:2px">One per guest, written for them. Outlook opens with the subject and message filled in. Read it, then send it yourself.</div>${mails}</div>` : `<div class="muted" style="font-size:13px">The follow-up emails appear once you save who attended.</div>`}</div>`;
+  };
+  function draw(){
+    const all = V.events, tot = all.reduce((t, e) => ({followed: t.followed + e.counts.followed, guests: t.guests + e.counts.guests, referrals: t.referrals + e.counts.referrals}), {followed: 0, guests: 0, referrals: 0});
+    const rows = all.map(e => { const todo = e.mine && (e.past || e.day === V.today) && (!e.marked || e.counts.followed < e.counts.guests);
+      return netRow("LE", e.title, netDay(e.day) + (e.time ? " · " + e.time : ""), esc([e.venue, e.cohost ? `Hosts: ${e.rep.split(" ")[0]} and ${e.cohost.split(" ")[0]}` : "", !e.marked && e.past ? "Attendance not marked yet" : loyCount(e.counts)].filter(Boolean).join(". ") + "."),
+        netBtn(OPEN === e.id ? "Close" : todo ? "Follow up" : "Open", `data-open="${e.id}"`, todo ? "background:var(--red);border-color:var(--red);color:#fff" : ""), {red: todo}) + (OPEN === e.id ? detail(e) : ""); }).join("")
+      || `<div class="card" style="font-size:15px">No Loyalty Events yet. Your District Administrator enters them, and they show here with their guests.</div>`;
+    el.innerHTML = (MSG ? `<div class="card" role="status" style="font-size:15px;font-weight:700;border-left:6px solid #7A3E65;margin-bottom:10px">${esc(MSG)}</div>` : "")
+      + homeBlock("", LOY_STAGE, "Loyalty Events", "Entered for you by the District Administrator. Mark who came, add the referrals they committed to, then send each follow-up.", all.length ? loyCount(tot) : "None yet", rows);
+    const q = (s, r = el) => r.querySelector(s), each = (s, fn) => el.querySelectorAll(s).forEach(fn);
+    each("[data-open]", b => b.onclick = () => { OPEN = OPEN === +b.dataset.open ? null : +b.dataset.open; SHOW = null; MSG = ""; draw(); });
+    each("[data-save]", b => b.onclick = () => act(`/api/net/loyalty/${b.dataset.save}/attendance`, {attended: [...b.closest("[data-ev]").querySelectorAll("[data-g]")].filter(i => i.checked).map(i => +i.dataset.g)}));
+    each("[data-radd]", b => b.onclick = () => { const c = b.closest("[data-ev]"), name = q("[data-rn]", c).value.trim(), guest = q("[data-rg]", c).value;
+      if (!name || !guest){ MSG = !name ? "Type the referral's name." : "Pick the guest who offered the referral."; return draw(); }
+      act(`/api/net/loyalty/${b.dataset.radd}/referral`, {guest_id: +guest, name, company: q("[data-rc]", c).value.trim()}); });
+    each("[data-rdrop]", a => a.onclick = x => { x.preventDefault(); act(`/api/net/loyalty/referral/${a.dataset.rdrop}/remove`, {}); });
+    each("[data-own]", s => s.onchange = () => act(`/api/net/loyalty/${s.dataset.own}/owner`, {owner_id: +s.value}));
+    each("[data-peek]", a => a.onclick = x => { x.preventDefault(); SHOW = SHOW === +a.dataset.peek ? null : +a.dataset.peek; draw(); });
+    each("[data-mail]", a => a.onclick = () => {      // the link opens Outlook in a new tab by itself; this records that it was opened
+      const g = all.flatMap(e => e.guests).find(g => g.id === +a.dataset.mail);
+      try { navigator.clipboard.writeText(g.mail.subject + "\n\n" + g.mail.body).catch(() => {}); } catch(e){}
+      api(`/api/net/loyalty/guest/${a.dataset.mail}/opened`, {method: "POST", body: {}}).then(async r => { V = r; draw(); try { HOME = await api("/api/home"); } catch(e){} }).catch(e => { if (e.message !== "signed out"){ MSG = e.message; draw(); } }); });
+  }
+  draw();
+}
+// Managers and the District Administrator: enter an event, correct it, and see what came of each one.
+async function paneLoyaltyAdmin(pane){
+  const pick = ME.super_admin ? store.get("dial_team") : null, Q = pick && pick !== "all" ? `?team=${encodeURIComponent(pick)}` : "";
+  let S, MSG = "", EDIT = null;
+  try { S = await api("/api/da/net/loyalty" + Q); }
+  catch(e){ if (e.message === "signed out") throw e; pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">${esc(/not found/i.test(e.message) ? "Loyalty Events turn on with the practice server's next restart." : e.message)}</div>`)); return; }
+  const td = "padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left", th = td + ";font-size:11px;color:var(--faint);background:var(--surface2)";
+  const opts = (list, cur, first) => (first ? `<option value="">${first}</option>` : "") + list.map(r => `<option value="${r.id}"${String(cur || "") === String(r.id) ? " selected" : ""}>${esc(r.name)}</option>`).join("");
+  const guestRow = g => `<div class="row" data-grow${g && g.id ? ` data-id="${g.id}"` : ""} style="gap:8px;flex-wrap:wrap;align-items:flex-end;border-top:1px solid var(--line);padding-top:8px">
+      <div style="flex:2 1 170px"><label>Guest's name</label><input data-k="name" maxlength="80" value="${esc(g ? g.name : "")}"></div>
+      <div style="flex:1 1 120px"><label>Role</label><select data-k="role">${Object.entries(S.roles).map(([k, l]) => `<option value="${k}"${g && g.role === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+      <div style="flex:2 1 170px"><label>Company</label><input data-k="company" maxlength="80" value="${esc(g ? g.company : "")}"></div>
+      <div style="flex:2 1 190px"><label>Email (optional)</label><input data-k="email" type="email" maxlength="120" autocapitalize="none" spellcheck="false" value="${esc(g ? g.email : "")}"></div>
+      <button type="button" class="btn ghost small" data-gdrop aria-label="Remove this guest">Remove</button></div>`;
+  function draw(){
+    const ev = EDIT != null ? S.events.find(e => e.id === EDIT) : null;
+    const rows = S.events.map(e => { const c = e.counts, late = e.past && !e.marked;
+      return `<tr><td style="${td}"><span style="font-size:12px;font-weight:800;color:var(--blue-t)">${esc(netDay(e.day))}${e.time ? " · " + esc(e.time) : ""}</span><br><strong>${esc(e.title)}</strong><div class="muted" style="font-size:12.5px">${esc(e.venue)}</div>
+          <details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--blue-t)">Guests and referrals</summary><div style="font-size:13.5px;line-height:1.6;margin-top:4px">
+            ${e.guests.map(g => `<div>${g.attended == null ? "" : g.attended ? `<span style="color:var(--green-t);font-weight:800">✓</span> ` : `<span class="muted">✗</span> `}${esc(g.name)} · ${esc(loyRole(S, g.role))}${g.company ? " · " + esc(g.company) : ""}${g.opened ? ` · <span style="color:var(--green-t);font-weight:700">followed up</span>` : g.attended == null ? "" : ` · <span style="color:var(--red-t);font-weight:700">no follow-up yet</span>`}</div>`).join("")}
+            ${e.referrals.length ? `<div style="margin-top:6px"><strong>Referrals</strong></div>` + e.referrals.map(r => `<div>${esc(r.name)}${r.company ? " · " + esc(r.company) : ""} <span class="muted">from ${esc(r.guest)}</span></div>`).join("") : ""}</div></details></td>
+        <td style="${td}">${esc(e.rep)}${e.cohost ? `<br>${esc(e.cohost)}<div class="muted" style="font-size:12px">Follow-up: ${esc(e.owner.split(" ")[0])}</div>` : ""}</td>
+        <td style="${td}">${late ? `<span style="color:var(--red-t);font-weight:800">Not marked</span>` : e.marked ? `${c.attended} of ${c.guests}` : `<span class="muted">Upcoming · ${c.guests}</span>`}</td>
+        <td style="${td}">${e.marked ? `<strong style="color:${c.followed >= c.guests ? "var(--green-t)" : c.followed ? "var(--amber-t)" : "var(--red-t)"}">${c.followed} of ${c.guests}</strong>` : ""}</td>
+        <td style="${td}"><strong>${c.referrals}</strong></td><td style="${td}"><a href="#" data-edit="${e.id}" style="font-weight:700">Edit</a></td></tr>`; }).join("");
+    pane.replaceChildren(h(`<div class="stack" style="gap:20px">
+      <div class="muted" style="font-size:15px;line-height:1.5;max-width:760px">${esc(S.team)} Loyalty Events. Enter the event and its guests here. The rep marks who came and the referrals guests committed to, then sends each guest the follow-up the page writes. Separate from the networking calendar.</div>
+      ${MSG ? `<div class="card" role="status" style="font-weight:700;font-size:15px;border-left:6px solid #7A3E65">${esc(MSG)}</div>` : ""}
+      <form class="card stack" id="loyform" style="gap:10px" novalidate autocomplete="off"><div style="font-size:18px;font-weight:800">${ev ? "Correct this event" : "Enter an event"}</div>
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="flex:1 1 180px"><label for="lyrep">Rep</label><select id="lyrep">${opts(S.reps, ev && ev.rep_id, "Pick the rep")}</select></div>
+          <div style="flex:1 1 180px"><label for="lyco">Co-host (optional)</label><select id="lyco">${opts(S.reps, ev && ev.cohost_id, "None")}</select></div>
+          <div style="flex:1 1 180px" id="lyownbox"><label for="lyown">Who owns the follow-up</label><select id="lyown"></select></div></div>
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="flex:3 1 240px"><label for="lytitle">Event title</label><input id="lytitle" maxlength="100" value="${esc(ev ? ev.title : "")}"></div>
+          <div style="flex:1 1 150px"><label for="lyday">Date</label><input id="lyday" type="date" value="${esc(ev ? ev.day : "")}"></div><div style="flex:1 1 120px"><label for="lytime">Time (optional)</label><input id="lytime" maxlength="40" placeholder="6:30 PM" value="${esc(ev ? ev.time : "")}"></div>
+          <div style="flex:2 1 200px"><label for="lyvenue">Venue</label><input id="lyvenue" maxlength="120" value="${esc(ev ? ev.venue : "")}"></div></div>
+        <div style="font-weight:800;font-size:15px;margin-top:4px">Guests <span class="muted" style="font-weight:600;font-size:13px">up to ${S.max_guests}</span></div>
+        <div id="lyguests" class="stack" style="gap:8px">${(ev ? ev.guests : [null]).map(guestRow).join("")}</div>
+        <div class="row" style="gap:12px;flex-wrap:wrap;align-items:center"><button type="button" class="btn ghost small" id="lyadd">Add a guest</button><button type="submit" class="btn small">${ev ? "Save" : "Enter the event"}</button>
+          ${ev ? `<button type="button" class="btn ghost small" id="lycancel">Cancel</button><a href="#" id="lygone" style="font-weight:700;font-size:13px;color:var(--red-t)">Take this event off the list</a>` : ""}<span id="lyerr" role="alert" style="color:var(--red-t);font-weight:700;font-size:14px"></span></div></form>
+      <div><div style="font-size:18px;font-weight:800">Events</div><div class="muted" style="font-size:13px;margin:2px 0 8px">The last 120 days and everything coming up. A guest counts as followed up when their email was opened in Outlook.</div>
+        ${S.events.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px;background:var(--surface);border:1px solid var(--line)"><tr>${["Event", "Host", "Attended", "Followed up", "Referrals", ""].map(x => `<th style="${th}">${x}</th>`).join("")}</tr>${rows}</table></div>` : `<div class="card" style="font-size:15px">No Loyalty Events entered yet.</div>`}</div>
+      ${S.can_copy ? `<form class="card stack" id="lycopy" style="gap:10px"><div style="font-size:18px;font-weight:800">The wording every email uses</div>
+        <div><label for="lywho">Who to look for</label><textarea id="lywho" rows="3" maxlength="700">${esc(S.copy.who)}</textarea></div>
+        <div><label for="lyintro">The introduction a guest can forward. Keep [Rep] and [Company Name]: they are filled in for each email.</label><textarea id="lyintro" rows="4" maxlength="900">${esc(S.copy.intro)}</textarea></div>
+        <div><button type="submit" class="btn ghost small">Save the wording</button></div></form>` : ""}</div>`));
+    const q = s => pane.querySelector(s), box = q("#lyguests"), err = t => { q("#lyerr").textContent = t; };
+    const owners = keepCur => { const r = q("#lyrep"), c = q("#lyco"), o = q("#lyown"), cur = keepCur ?? o.value;
+      q("#lyownbox").style.display = c.value && c.value !== r.value ? "" : "none";
+      o.innerHTML = [r, c].filter(s => s.value).map(s => `<option value="${s.value}"${String(cur) === s.value ? " selected" : ""}>${esc(s.selectedOptions[0].textContent)}</option>`).join(""); };
+    owners(ev ? ev.owner_id : ""); q("#lyrep").onchange = () => owners(); q("#lyco").onchange = () => owners();
+    const wireRows = () => { box.querySelectorAll("[data-gdrop]").forEach(b => b.onclick = () => { if (box.children.length > 1) b.closest("[data-grow]").remove(); else b.closest("[data-grow]").querySelectorAll("input").forEach(i => i.value = ""); q("#lyadd").disabled = false; }); };
+    wireRows(); q("#lyadd").disabled = box.children.length >= S.max_guests;
+    q("#lyadd").onclick = () => { if (box.children.length >= S.max_guests) return; box.append(h(guestRow(null))); wireRows(); q("#lyadd").disabled = box.children.length >= S.max_guests; box.lastElementChild.querySelector("input").focus(); };
+    q("#loyform").onsubmit = async x => { x.preventDefault();
+      const guests = [...box.querySelectorAll("[data-grow]")].map(r => ({id: r.dataset.id ? +r.dataset.id : null, name: r.querySelector('[data-k="name"]').value.trim(), role: r.querySelector('[data-k="role"]').value, company: r.querySelector('[data-k="company"]').value.trim(), email: r.querySelector('[data-k="email"]').value.trim()})).filter(g => g.name);
+      const body = {rep_id: +q("#lyrep").value || 0, cohost_id: +q("#lyco").value || null, owner_id: +q("#lyown").value || null, title: q("#lytitle").value.trim(), day: q("#lyday").value, time: q("#lytime").value.trim(), venue: q("#lyvenue").value.trim(), guests};
+      if (!body.rep_id) return err("Pick the rep."); if (body.title.length < 3) return err("Give the event a title."); if (!body.day) return err("Pick the date."); if (!guests.length) return err("Add at least one guest.");
+      try { const r = await api("/api/da/net/loyalty" + (ev ? "/" + ev.id : "") + Q, {method: ev ? "PUT" : "POST", body}); S = r; MSG = r.message || ""; EDIT = null; draw(); } catch(e){ if (e.message === "signed out") throw e; err(e.message); } };
+    if (ev){ q("#lycancel").onclick = () => { EDIT = null; MSG = ""; draw(); };
+      q("#lygone").onclick = async x => { x.preventDefault(); if (!confirm(`Take "${ev.title}" off the list? It comes off the rep's page too.`)) return;
+        try { const r = await api(`/api/da/net/loyalty/${ev.id}/remove` + Q, {method: "POST", body: {}}); S = r; MSG = r.message || ""; EDIT = null; draw(); } catch(e){ if (e.message === "signed out") throw e; err(e.message); } }; }
+    pane.querySelectorAll("[data-edit]").forEach(a => a.onclick = x => { x.preventDefault(); EDIT = +a.dataset.edit; MSG = ""; draw(); q("#loyform").scrollIntoView({block: "start"}); });
+    if (q("#lycopy")) q("#lycopy").onsubmit = async x => { x.preventDefault();
+      try { const r = await api("/api/da/net/loyalty/copy" + Q, {method: "PUT", body: {who: q("#lywho").value, intro: q("#lyintro").value}}); S = r; MSG = r.message || ""; } catch(e){ if (e.message === "signed out") throw e; MSG = e.message; } draw(); };
+  }
+  draw();
+}
 // ======================================================================= My Networking (Kevin, 2026-12-31)
 // Stage 1: the communities a rep owns, the events they took, the open list, feedback the morning after, and the page managers
 // and the District Administrator keep. server/networking.py holds every rule; this page draws what it is told. Stage 2 adds
@@ -908,7 +1030,8 @@ function netRecord(n){
   const tile = (l, v, s) => `<div><div class="muted" style="font-size:12px;font-weight:700">${esc(l)}</div><div style="font-size:20px;font-weight:800">${v}</div><div class="muted" style="font-size:11.5px">${s}</div></div>`;
   return `<details style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"><summary style="cursor:pointer;font-weight:700;font-size:14px">Networking · last ${n.days} days${n.communities.length ? ` · ${esc(n.communities.map(c => `${c.name} ${c.attended} of ${c.available}`).join(", "))}` : ""}</summary>
     <div class="hgrid4" style="margin-top:8px">${n.communities.map(c => tile(c.name, `${c.attended} of ${c.available}`, `attended of available · ${c.upcoming} coming up, ${c.registered} registered`)).join("")}
-      ${tile("Open list", n.open_attended, "attended")}${tile("Feedback", `${n.feedback[0]} of ${n.feedback[1]}`, "answered")}${tile("Follow ups booked", n.followups, n.followups === 1 ? "event" : "events")}</div>
+      ${tile("Open list", n.open_attended, "attended")}${tile("Feedback", `${n.feedback[0]} of ${n.feedback[1]}`, "answered")}${tile("Follow ups booked", n.followups, n.followups === 1 ? "event" : "events")}
+      ${n.loyalty && n.loyalty.events ? tile("Loyalty Events", n.loyalty.events, `${n.loyalty.attended} of ${n.loyalty.guests} guests attended`) + tile("Loyalty follow-ups", `${n.loyalty.followed} of ${n.loyalty.guests}`, n.loyalty.unmarked ? `${n.loyalty.unmarked} event${n.loyalty.unmarked === 1 ? "" : "s"} with attendance not marked` : "guests followed up") + tile("Loyalty referrals", n.loyalty.referrals, "committed") : ""}</div>
     ${n.communities.length ? "" : `<div class="muted" style="font-size:13px;margin-top:6px">No community of their own yet.</div>`}</details>`;
 }
 // Managers and the District Administrator: communities, events, who took what, and what came back.
@@ -1270,9 +1393,10 @@ async function renderHub(){
       pane.style.gap = "0"; pane.className = "";
       pane.innerHTML = `<div class="tabs${TABS.length > 3 ? " four" : ""}" role="tablist" id="hometabs" style="margin-bottom:6px">${TABS.map(([id, t]) => `<button role="tab" data-t="${id}" aria-selected="${id === TAB}">${t}${id === "notifications" && todo.length ? ` <span class="hcount${NEW ? " blue" : ""}">${todo.length}</span>` : ""}</button>`).join("")}</div>
         <div style="text-align:right;margin:0 2px 6px">${linkBtn("homeswitch", "Classic view")}</div>
-        ${TAB === "networking" ? `<div id="netpane"><div class="card muted" style="font-size:15px">Loading…</div></div>` : TAB === "accounts" ? accounts() : TAB === "practice" ? practice() : notifications()}`;
+        ${TAB === "networking" ? `<div id="netpane"><div class="card muted" style="font-size:15px">Loading…</div></div><div id="loypane"></div>` : TAB === "accounts" ? accounts() : TAB === "practice" ? practice() : notifications()}`;
       wire();
-      if (TAB === "networking") netRep(document.getElementById("netpane")).catch(e => { if (e.message !== "signed out") console.error(e); });
+      if (TAB === "networking"){ netRep(document.getElementById("netpane")).catch(e => { if (e.message !== "signed out") console.error(e); });
+        loyaltyRep(document.getElementById("loypane")).catch(e => { if (e.message !== "signed out") console.error(e); }); }
       if (ME && ME.role === "admin") voiceNotice(pane);
     }
     draw();
@@ -4786,13 +4910,13 @@ async function paneEffort(pane){
 // date and replace. After a month ends they close it out with the final numbers. The super admin has the same page
 // under Coaching > Admin, with a team picker.
 async function renderDistrict(){
-  const at = ["pending", "blast", "events"].includes(parseRoute().page) ? parseRoute().page : "home";
-  const pane = pageShell({wide: true, title: {home: "Weekly numbers", pending: "Pending deals", blast: "Sales Blast", events: "Networking"}[at], sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
-  const tabs = tabBar([["home", "Weekly numbers"], ["pending", "Pending deals"], ["blast", "Sales Blast"], ["events", "Networking"]], at); slimTabs(tabs);
-  tabs.firstElementChild.style.maxWidth = "720px";
+  const at = ["pending", "blast", "events", "loyalty"].includes(parseRoute().page) ? parseRoute().page : "home";
+  const pane = pageShell({wide: true, title: {home: "Weekly numbers", pending: "Pending deals", blast: "Sales Blast", events: "Networking", loyalty: "Loyalty Events"}[at], sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
+  const tabs = tabBar([["home", "Weekly numbers"], ["pending", "Pending deals"], ["blast", "Sales Blast"], ["events", "Networking"], ["loyalty", "Loyalty Events"]], at); slimTabs(tabs);
+  tabs.firstElementChild.style.maxWidth = "900px";
   tabs.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { if (pane.unsaved && pane.unsaved() && !confirm("Leave without saving your changes?")) return; go(b.dataset.t === "home" ? "#/" : "#/" + b.dataset.t); });
   pane.before(tabs);
-  if (at !== "home") return await fill(pane, () => at === "pending" ? panePending(pane) : at === "events" ? paneNetAdmin(pane) : paneBlast(pane));
+  if (at !== "home") return await fill(pane, () => at === "pending" ? panePending(pane) : at === "events" ? paneNetAdmin(pane) : at === "loyalty" ? paneLoyaltyAdmin(pane) : paneBlast(pane));
   heistUpdate(pane);
   await fill(pane, () => paneDistrict(pane));
 }
@@ -5201,6 +5325,9 @@ async function paneToday(pane){
       <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="pill" style="${PILL.red};font-size:14px;padding:6px 12px">${D.fix.length} to fix</span><span class="pill" style="${PILL.amber};font-size:14px;padding:6px 12px">${D.check.length} to check</span><span class="pill" style="${PILL.green};font-size:14px;padding:6px 12px">${D.clear.length} clear</span></div>${teamPicker(T)}</div></div>
     ${!D.reps.length ? `<div class="card muted">No active reps on ${esc(D.team)}.</div>` : !D.fix.length && !D.check.length ? `<div class="card" style="${PILL.green};font-size:16px;font-weight:700">Nothing needs you today.</div>` : ""}
     ${list("Fix", D.fix)}${list("Check", D.check)}
+    ${!D.events ? "" : `<div class="card stack" style="gap:10px"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:17px">Events today</div><span class="muted" style="font-size:13px">Networking a rep is going to, and Loyalty Events</span></div>
+      ${!D.events.length ? `<div class="muted" style="font-size:14px">Nothing on the calendar today.</div>` : `<div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:560px"><thead><tr style="color:var(--muted);font-size:12px;text-align:left"><th style="padding:4px 10px 6px 0">Time</th><th style="padding:4px 10px 6px 0">Event</th><th style="padding:4px 10px 6px 0">Type</th><th style="padding:4px 10px 6px 0">Who</th><th style="padding:4px 0 6px">Where</th></tr></thead>
+        <tbody>${D.events.map(e => `<tr data-evt="${e.kind === "Networking" ? "events" : "loyalty"}" style="border-top:1px solid var(--line);cursor:pointer"><td style="padding:8px 10px 8px 0;white-space:nowrap">${esc(e.time || "Time not set")}</td><td style="padding:8px 10px 8px 0;font-weight:700">${esc(e.name)}${e.note ? `<div class="faint" style="font-size:12px;font-weight:400">${esc(e.note)}</div>` : ""}</td><td style="padding:8px 10px 8px 0;white-space:nowrap">${esc(e.kind)}</td><td style="padding:8px 10px 8px 0">${esc((e.who || []).join(", "))}</td><td style="padding:8px 0">${esc(e.venue || "")}</td></tr>`).join("")}</tbody></table></div>`}</div>`}
     ${D.reps.length ? `<div class="card stack" style="gap:10px"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:17px">The team at a glance</div><span class="muted" style="font-size:13px">This month so far · tap a rep to open their tab</span></div>
       <div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:740px"><thead><tr style="color:var(--muted);font-size:12px"><th style="text-align:left;padding:4px 6px 6px 0">Rep</th><th style="padding:4px 6px 6px">Practice this week</th><th style="padding:4px 6px 6px">Practice to assessments</th><th style="padding:4px 6px 6px">Assessments of DCs</th><th style="padding:4px 6px 6px">Critical Needs of BPs</th><th style="padding:4px 6px 6px">Plan pace</th><th style="padding:4px 6px 6px">Check-in</th></tr></thead>
         <tbody>${D.reps.map(scoreRow).join("")}</tbody></table></div>
@@ -5208,6 +5335,7 @@ async function paneToday(pane){
     ${D.clear.length ? `<div class="card row" style="gap:10px;flex-wrap:wrap;align-items:center"><span class="pill" style="${PILL.green}">✓ Clear</span><span class="muted" style="font-size:14px;line-height:1.5;flex:1;min-width:220px">${D.clear.map(esc).join(" · ")}</span></div>` : ""}`));
   wireTeamPicker(); wireNeedRows(pane);
   pane.querySelectorAll("tr[data-rep]").forEach(tr => tr.onclick = () => go(`#/admin/binder/${tr.dataset.rep}`));
+  pane.querySelectorAll("tr[data-evt]").forEach(tr => tr.onclick = () => go(`#/admin/${tr.dataset.evt}`));
 }
 
 // ----------------------------------------------------------------------- Coaching: the Binder, one tab per rep
@@ -5692,7 +5820,7 @@ async function renderAdminPage(section, tab){
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
   const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
-  const FLAT = ["today", "usage", "binder", "newbpa", "events", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort"] : []);
+  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort"] : []);
   // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
   // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
   const CLASSIC = store.get("dial_coach_classic") === "1";
@@ -5711,12 +5839,12 @@ async function renderAdminPage(section, tab){
   if (CLASSIC){
     const skills = groups.find(g => g.id === "money");      // New BPA Training sits under Skills Training (Kevin, 2026-12-23)
     if (skills) skills.items.unshift({id: "newbpa", label: "New BPA Training"}); else groups.push({id: "money", label: "Skills Training", items: [{id: "newbpa", label: "New BPA Training"}]});
-    menu = [{id: "usage", label: "Usage"}, {id: "binder", label: "Team Details"}, {id: "events", label: "Networking"}].concat(groups, [ACCT, {id: "adm", label: "Admin", items: ADMIN_ITEMS}]);
+    menu = [{id: "usage", label: "Usage"}, {id: "binder", label: "Team Details"}, {id: "events", label: "Networking"}, {id: "loyalty", label: "Loyalty Events"}].concat(groups, [ACCT, {id: "adm", label: "Admin", items: ADMIN_ITEMS}]);
     pane.before(adminNav(menu, section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   } else {
     // Reports is three pages (Kevin, 2026-12-30): Practice, Accounts and Numbers, each with its own tabs. New BPA Training
     // sits with the Team, and Prospector stands alone in the bar.
-    SUBS = {binder: [["binder", "Team Details"], ["shot", "Call Your Shot numbers"], ["newbpa", "New BPA Training"], ["events", "Networking"]], bypractice: [["bypractice", "Team dashboard"], ["reports", "Date range"]],
+    SUBS = {binder: [["binder", "Team Details"], ["shot", "Call Your Shot numbers"], ["newbpa", "New BPA Training"], ["events", "Networking"], ["loyalty", "Loyalty Events"]], bypractice: [["bypractice", "Team dashboard"], ["reports", "Date range"]],
             assessments: [["assessments", "Assessments"], ["archive", "Archive"], ["research", "Research"], ["planmap", "Plan Mapper"]], weekly: [["weekly", "Weekly numbers"], ["effort", "Sources and effort"]]};
     const here0 = isPractice ? "bypractice" : section === "shot" ? "binder" : ["pending", "blast"].includes(section) ? "signage" : section;
     HOME_OF = Object.keys(SUBS).find(k => SUBS[k].some(x => x[0] === here0)) || here0;
@@ -5749,6 +5877,7 @@ async function renderAdminPage(section, tab){
   if (section === "binder") return fill(pane, () => paneBinder(pane));
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
   if (section === "events") return fill(pane, () => paneNetAdmin(pane));
+  if (section === "loyalty") return fill(pane, () => paneLoyaltyAdmin(pane));
   if (section === "shot"){ const one = location.hash.split("/")[3] || ""; return fill(pane, () => /^\d+$/.test(one) ? paneShotRep(pane, one) : paneTabShot(pane, true)); }
   if (section === "people") return fill(pane, () => panePeople(pane));
   if (section === "effort") return fill(pane, () => paneEffort(pane));
