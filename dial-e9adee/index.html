@@ -5165,6 +5165,7 @@ async function paneBlast(pane){
         <div style="flex:2 1 200px"><label for="${id}i">Industry</label><input id="${id}i" data-i maxlength="60" value="${it ? esc(it.industry) : ""}"></div>
         <div style="flex:1 1 110px"><label for="${id}e">EEs sold</label><input id="${id}e" data-e inputmode="numeric" maxlength="5" value="${it ? it.ees : ""}"></div></div>
       <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-start">${seller(1, it && it.rep1, it && it.name1)}${seller(2, it && it.rep2, it && it.name2)}</div>
+      <label style="display:flex;gap:10px;align-items:flex-start;font-size:15px;font-weight:500;min-height:44px"><input type="checkbox" data-credit${it && it.officeCredit ? " checked" : ""} style="width:20px;height:20px;min-height:0;flex:none;margin:2px 0 0"><span>Miami office credit<span class="muted" style="display:block;font-size:13px;font-weight:400;line-height:1.45">Tick this when the office gets the sale and nobody selling it is an active Miami seller. The TV shows the office mark and the names, with no portraits.</span></span></label>
       <div data-tier class="muted" style="font-size:14px;min-height:21px"></div>
       <label data-closebox hidden style="display:flex;gap:10px;align-items:center;font-size:15px;font-weight:500;min-height:44px"><input type="checkbox" data-close checked style="width:20px;height:20px;min-height:0;flex:none;margin:0"><span></span></label>
       <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn ghost small" data-prev style="width:auto;min-height:44px">Preview</button><button type="submit" class="btn small" style="width:auto;min-height:44px;padding:0 22px">${it ? "Save" : "Broadcast now"}</button>${it ? `<button type="button" class="btn ghost small" data-cancel style="width:auto;min-height:44px">Cancel</button>` : ""}
@@ -5185,13 +5186,13 @@ async function paneBlast(pane){
       const no = (k, t) => { say(t); q(`[data-${k}]`).focus(); return null; }, val = k => q(`[data-${k}]`).value.trim().replace(/\s+/g, " ");
       if (!val("c")) return no("c", "Enter the client's name."); if (!val("i")) return no("i", "Enter the industry."); if (!ees()) return no("e", "Enter the EEs sold as a whole number.");
       if (!val("s1")) return no("s1", "Pick the primary seller.");
-      const body = {client: val("c"), industry: val("i"), ees: ees()}, sellers = [];
+      const credit = q("[data-credit]").checked, body = {client: val("c"), industry: val("i"), ees: ees(), office_credit: credit}, sellers = [];
       for (const n of [1, 2]){ const v = val("s" + n); if (!v) continue;
-        if (v === "x"){ if (!val("n" + n)) return no("n" + n, "Enter the seller's name."); body["name" + n] = val("n" + n); sellers.push({name: val("n" + n)}); }
-        else { const r = S.reps.find(r => String(r.id) === v), was = it && it.sellers[n - 1]; body["rep" + n] = Number(v); sellers.push(r ? {name: r.name, portrait: r.portrait} : was); } }
+        if (v === "x"){ if (!val("n" + n)) return no("n" + n, "Enter the seller's name."); body["name" + n] = val("n" + n); sellers.push({name: val("n" + n), external: true}); }
+        else { const r = S.reps.find(r => String(r.id) === v), was = it && it.sellers[n - 1]; body["rep" + n] = Number(v); sellers.push(r ? {id: r.portrait, name: r.name} : was); } }
       if (body.rep1 && body.rep1 === body.rep2) return no("s2", "The two sellers are the same person.");
-      if (!sellers.some(x => x.portrait)) return no("s2", "At least one seller has to be from Miami.");
-      say(""); return {body, sale: {client: body.client, industry: body.industry, ees: body.ees, sellers}}; };
+      if (!credit && !sellers.some(x => x && (x.id || x.portrait))) return no("s1", "At least one seller has to be an active Miami seller, or tick Miami office credit.");
+      say(""); return {body, sale: {client: body.client, industry: body.industry, ees: body.ees, officeCredit: credit, sellers}}; };
     q("[data-prev]").onclick = () => { const x = read(); if (x) preview(x.sale); };
     el.onsubmit = async e => { e.preventDefault(); const x = read(); if (!x) return;
       if (!it && !confirm(`Break into the TV now?\n\n${x.sale.client}, ${x.sale.ees} EEs, ${x.sale.sellers.map(s => s.name).join(" and ")}.\n\nThe alert plays once, out loud.`)) return;
@@ -7533,15 +7534,16 @@ function signHeist(pane){
 }
 // The 305 Social Club (Kevin, 2026-12-31): who is on the slide, and a portrait for anyone who joins. The five original
 // portraits are part of the approved artwork and are not changed here. The server checks the file and names it by account.
+// That one portrait is used on every TV screen. A separate picture for The Heist or Breaking News is optional.
 function signSocial(box, it, save, reload){
   if (!it.reps){ box.replaceChildren(); return; }
   const row = r => `<div class="between" style="gap:12px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding:10px 0"><div style="min-width:0"><strong>${esc(r.name)}</strong>
-      <div class="muted" style="font-size:13px">${r.fixed ? "Portrait is part of the approved artwork." : r.portrait ? "Portrait added." : "No portrait yet. The slide shows their name over the venue art until one is added."}</div></div>
-      ${r.fixed ? "" : `<label class="btn ghost small" style="width:auto;display:inline-flex;align-items:center;cursor:pointer">${r.portrait ? "Replace the Portrait" : "Add a Portrait"}<input type="file" accept="image/png" data-pic="${r.id}" style="position:absolute;width:1px;height:1px;opacity:0"></label>`}</div>`;
+      <div class="muted" style="font-size:13px">${r.fixed ? "Portrait is part of the approved artwork." : r.portrait ? `Portrait added. It is used on every screen${r.heist || r.news ? `, with a separate picture for ${[r.heist && "The Heist", r.news && "Breaking News"].filter(Boolean).join(" and ")}` : ""}.` : "No portrait yet. The boards show the suited figure with their name and numbers until one is added."}</div></div>
+      ${r.fixed ? "" : `<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn ghost small" style="width:auto;display:inline-flex;align-items:center;cursor:pointer">${r.portrait ? "Replace the Portrait" : "Add a Portrait"}<input type="file" accept="image/png" data-pic="${r.id}" data-kind="all" style="position:absolute;width:1px;height:1px;opacity:0"></label>${r.portrait ? ["heist", "news"].map(k => `<label class="btn ghost small" style="width:auto;display:inline-flex;align-items:center;cursor:pointer">${r[k] ? "Replace" : "Add"} ${k === "heist" ? "Heist" : "News"} Picture<input type="file" accept="image/png" data-pic="${r.id}" data-kind="${k}" style="position:absolute;width:1px;height:1px;opacity:0"></label>`).join("") : ""}</div>`}</div>`;
   box.replaceChildren(h(`<div><div style="font-weight:700;margin-bottom:4px">Reps on the Slide</div>
-    <div class="muted" style="font-size:14px;line-height:1.5;margin-bottom:6px">${it.ready ? `${it.reps.length} active rep${it.reps.length === 1 ? "" : "s"}${it.team ? " on " + esc(it.team) : ""}, loaded from your team's user list. Add or deactivate a rep under People and the slide follows. It has six positions; an empty one stays blank. Events and guests come from Loyalty Events.` : "The rep list could not be read: " + esc(it.reason || "")}</div>
+    <div class="muted" style="font-size:14px;line-height:1.5;margin-bottom:6px">${it.ready ? `${it.reps.length} active rep${it.reps.length === 1 ? "" : "s"}${it.team ? " on " + esc(it.team) : ""}, loaded from your team's user list. Add or deactivate a rep under People and every TV screen follows within about a minute: the two leaderboards, The Heist, Breaking News, On Deck and this slide. The boards are drawn for three to six sellers. Events and guests come from Loyalty Events.` : "The rep list could not be read: " + esc(it.reason || "")}</div>
     ${it.reps.map(row).join("")}
-    <div class="muted" style="font-size:13px;line-height:1.5;margin-top:8px">A portrait is a PNG with a transparent background, upright, like the others (1122 by 1402). It shows on the TV at the slide's next turn.</div>
+    <div class="muted" style="font-size:13px;line-height:1.5;margin-top:8px">A portrait is a PNG with a transparent background, upright, like the others (1122 by 1402). One portrait covers every screen; the Heist and News pictures are optional. The TV picks it up within about a minute.</div>
     <div id="sgpic" role="status" style="font-size:14px;margin-top:6px"></div></div>`).firstElementChild);
   const out = box.querySelector("#sgpic");
   box.querySelectorAll("[data-pic]").forEach(inp => inp.onchange = async () => {
@@ -7550,7 +7552,7 @@ function signSocial(box, it, save, reload){
     out.textContent = "Sending the portrait...";
     try {
       const png = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = () => no(Error("That file could not be read.")); fr.readAsDataURL(f); });
-      await api("/api/admin/signage/portrait", {method: "POST", body: {user_id: +inp.dataset.pic, png}});
+      await api("/api/admin/signage/portrait", {method: "POST", body: {user_id: +inp.dataset.pic, kind: inp.dataset.kind || "all", png}});
       await reload();
     } catch(e){ if (e.message !== "signed out") out.textContent = "That didn't save: " + e.message; inp.value = ""; }
   });
@@ -7558,7 +7560,7 @@ function signSocial(box, it, save, reload){
 function signScoreboard(box, it, save, reload){
   const s = it.status, T = it.targets, G = T.touches, day = d => new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}).format(new Date(d + "T12:00:00Z"));
   const lines = [s.ready ? `Showing numbers through ${esc(day(s.through))}.${s.late ? " The newest week isn't entered yet." : ""}` : `Waiting. ${esc(s.reason)}`]
-    .concat(s.missing.map(m => `${esc(m.name)} is left off until a portrait named ${esc(m.file)} is added.`));
+    .concat(s.missing.map(m => `${esc(m.name)} is on the boards as the suited figure until a portrait is added under The 305 Social Club below.`));
   const none = T.goals.filter(g => !g.ees).map(g => esc(g.name)), line = (a, b, c) => `<tr><td style="padding:8px 8px 8px 0">${a}</td><td class="mono" style="padding:8px;font-weight:700;white-space:nowrap">${b}</td><td style="padding:8px 0 8px 8px">${c}</td></tr>`;
   box.replaceChildren(h(`<div style="font-size:14px;line-height:1.5">${lines.join("<br>")}</div>
     <div><div style="font-weight:700;margin-bottom:8px">Design</div><div class="row" role="group" aria-label="Design" style="gap:8px;flex-wrap:wrap">${it.themes.map(t => `<button type="button" class="btn ghost small" data-theme-id="${t.id}" aria-pressed="${it.theme === t.id}" style="width:auto${it.theme === t.id ? ";border-color:#1F51FF;color:#1F51FF;font-weight:800" : ""}">${esc(t.name)}</button>`).join("")}</div>
