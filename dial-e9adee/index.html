@@ -913,7 +913,7 @@ async function paneLoyaltyAdmin(pane){
           <div style="flex:1 1 180px" id="lyownbox"><label for="lyown">Who owns the follow-up</label><select id="lyown"></select></div></div>
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="flex:3 1 240px"><label for="lytitle">Event title</label><input id="lytitle" maxlength="100" value="${esc(ev ? ev.title : "")}"></div>
           ${S.kinds ? `<div style="flex:1 1 170px"><label for="lykind">Event type</label><select id="lykind"><option value="">Pick the type</option>${S.kinds.map(k => `<option${ev && ev.kind === k ? " selected" : ""}>${esc(k)}</option>`).join("")}</select></div>` : ""}
-          <div style="flex:1 1 150px"><label for="lyday">Date</label><input id="lyday" type="date" value="${esc(ev ? ev.day : "")}"></div><div style="flex:1 1 120px"><label for="lytime">Time (optional)</label><input id="lytime" maxlength="40" placeholder="6:30 PM" value="${esc(ev ? ev.time : "")}"></div>
+          <div style="flex:1 1 150px"><label for="lyday">Date</label><input id="lyday" type="date" value="${esc(ev ? ev.day : "")}"></div><div style="flex:1 1 120px"><label for="lytime">Start time</label><input id="lytime" maxlength="40" placeholder="6:30 PM" value="${esc(ev ? ev.time : "")}"></div>
           <div style="flex:2 1 200px"><label for="lyvenue">Venue</label><input id="lyvenue" maxlength="120" value="${esc(ev ? ev.venue : "")}"></div></div>
         <div style="font-weight:800;font-size:15px;margin-top:4px">Guests <span class="muted" style="font-weight:600;font-size:13px">up to ${S.max_guests}</span></div>
         <div id="lyguests" class="stack" style="gap:8px">${(ev ? ev.guests : [null]).map(guestRow).join("")}</div>
@@ -937,7 +937,7 @@ async function paneLoyaltyAdmin(pane){
     q("#loyform").onsubmit = async x => { x.preventDefault();
       const guests = [...box.querySelectorAll("[data-grow]")].map(r => ({id: r.dataset.id ? +r.dataset.id : null, name: r.querySelector('[data-k="name"]').value.trim(), role: r.querySelector('[data-k="role"]').value, company: r.querySelector('[data-k="company"]').value.trim(), email: r.querySelector('[data-k="email"]').value.trim()})).filter(g => g.name);
       const body = {rep_id: +q("#lyrep").value || 0, cohost_id: +q("#lyco").value || null, owner_id: +q("#lyown").value || null, title: q("#lytitle").value.trim(), kind: q("#lykind") ? q("#lykind").value : "", day: q("#lyday").value, time: q("#lytime").value.trim(), venue: q("#lyvenue").value.trim(), guests};
-      if (!body.rep_id) return err("Pick the rep."); if (body.title.length < 3) return err("Give the event a title."); if (q("#lykind") && !body.kind) return err("Pick the event type."); if (!body.day) return err("Pick the date."); if (!guests.length) return err("Add at least one guest.");
+      if (!body.rep_id) return err("Pick the rep."); if (body.title.length < 3) return err("Give the event a title."); if (q("#lykind") && !body.kind) return err("Pick the event type."); if (!body.day) return err("Pick the date."); if (S.kinds && !body.time) return err("Type the start time, like 6:30 PM."); if (S.kinds && !body.venue) return err("Type the venue."); if (!guests.length) return err("Add at least one guest.");
       try { const r = await api("/api/da/net/loyalty" + (ev ? "/" + ev.id : "") + Q, {method: ev ? "PUT" : "POST", body}); S = r; MSG = r.message || ""; EDIT = null; ADD = false; draw(); } catch(e){ if (e.message === "signed out") throw e; err(e.message); } };
     if (q("#lyopen")) q("#lyopen").onclick = () => { ADD = true; MSG = ""; draw(); q("#loyform").scrollIntoView({block: "start"}); q("#lyrep").focus(); };
     if (q("#lyarch")) q("#lyarch").ontoggle = () => { ARCH = q("#lyarch").open; };
@@ -1034,7 +1034,7 @@ async function netRep(el){
         !e.left ? `<span class="pill hact">Taken · ${esc(e.takers.join(", "))}</span>` : e.blocked ? `<button type="button" class="btn ghost small hact" disabled style="min-width:128px">Week full</button>` : netBtn("I'm attending", `data-att="${e.id}"`),
         {off: !e.left || !!e.blocked})).join("") || `<div class="card" style="font-size:15px">No open events in the next six weeks yet. Add one you know about.</div>`;
     const add = `<div class="card" style="font-size:14px;line-height:1.5"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn ghost small" id="nadd">Add an event</button>
-      <span class="muted">Know of one that isn't here? Add it and it's yours. It does not count toward your ${V.limit} a week.</span></div><div id="naddform"></div></div>`;
+      <span class="muted">Know of one that isn't here? Add it and it's yours. It does not count toward your ${V.limit} a week.</span>${V.mail_to ? `<div class="muted" style="margin-top:6px">Got an event email? Forward it to <strong style="user-select:all">${esc(V.mail_to)}</strong> and it joins this list.</div>` : ""}</div><div id="naddform"></div></div>`;
     el.innerHTML = (MSG ? `<div class="card" role="status" style="font-size:15px;font-weight:700;border-left:6px solid #46607A;margin-bottom:10px">${esc(MSG)}</div>` : "")
       + homeBlock("", NET_STAGE, "My communities", "The rooms you own. Their events show only to you.", cap != null ? `${n} of ${cap} communities` : `${n} communit${n === 1 ? "y" : "ies"}`, comms + take)
       + homeBlock("", NET_STAGE, "My events", `${V.limit} open-list events a week at most, so everyone gets a turn. Releasing one frees the spot.`, `This week: ${wk} of ${V.limit} claimed`, mine)
@@ -1086,7 +1086,7 @@ function netRecord(n){
 // Managers and the District Administrator: communities, events, who took what, and what came back.
 async function paneNetAdmin(pane){
   const pick = ME.super_admin ? store.get("dial_team") : null, Q = pick && pick !== "all" ? `?team=${encodeURIComponent(pick)}` : "";
-  let S, MSG = "", EDIT = null;
+  let S, MSG = "", EDIT = null, MAILOPEN = false;
   try { S = await api("/api/da/net" + Q); }
   catch(e){ if (e.message === "signed out") throw e;
     pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">${esc(netOff(e))}</div>`)); return; }
@@ -1122,6 +1122,12 @@ async function paneNetAdmin(pane){
       <div class="muted" style="font-size:15px;line-height:1.5;max-width:760px">${esc(S.team)} networking. Reps see events from today to six weeks past the most recent Monday; later ones wait here until then. A rep may hold ${S.limit} open-list events a week. Events in their own community, and events they add, do not count.</div>
       ${MSG ? `<div class="card" role="status" style="font-weight:700;font-size:15px;border-left:6px solid #46607A">${esc(MSG)}</div>` : ""}
       ${S.load ? `<div class="card between" style="gap:12px;flex-wrap:wrap;align-items:center"><div><strong>${S.load} event${S.load === 1 ? " is" : "s are"} ready to load.</strong><div class="muted" style="font-size:13px">The list found for this team. Nothing goes on the reps' page until you press this.</div></div><button type="button" class="btn small" id="nload">Load ${S.load === 1 ? "it" : "them"}</button></div>` : ""}
+      ${S.mail ? `<details id="nmail"${MAILOPEN ? " open" : ""}><summary style="cursor:pointer;font-size:18px;font-weight:800">Forwarded Emails <span class="muted" style="font-weight:600;font-size:13px">${!S.mail.on ? "not connected yet" : S.mail.error ? "problem reading the mailbox" : `${S.mail.rows.length} in the last ${S.mail.days} days`}</span></summary>
+        <div class="muted" style="font-size:14px;line-height:1.5;margin:6px 0 8px;max-width:760px">${!S.mail.on ? "The mailbox is not connected. It turns on when its address and app password are in the server's settings on the Mac."
+          : `The team forwards event emails to <strong style="user-select:all">${esc(S.mail.address)}</strong>. Events in Miami-Dade join the list; a listed community's events in Broward and Palm Beach join too. Anything else is discarded and noted here. Only forwards from the team's own sign-in emails are read.${S.mail.error ? ` <span style="color:var(--red-t);font-weight:700">${esc(S.mail.error)}</span>` : S.mail.checked ? ` Last checked ${esc(new Date(S.mail.checked).toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))}.` : " First check is a minute after a restart."}`}</div>
+        ${S.mail.rows.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px;background:var(--surface);border:1px solid var(--line)"><tr>${["Received", "From", "Subject", "Result"].map(x => `<th style="${th}">${x}</th>`).join("")}</tr>
+          ${S.mail.rows.map(r => `<tr><td style="${td};white-space:nowrap">${esc(new Date(r.at).toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))}</td><td style="${td}">${esc(r.sender)}</td><td style="${td}">${esc(r.subject)}</td>
+            <td style="${td}"><strong style="color:${["added", "assigned"].includes(r.kind) ? "var(--green-t)" : ["duplicate", "none"].includes(r.kind) ? "var(--muted)" : "var(--amber-t)"}">${esc(r.outcome)}</strong>${r.detail ? `<div class="muted" style="font-size:12.5px">${esc(r.detail)}</div>` : ""}</td></tr>`).join("")}</table></div>` : S.mail.on ? `<div class="card muted" style="font-size:15px">Nothing forwarded yet.</div>` : ""}</details>` : ""}
       ${S.blackouts ? `<div><div style="font-size:18px;font-weight:800">Blackout Periods</div>
         <div class="muted" style="font-size:13px;line-height:1.45;margin:2px 0 8px;max-width:760px">Holidays, the sales kickoff, a training trip. Whole team: events on those days show to no rep. One rep: they show to everyone but that rep. If that rep owns a community, its events on those days open to the rest of the team, with a note to check with the owner.</div>
         <form class="card row" id="nbform" style="gap:10px;flex-wrap:wrap;align-items:flex-end" novalidate autocomplete="off"><div style="flex:1 1 150px"><label for="nbstart">From</label><input type="date" id="nbstart"></div><div style="flex:1 1 150px"><label for="nbend">Through</label><input type="date" id="nbend"></div>
@@ -7445,7 +7451,7 @@ async function paneOffice(pane){
 // ======================================================================= Admin: Digital Signage, what the office TV shows (super admin only)
 // One card per item. The server lists the items (server/wallboard.py, ITEMS), so a new one appears here with its on and off
 // switch; its own settings and targets are drawn by the function under its id in SIGNS.
-const SIGNS = {scoreboard: signScoreboard};
+const SIGNS = {scoreboard: signScoreboard, social: signSocial};
 let SIGN_OPEN = false;      // Targets stay folded until asked for, and stay open through a save
 async function paneSignage(pane){
   let D; SIGN_OPEN = false;
@@ -7524,6 +7530,30 @@ function signHeist(pane){
     q("[data-hsp]").forEach(b => b.onclick = async () => { try { src = API + (await api("/api/admin/heist/preview", {method: "POST", body: {}})).path; view = b.dataset.hsp; draw(); } catch(e){ if (e.message !== "signed out") $("hsmsg").textContent = e.message; } });
   };
   api("/api/admin/heist").then(x => { H = x; if (card.isConnected) draw(); }, e => { if (e.message !== "signed out") card.innerHTML = `<div style="font-size:15px;line-height:1.5"><strong>The Heist</strong> needs a server restart before it can be used.</div>`; });
+}
+// The 305 Social Club (Kevin, 2026-12-31): who is on the slide, and a portrait for anyone who joins. The five original
+// portraits are part of the approved artwork and are not changed here. The server checks the file and names it by account.
+function signSocial(box, it, save, reload){
+  if (!it.reps){ box.replaceChildren(); return; }
+  const row = r => `<div class="between" style="gap:12px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding:10px 0"><div style="min-width:0"><strong>${esc(r.name)}</strong>
+      <div class="muted" style="font-size:13px">${r.fixed ? "Portrait is part of the approved artwork." : r.portrait ? "Portrait added." : "No portrait yet. The slide shows their name over the venue art until one is added."}</div></div>
+      ${r.fixed ? "" : `<label class="btn ghost small" style="width:auto;display:inline-flex;align-items:center;cursor:pointer">${r.portrait ? "Replace the Portrait" : "Add a Portrait"}<input type="file" accept="image/png" data-pic="${r.id}" style="position:absolute;width:1px;height:1px;opacity:0"></label>`}</div>`;
+  box.replaceChildren(h(`<div><div style="font-weight:700;margin-bottom:4px">Reps on the Slide</div>
+    <div class="muted" style="font-size:14px;line-height:1.5;margin-bottom:6px">${it.ready ? `${it.reps.length} active rep${it.reps.length === 1 ? "" : "s"}${it.team ? " on " + esc(it.team) : ""}, loaded from your team's user list. Add or deactivate a rep under People and the slide follows. It has six positions; an empty one stays blank. Events and guests come from Loyalty Events.` : "The rep list could not be read: " + esc(it.reason || "")}</div>
+    ${it.reps.map(row).join("")}
+    <div class="muted" style="font-size:13px;line-height:1.5;margin-top:8px">A portrait is a PNG with a transparent background, upright, like the others (1122 by 1402). It shows on the TV at the slide's next turn.</div>
+    <div id="sgpic" role="status" style="font-size:14px;margin-top:6px"></div></div>`).firstElementChild);
+  const out = box.querySelector("#sgpic");
+  box.querySelectorAll("[data-pic]").forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    if (f.size > 10e6){ out.textContent = "Keep the portrait under 10 MB."; inp.value = ""; return; }
+    out.textContent = "Sending the portrait...";
+    try {
+      const png = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = () => no(Error("That file could not be read.")); fr.readAsDataURL(f); });
+      await api("/api/admin/signage/portrait", {method: "POST", body: {user_id: +inp.dataset.pic, png}});
+      await reload();
+    } catch(e){ if (e.message !== "signed out") out.textContent = "That didn't save: " + e.message; inp.value = ""; }
+  });
 }
 function signScoreboard(box, it, save, reload){
   const s = it.status, T = it.targets, G = T.touches, day = d => new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}).format(new Date(d + "T12:00:00Z"));
