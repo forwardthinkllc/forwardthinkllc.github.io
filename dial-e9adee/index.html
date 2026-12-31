@@ -387,6 +387,11 @@ html.fit .btn.small,html.fit .tabs button,html.fit .anav .ai > button{height:44p
 .pl-estres{font-size:14px;line-height:1.45}
 .pl-sheet{position:fixed;inset:0;z-index:60;background:rgba(11,42,59,.55);overflow:auto;padding:16px}
 @media (max-width:520px){.pl-read{padding:10px 14px}.pl-bign{font-size:30px}}
+/* My Networking: its slate color, the feedback check boxes, and four tabs that fit a phone */
+.stage.s-net{--stage:#46607A;--stage-t:#35495E}
+.netchk{display:flex;gap:10px;align-items:center;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font-size:15px;font-weight:700;background:#fff;margin:0}.netchk input{width:20px;height:20px;padding:0;accent-color:var(--green)}
+@media (max-width:700px){.hnote > .hact{grid-column:1 / -1;justify-content:flex-start;justify-self:start}}
+@media (max-width:480px){#hometabs.four{gap:0}#hometabs.four button{padding:0 3px;font-size:12px;letter-spacing:-.01em;flex:1 1 auto;min-width:0}#hometabs.four .hcount{margin-left:2px;min-width:16px;padding:0 3px;font-size:11px;line-height:17px}}
 </style>
 </head>
 <body>
@@ -588,7 +593,7 @@ function parseRoute(){
   if (p[0] === "researched") return {page:"researched"};
   if (p[0] === "research") return {page:"research", id: /^\d+$/.test(p[1] || "") ? +p[1] : null};
   if (p[0] === "oa") return {page:"oa", id: /^\d+$/.test(p[1] || "") ? +p[1] : null, fresh: p[1] === "new"};
-  if (p[0] === "pending" || p[0] === "blast") return {page: p[0]};      // the District Administrator's other pages
+  if (p[0] === "pending" || p[0] === "blast" || p[0] === "events") return {page: p[0]};      // the District Administrator's other pages
   if (p[0] === "prospector") return {page:"prospector", tab:["mine","pool","expired","archived","all"].includes(p[1]) ? p[1] : "mine"};
   return {page:"home"};
 }
@@ -775,6 +780,203 @@ function homeBlock(cls, style, title, sub, foot, rows){
   return `<section class="stage ${cls}" style="${style || ""}"><div class="stage-panel" style="cursor:default${sub || foot ? "" : ";justify-content:center"}"><h2>${esc(title)}</h2>${sub ? `<div class="stage-sub">${sub}</div>` : ""}${foot ? `<div style="margin-top:auto;padding-top:6px;font-size:13px;font-weight:800">${foot}</div>` : ""}</div><div class="rows">${rows}</div></section>`;
 }
 const HOME_NAVY = "--stage:#0B2A3B;--stage-t:#0B2A3B;--stage-on:#fff";
+// ======================================================================= My Networking (Kevin, 2026-12-31)
+// Stage 1: the communities a rep owns, the events they took, the open list, feedback the morning after, and the page managers
+// and the District Administrator keep. server/networking.py holds every rule; this page draws what it is told. Stage 2 adds
+// the Monday and Friday calendar checks and the mailbox for forwarded event emails.
+const NET_STAGE = "--stage:#46607A;--stage-t:#35495E;--stage-on:#fff";
+const netDay = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
+const netOff = e => /not found/i.test(e.message) ? "Networking turns on with the practice server's next restart." : e.message;
+const netWhen = e => netDay(e.day) + (e.time ? " · " + e.time : "");
+function netAbout(e, mine){      // the line under an event's name
+  const bits = [e.venue, e.price, e.county && e.county !== "Miami-Dade" ? e.county + " County" : "", e.why,
+    !mine && e.own ? `Only you see this: ${e.community} is yours` : "", !mine && e.added_by ? `Added by ${e.added_by}, not checked at the source` : "", e.filler ? "Filler" : ""];
+  return bits.filter(Boolean).map(b => esc(/[.!?]$/.test(b) ? b : b + ".")).join(" ");
+}
+function netRow(badge, name, tag, detail, right, o = {}){
+  return `<div class="tool hnote"${o.off ? ` style="opacity:.72"` : ""}><span class="tool-ic"${String(badge).length > 2 ? ` style="font-size:12px"` : ""}>${esc(badge)}</span>
+    <span><span class="tool-name" style="font-size:17px">${esc(name)}</span><span class="tool-blurb"><strong style="color:${o.red ? "var(--red-t)" : "var(--stage-t)"}">${esc(tag)}</strong>${detail ? " · " + detail : ""}</span></span>${right}</div>`;
+}
+const netBtn = (label, attrs, style) => `<button type="button" class="btn small hact" ${attrs} style="min-width:128px;${style || "background:var(--stage);color:var(--stage-on);border-color:var(--stage)"}">${label}</button>`;
+const netTab = (w, link) => { if (!w) return false; if (!link){ w.close(); return true; } try { w.opener = null; } catch(_){} w.location.href = link; return true; };
+// One form for an event: a rep adding one, a manager adding or correcting one.
+function netEventForm(o){
+  const e = o.ev || {}, id = "nf" + Math.random().toString(36).slice(2, 7);
+  const inp = (k, label, flex, attr) => `<div style="flex:${flex}"><label for="${id}${k}">${label}</label><input id="${id}${k}" data-f="${k}" value="${esc(e[k] || "")}" ${attr || ""}></div>`;
+  const sel = (k, label, flex, opts, cur) => `<div style="flex:${flex}"><label for="${id}${k}">${label}</label><select id="${id}${k}" data-f="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === (cur || "") ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
+  const chk = (k, label, on) => `<label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:600"><input type="checkbox" data-f="${k}"${on ? " checked" : ""} style="width:18px;height:18px;padding:0">${label}</label>`;
+  const letters = o.rep ? o.rooms : o.rooms.flatMap(r => r === "F" ? [r] : [r + "+", r, r + "-"]);
+  const el = h(`<form class="stack" style="gap:10px;border-top:1px solid var(--line);margin-top:12px;padding-top:12px" novalidate autocomplete="off">
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">${inp("name", "Event name", "3 1 260px", `maxlength="140"`)}${inp("day", "Date", "1 1 150px", `type="date"`)}${inp("time", "Time", "1 1 130px", `maxlength="40" placeholder="6:00 PM"`)}</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">${inp("venue", "Where", "2 1 220px", `maxlength="160"`)}${inp("price", "Price", "1 1 130px", `maxlength="60" placeholder="$40"`)}${sel("county", "County", "1 1 140px", ["Miami-Dade", "Broward", "Palm Beach"].map(c => [c, c]), e.county || "Miami-Dade")}</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">${inp("link", "Registration link, or the event's own page", "3 1 260px", `maxlength="500" placeholder="https://" inputmode="url" autocapitalize="none" spellcheck="false"`)}
+      ${sel("community", "Community", "2 1 200px", [["", "None, a one-off"]].concat(o.communities.map(c => [c, c])), e.community || "")}
+      ${sel("room", o.rep ? "Your read of the room" : "Room letter", "1 1 150px", [["", o.rep ? "Not sure" : "New"]].concat(letters.map(r => [r, r])), e.room || "")}</div>
+    ${o.rep ? "" : `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">${inp("why", "Why that letter, in a line", "1 1 320px", `maxlength="240"`)}</div>`}
+    <div class="row" style="gap:14px;flex-wrap:wrap;align-items:center"><button type="submit" class="btn small">${o.ev ? "Save" : "Add it"}</button>${o.rep ? chk("attend", "I'm attending", true) : chk("filler", "Filler", e.filler) + (o.ev ? chk("hidden", "Hide it from the reps", e.hidden) : "")}
+      ${o.cancel ? `<button type="button" class="btn ghost small" data-cancel>Cancel</button>` : ""}<span data-err role="alert" style="color:var(--red-t);font-weight:700;font-size:14px"></span></div></form>`).firstElementChild;
+  const v = k => { const x = el.querySelector(`[data-f="${k}"]`); return !x ? undefined : x.type === "checkbox" ? x.checked : x.value.trim(); };
+  el.read = () => ({name: v("name"), day: v("day"), time: v("time"), venue: v("venue"), price: v("price"), county: v("county"), link: v("link"), community: v("community"),
+                    room: v("room"), why: v("why") || "", filler: !!v("filler"), hidden: !!v("hidden"), attend: !!o.rep && v("attend") === true});
+  el.problem = () => { const b = el.read(); return b.name.length < 3 ? "Give the event a name." : !b.day ? "Pick the date."
+    : !/^https?:\/\/\S+\.\S+/.test(b.link) ? "Paste the link to the registration page, or to the event's own page. It starts with https://" : ""; };
+  el.fail = t => { el.querySelector("[data-err]").textContent = t; };
+  return el;
+}
+// The rep's tab.
+async function netRep(el){
+  let V, MSG = "", OPEN = null;      // OPEN: what is unfolded: "comm:<id>" or "fb:<id>"
+  try { V = await api("/api/net"); }
+  catch(e){ if (e.message === "signed out") throw e; el.innerHTML = `<div class="card" style="font-size:15px">${esc(netOff(e))}</div>`; return; }
+  const act = async (path, body, method) => {
+    try { const r = await api(path, {method: method || "POST", body}); V = r; MSG = r.message || ""; OPEN = null; }
+    catch(e){ if (e.message === "signed out") throw e; MSG = e.message; }
+    draw();
+  };
+  const fbCard = e => `<div class="card stack" style="gap:10px;max-width:540px;border-left:6px solid var(--red)" data-fbcard="${e.id}"><div class="muted" style="font-size:14px">Tick what was true. Leave a box empty if it wasn't.</div>
+    ${[["attendance", "Good attendance"], ["connections", "Quality connections"], ["followups", "Follow ups booked"]].map(([k, l]) => `<label class="netchk"><input type="checkbox" data-k="${k}">${l}</label>`).join("")}
+    <div class="row" style="gap:12px;flex-wrap:wrap;align-items:center"><button type="button" class="btn small" data-fbsave="${e.id}">Save</button>
+      <label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:600"><input type="checkbox" data-k="missed" style="width:18px;height:18px;padding:0">I didn't make it</label></div></div>`;
+  function draw(){
+    const wk = V.weeks[V.week] || 0, n = V.communities.length;
+    const comms = V.communities.map(c => netRow(c.name.split(/\s+/)[0].slice(0, 4).toUpperCase(), c.name, "Yours",
+        esc(`${c.member_since ? `Member since ${netDay(c.member_since).replace(/^\w+, /, "")}, ${c.member_since.slice(0, 4)}.` : "No membership date yet."}${c.renewal ? ` Renews around ${netDay(c.renewal.on).replace(/^\w+, /, "")}.` : ""} ${V.month}: ${c.events} event${c.events === 1 ? "" : "s"}, ${c.registered} registered.`),
+        `<button type="button" class="btn ghost small hact" data-cedit="${c.id}">Change</button>`)
+      + (OPEN === "comm:" + c.id ? `<div class="card row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="flex:0 1 190px"><label for="ncd${c.id}">Membership start</label><input type="date" id="ncd${c.id}" data-cdate value="${esc(c.member_since || "")}"></div>
+          <button type="button" class="btn small" data-csave="${c.id}" style="background:var(--stage);border-color:var(--stage);color:#fff">Save</button><button type="button" class="btn ghost small" data-cdrop="${c.id}">Give it up</button></div>` : "")).join("");
+    const take = `<div class="card stack" style="gap:10px;font-size:14px"><div style="font-weight:800;font-size:15px">Take a community</div>
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="flex:1 1 230px"><label for="nctake">Community</label><select id="nctake"><option value="">Pick one</option>${V.available.map(c => `<option>${esc(c.name)}</option>`).join("")}<option value="__other">Other: type the name and website</option></select></div>
+        <div style="flex:1 1 170px"><label for="ncsince">Membership start (optional)</label><input type="date" id="ncsince"></div>
+        <button type="button" class="btn small" id="ncgo" style="background:var(--stage);border-color:var(--stage);color:#fff">Make it mine</button></div>
+      <div class="row hidden" id="ncother" style="gap:10px;flex-wrap:wrap"><div style="flex:1 1 220px"><label for="ncname">Name</label><input id="ncname" maxlength="80"></div><div style="flex:1 1 220px"><label for="ncsite">Website</label><input id="ncsite" maxlength="200" placeholder="https://" inputmode="url" autocapitalize="none" spellcheck="false"></div></div>
+      <div class="muted" style="font-size:13px;line-height:1.45">One rep per community. Its events show only to you, in Miami-Dade, Broward and Palm Beach, and do not count toward your ${V.limit} a week.${V.taken.length ? " Already taken: " + esc(V.taken.map(t => `${t.name} (${t.by})`).join(", ")) + "." : ""}</div></div>`;
+    const mine = V.mine.map(e => e.state === "feedback"
+      ? netRow(e.room || "New", e.name, "Feedback due", esc(netDay(e.day) + ". How did it go?"), netBtn("Give feedback", `data-fb="${e.id}"`, "background:var(--red);border-color:var(--red);color:#fff"), {red: true}) + (OPEN === "fb:" + e.id ? fbCard(e) : "")
+      : netRow(e.room || "New", e.name, netWhen(e), netAbout(e, true) + (e.counts ? "" : esc(e.own ? " Your community, so it does not count toward the two." : " You added it, so it does not count toward the two.")),
+          `<span class="row hact" style="gap:10px;flex-wrap:wrap;justify-content:flex-end"><a href="${esc(e.link)}" target="_blank" rel="noopener" style="font-size:14px;font-weight:700">Registration page</a><button type="button" class="btn ghost small" data-rel="${e.id}">Release</button></span>`)).join("")
+      || `<div class="card" style="font-size:15px">Nothing taken yet. Pick from the open list.</div>`;
+    const open = V.open.map(e => netRow(e.room || "New", e.name, netWhen(e),
+        netAbout(e) + (e.blocked ? esc(` You already have ${V.limit} open-list events that week.`) : "") + (e.takers.length && e.left ? esc(` Also going: ${e.takers.join(", ")}.`) : ""),
+        !e.left ? `<span class="pill hact">Taken · ${esc(e.takers.join(", "))}</span>` : e.blocked ? `<button type="button" class="btn ghost small hact" disabled style="min-width:128px">Week full</button>` : netBtn("I'm attending", `data-att="${e.id}"`),
+        {off: !e.left || !!e.blocked})).join("") || `<div class="card" style="font-size:15px">No open events in the next six weeks yet. Add one you know about.</div>`;
+    const add = `<div class="card" style="font-size:14px;line-height:1.5"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn ghost small" id="nadd">Add an event</button>
+      <span class="muted">Know of one that isn't here? Add it and it's yours. It does not count toward your ${V.limit} a week.</span></div><div id="naddform"></div></div>`;
+    el.innerHTML = (MSG ? `<div class="card" role="status" style="font-size:15px;font-weight:700;border-left:6px solid #46607A;margin-bottom:10px">${esc(MSG)}</div>` : "")
+      + homeBlock("", NET_STAGE, "My communities", "The rooms you own. Their events show only to you.", `${n} communit${n === 1 ? "y" : "ies"}`, comms + take)
+      + homeBlock("", NET_STAGE, "My events", `${V.limit} open-list events a week at most, so everyone gets a turn. Releasing one frees the spot.`, `This week: ${wk} of ${V.limit} claimed`, mine)
+      + homeBlock("", NET_STAGE, "Open events", "Everything found is listed. The letter is the room. Taking one opens its registration page in a new tab.", `Showing through ${netDay(V.through)}`, open + add);
+    wire();
+  }
+  function wire(){
+    const q = s => el.querySelector(s), all = (s, fn) => el.querySelectorAll(s).forEach(fn), sel = q("#nctake");
+    sel.onchange = () => q("#ncother").classList.toggle("hidden", sel.value !== "__other");
+    q("#ncgo").onclick = () => { const other = sel.value === "__other", name = other ? q("#ncname").value.trim() : sel.value;
+      if (!name){ MSG = other ? "Type the community's name." : "Pick a community first."; return draw(); }
+      act("/api/net/community", {name, website: other ? q("#ncsite").value.trim() : "", member_since: q("#ncsince").value || null}); };
+    all("[data-cedit]", b => b.onclick = () => { OPEN = OPEN === "comm:" + b.dataset.cedit ? null : "comm:" + b.dataset.cedit; MSG = ""; draw(); });
+    all("[data-csave]", b => b.onclick = () => act(`/api/net/community/${b.dataset.csave}`, {member_since: q("[data-cdate]").value || null}, "PUT"));
+    all("[data-cdrop]", b => b.onclick = () => { if (confirm("Give up this community? Its Miami-Dade events go back to the open list.")) act(`/api/net/community/${b.dataset.cdrop}/release`); });
+    all("[data-fb]", b => b.onclick = () => { OPEN = OPEN === "fb:" + b.dataset.fb ? null : "fb:" + b.dataset.fb; MSG = ""; draw(); });
+    all("[data-fbsave]", b => b.onclick = async () => { const c = b.closest("[data-fbcard]"), on = k => c.querySelector(`[data-k="${k}"]`).checked;
+      b.disabled = true;
+      try { await api(`/api/net/event/${b.dataset.fbsave}/feedback`, {body: {went: !on("missed"), attendance: on("attendance"), connections: on("connections"), followups: on("followups")}}); }
+      catch(e){ if (e.message === "signed out") throw e; MSG = e.message; return draw(); }
+      try { HOME = await api("/api/home"); } catch(e){}      // the notification is answered: the count on the first tab drops
+      renderHub(); });
+    all("[data-rel]", b => b.onclick = () => act(`/api/net/event/${b.dataset.rel}/release`));
+    all("[data-att]", b => b.onclick = async () => { const w = window.open("", "_blank"); b.disabled = true;
+      try { const r = await api(`/api/net/event/${b.dataset.att}/attend`, {method: "POST"}); V = r;
+        MSG = netTab(w, r.link) ? "It's yours. The registration page opened in a new tab." : "It's yours. Your browser blocked the new tab: use the Registration page link under My events."; }
+      catch(e){ if (w) w.close(); if (e.message === "signed out") throw e; MSG = e.message; }
+      draw(); });
+    q("#nadd").onclick = () => { const box = q("#naddform"); if (box.firstChild) return box.replaceChildren();
+      const f = netEventForm({communities: V.pick.map(c => c.name).concat(V.available.filter(c => c.id == null).map(c => c.name)), rooms: V.rooms, rep: true});
+      box.append(f); f.querySelector("input").focus();
+      f.onsubmit = async ev => { ev.preventDefault(); const bad = f.problem(); if (bad) return f.fail(bad);
+        const body = f.read(), w = body.attend ? window.open("", "_blank") : null;
+        try { const r = await api("/api/net/event", {body}); V = r; MSG = r.message || ""; netTab(w, r.link); draw(); }
+        catch(e){ if (w) w.close(); if (e.message === "signed out") throw e; f.fail(e.message); } }; };
+  }
+  draw();
+}
+// The rep's record, on their page in Team Details.
+function netRecord(n){
+  if (!n) return "";
+  const tile = (l, v, s) => `<div><div class="muted" style="font-size:12px;font-weight:700">${esc(l)}</div><div style="font-size:20px;font-weight:800">${v}</div><div class="muted" style="font-size:11.5px">${s}</div></div>`;
+  return `<details style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"><summary style="cursor:pointer;font-weight:700;font-size:14px">Networking · last ${n.days} days${n.communities.length ? ` · ${esc(n.communities.map(c => `${c.name} ${c.attended} of ${c.available}`).join(", "))}` : ""}</summary>
+    <div class="hgrid4" style="margin-top:8px">${n.communities.map(c => tile(c.name, `${c.attended} of ${c.available}`, `attended of available · ${c.upcoming} coming up, ${c.registered} registered`)).join("")}
+      ${tile("Open list", n.open_attended, "attended")}${tile("Feedback", `${n.feedback[0]} of ${n.feedback[1]}`, "answered")}${tile("Follow ups booked", n.followups, n.followups === 1 ? "event" : "events")}</div>
+    ${n.communities.length ? "" : `<div class="muted" style="font-size:13px;margin-top:6px">No community of their own yet.</div>`}</details>`;
+}
+// Managers and the District Administrator: communities, events, who took what, and what came back.
+async function paneNetAdmin(pane){
+  const pick = ME.super_admin ? store.get("dial_team") : null, Q = pick && pick !== "all" ? `?team=${encodeURIComponent(pick)}` : "";
+  let S, MSG = "", EDIT = null;
+  try { S = await api("/api/da/net" + Q); }
+  catch(e){ if (e.message === "signed out") throw e;
+    pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">${esc(netOff(e))}</div>`)); return; }
+  const send = async (path, body, method) => { const r = await api("/api/da/net" + path + Q, {method: method || "POST", body}); S = r; MSG = r.message || ""; EDIT = null; };
+  const act = async (path, body, method) => { try { await send(path, body, method); } catch(e){ if (e.message === "signed out") throw e; MSG = e.message; } draw(); };
+  const td = "padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left", th = td + ";font-size:11px;color:var(--faint);background:var(--surface2)";
+  const tbl = (heads, rows) => `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px;background:var(--surface);border:1px solid var(--line)"><tr>${heads.map(x => `<th style="${th}">${x}</th>`).join("")}</tr>${rows}</table></div>`;
+  const tick = v => v ? `<span style="color:var(--green-t);font-weight:800">✓</span>` : `<span style="color:var(--line2)">–</span>`;
+  const small = "padding:8px 10px;font-size:14px;min-width:150px";
+  const ownerSel = (c, who) => `<select data-owner style="${small}"><option value="">Open</option>${S.reps.map(r => `<option value="${r.id}"${who === String(r.id) ? " selected" : ""}>${esc(r.name)}</option>`).join("")}<option value="__hold"${who === "__hold" ? " selected" : ""}>${c && c.held ? `Held by ${esc(c.held_by)}` : "Hold it myself"}</option></select>`;
+  function draw(){
+    const names = S.communities.map(c => c.name);
+    const crow = (c, i) => `<tr data-c="${i}"><td style="${td}">${c.review ? `<input data-name value="${esc(c.name)}" maxlength="80" style="${small}"><div style="margin-top:6px"><input data-site value="${esc(c.website)}" maxlength="200" placeholder="Website" style="${small}"></div><div style="font-size:12px;font-weight:700;color:var(--amber-t);margin-top:4px">Typed by a rep. Tidy the name and Save.</div>`
+          : `<strong>${esc(c.name)}</strong>${c.website ? `<br><a href="${esc(/^https?:/.test(c.website) ? c.website : "https://" + c.website)}" target="_blank" rel="noopener" style="font-size:12.5px">${esc(c.website.replace(/^https?:\/\/(www\.)?/, ""))}</a>` : ""}`}</td>
+        <td style="${td}">${ownerSel(c, c.held ? "__hold" : c.owner_id ? String(c.owner_id) : "")}</td>
+        <td style="${td}"><input type="date" data-since value="${esc(c.member_since || "")}" style="${small}"></td>
+        <td style="${td}">${c.renewal ? `<span style="${c.renewal.due ? "color:var(--amber-t);font-weight:800" : ""}">${esc(netDay(c.renewal.on).replace(/^\w+, /, ""))}</span>` : ""}</td>
+        <td style="${td}">${c.id == null ? "" : `${c.upcoming} coming up${c.owner_id ? ` · ${c.registered} registered` : ""}`}</td>
+        <td style="${td}"><button type="button" class="btn ghost small" data-csave>Save</button></td></tr>`;
+    const erow = e => { const cl = e.claims, all = cl.length && cl.every(c => c.feedback && c.feedback.went);
+      const line = c => c.feedback ? (c.feedback.went ? `${tick(c.feedback.attendance)} ${tick(c.feedback.connections)} ${tick(c.feedback.followups)}` : `<span class="muted">Didn't make it</span>`)
+        : c.overdue ? `<span style="color:var(--red-t);font-weight:800">Feedback overdue, ${c.overdue} day${c.overdue === 1 ? "" : "s"}</span>` : `<span class="muted">Upcoming</span>`;
+      const who = cl.length ? cl.map(c => esc(c.name)).join("<br>") : e.past ? `<span class="muted">Nobody went</span>` : `<span style="color:var(--red-t);font-weight:800">Open</span>`;
+      const seat = e.past ? "" : (cl.length && cl.length >= e.seats && e.seats < S.max_seats ? `<br><a href="#" data-seat="${e.id}" style="font-weight:700;white-space:nowrap">Open ${e.seats === 1 ? "a second" : "another"} seat</a>` : "")
+        + (e.seats > 1 ? `<br><span class="muted" style="font-size:12px">${e.seats} seats${e.left ? ` · <a href="#" data-unseat="${e.id}">take back the empty one</a>` : ""}</span>` : "");
+      const fb = all ? ["attendance", "connections", "followups"].map(k => `<td style="${td};text-align:center">${cl.map(c => tick(c.feedback[k])).join("<br>")}</td>`).join("")
+        : `<td colspan="3" style="${td};text-align:center">${cl.map(c => (cl.length > 1 ? esc(c.name.split(" ")[0]) + ": " : "") + line(c)).join("<br>")}</td>`;
+      return `<tr${e.hidden ? ` style="opacity:.55"` : ""}><td style="${td}"><span style="font-size:12px;font-weight:800;color:var(--blue-t)">${esc(netWhen(e))} · ${esc(e.room || "New")}${e.filler ? " · Filler" : ""}${e.hidden ? " · Hidden" : ""}</span><br><a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.name)}</a>
+          <div class="muted" style="font-size:12.5px">${esc([e.community, e.venue, e.price, e.county !== "Miami-Dade" ? e.county : "", e.added_by ? "added by " + e.added_by : "", e.why].filter(Boolean).join(" · "))}</div></td>
+        <td style="${td}">${who}${seat}</td>${fb}<td style="${td}"><a href="#" data-edit="${e.id}" style="font-weight:700">Edit</a></td></tr>${EDIT === e.id ? `<tr><td colspan="6" style="${td}" data-editbox></td></tr>` : ""}`; };
+    const heads = ["Event", "Rep", "Good attend.", "Quality conn.", "Follow ups", ""], up = S.events.filter(e => !e.past), past = S.events.filter(e => e.past).reverse();
+    pane.replaceChildren(h(`<div class="stack" style="gap:20px">
+      <div class="muted" style="font-size:15px;line-height:1.5;max-width:760px">${esc(S.team)} networking. Reps see events from today to six weeks past the most recent Monday; later ones wait here until then. A rep may hold ${S.limit} open-list events a week. Events in their own community, and events they add, do not count.</div>
+      ${MSG ? `<div class="card" role="status" style="font-weight:700;font-size:15px;border-left:6px solid #46607A">${esc(MSG)}</div>` : ""}
+      ${S.load ? `<div class="card between" style="gap:12px;flex-wrap:wrap;align-items:center"><div><strong>${S.load} event${S.load === 1 ? " is" : "s are"} ready to load.</strong><div class="muted" style="font-size:13px">The list found for this team. Nothing goes on the reps' page until you press this.</div></div><button type="button" class="btn small" id="nload">Load ${S.load === 1 ? "it" : "them"}</button></div>` : ""}
+      <div><div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div style="font-size:18px;font-weight:800">Communities</div><button type="button" class="btn ghost small" id="ncadd">Add a community</button></div>
+        <div class="muted" style="font-size:13px;margin:2px 0 8px">One rep per community. A rep can take an open one from their own page. Pick "Hold it myself" to keep one off the reps' list.</div>
+        <div id="ncaddbox"></div>${tbl(["Community", "Owner", "Member since", "Renews", "Events", ""], S.communities.map(crow).join(""))}</div>
+      <div><div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div style="font-size:18px;font-weight:800">Events coming up</div><button type="button" class="btn ghost small" id="neadd">Add an event</button></div>
+        <div class="muted" style="font-size:13px;margin:2px 0 8px">Open another seat on a taken event when a room is worth two people.</div>
+        <div id="neaddbox"></div>${up.length ? tbl(heads, up.map(erow).join("")) : `<div class="card" style="font-size:15px">No events yet. Add one, or load the list.</div>`}</div>
+      ${past.length ? `<div><div style="font-size:18px;font-weight:800">Past events</div><div class="muted" style="font-size:13px;margin:2px 0 8px">The last 45 days, newest first.</div>${tbl(heads, past.map(erow).join(""))}</div>` : ""}</div>`));
+    const q = s => pane.querySelector(s), all = (s, fn) => pane.querySelectorAll(s).forEach(fn);
+    if (q("#nload")) q("#nload").onclick = () => act("/load");
+    all("[data-c]", tr => tr.querySelector("[data-csave]").onclick = () => { const c = S.communities[+tr.dataset.c], who = tr.querySelector("[data-owner]").value, nm = tr.querySelector("[data-name]"), st = tr.querySelector("[data-site]");
+      act("/community", {id: c.id, name: nm ? nm.value.trim() : c.name, website: st ? st.value.trim() : c.website, counties: c.counties, owner_id: /^\d+$/.test(who) ? +who : null, hold: who === "__hold", member_since: tr.querySelector("[data-since]").value || null}); });
+    q("#ncadd").onclick = () => { const box = q("#ncaddbox"); if (box.firstChild) return box.replaceChildren();
+      box.append(h(`<form class="card row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px" novalidate autocomplete="off"><div style="flex:2 1 220px"><label for="nkname">Name</label><input id="nkname" maxlength="80"></div>
+        <div style="flex:2 1 220px"><label for="nksite">Website</label><input id="nksite" maxlength="200" placeholder="https://" inputmode="url" autocapitalize="none" spellcheck="false"></div>
+        <div style="flex:1 1 170px"><label>Owner</label>${ownerSel(null, "")}</div><button type="submit" class="btn small">Add it</button></form>`));
+      box.querySelector("form").onsubmit = ev => { ev.preventDefault(); const who = box.querySelector("[data-owner]").value, name = q("#nkname").value.trim();
+        if (name.length < 2){ MSG = "Type the community's name."; return draw(); }
+        act("/community", {name, website: q("#nksite").value.trim(), owner_id: /^\d+$/.test(who) ? +who : null, hold: who === "__hold"}); }; };
+    const form = (box, ev) => { const f = netEventForm({ev, communities: names, rooms: S.rooms, cancel: !!ev}); box.append(f);
+      f.onsubmit = async x => { x.preventDefault(); const bad = f.problem(); if (bad) return f.fail(bad);
+        try { await send(ev ? `/event/${ev.id}` : "/event", f.read(), ev ? "PUT" : "POST"); draw(); } catch(e){ if (e.message === "signed out") throw e; f.fail(e.message); } };
+      const c = f.querySelector("[data-cancel]"); if (c) c.onclick = () => { EDIT = null; draw(); }; };
+    q("#neadd").onclick = () => { const box = q("#neaddbox"); if (box.firstChild) return box.replaceChildren(); form(box, null); };
+    all("[data-edit]", a => a.onclick = x => { x.preventDefault(); EDIT = EDIT === +a.dataset.edit ? null : +a.dataset.edit; MSG = ""; draw(); });
+    if (q("[data-editbox]")) form(q("[data-editbox]"), S.events.find(e => e.id === EDIT));
+    all("[data-seat]", a => a.onclick = x => { x.preventDefault(); act(`/event/${a.dataset.seat}/seat`, {}); });
+    all("[data-unseat]", a => a.onclick = x => { x.preventDefault(); act(`/event/${a.dataset.unseat}/seat`, {remove: true}); });
+  }
+  draw();
+}
 const inStage = (st, html) => `<div class="stage s-${st}" style="display:block;padding:0;border:none">${html}</div>`;
 // One practice as a row: the name, its focus once it has been run (the description until then), where it stands, a button.
 function pracRow(p, opts){
@@ -799,6 +1001,7 @@ function homeGo(g){      // a to-do or a step: where it leads
   if (g.plan){ if (!HOME.plan_mapper) return; window.open(HOME.plan_mapper + "#account=" + encodeURIComponent(g.plan), "_blank", "noopener"); return; }
   if (g.session) return renderDebrief(g.session);
   if (g.brief) store.set("dial_brief_auto", String(g.brief));
+  if (g.tab) store.set("dial_home_tab", g.tab);      // a notice that lives on another tab of this page
   if (g.hash) go(g.hash);
 }
 // ----------------------------------------------------------------------- researched accounts (Kevin, 2026-12-28)
@@ -872,7 +1075,7 @@ async function renderHub(){
     let list;
     try { [HOME, list] = await Promise.all([api("/api/home"), practiceList()]); }
     catch(e){ if (e.message === "signed out") return; if (/not found/i.test(e.message)) return renderHubClassic(true); throw e; }      // an older server: the page as it was
-    const H = HOME, NEW = !!H.new_hire, TABS = NEW ? [["notifications", "Notifications"], ["practice", "Training"]] : [["notifications", "Notifications"], ["accounts", "My accounts"], ["practice", "Practice"]];
+    const H = HOME, NEW = !!H.new_hire, TABS = NEW ? [["notifications", "Notifications"], ["practice", "Training"]] : [["notifications", "Notifications"], ["accounts", "My accounts"], ["practice", "Practice"]].concat(H.networking ? [["networking", "My Networking"]] : []);
     let TAB = store.get("dial_home_tab"); if (!TABS.some(t => t[0] === TAB)) TAB = "notifications";
     document.documentElement.classList.remove("has-earn");
     const placed = new Set(STAGES.flatMap(s => s.practices));
@@ -1044,10 +1247,11 @@ async function renderHub(){
     }
     function draw(){
       pane.style.gap = "0"; pane.className = "";
-      pane.innerHTML = `<div class="tabs" role="tablist" id="hometabs" style="margin-bottom:6px">${TABS.map(([id, t]) => `<button role="tab" data-t="${id}" aria-selected="${id === TAB}">${t}${id === "notifications" && todo.length ? ` <span class="hcount${NEW ? " blue" : ""}">${todo.length}</span>` : ""}</button>`).join("")}</div>
+      pane.innerHTML = `<div class="tabs${TABS.length > 3 ? " four" : ""}" role="tablist" id="hometabs" style="margin-bottom:6px">${TABS.map(([id, t]) => `<button role="tab" data-t="${id}" aria-selected="${id === TAB}">${t}${id === "notifications" && todo.length ? ` <span class="hcount${NEW ? " blue" : ""}">${todo.length}</span>` : ""}</button>`).join("")}</div>
         <div style="text-align:right;margin:0 2px 6px">${linkBtn("homeswitch", "Classic view")}</div>
-        ${TAB === "accounts" ? accounts() : TAB === "practice" ? practice() : notifications()}`;
+        ${TAB === "networking" ? `<div id="netpane"><div class="card muted" style="font-size:15px">Loading…</div></div>` : TAB === "accounts" ? accounts() : TAB === "practice" ? practice() : notifications()}`;
       wire();
+      if (TAB === "networking") netRep(document.getElementById("netpane")).catch(e => { if (e.message !== "signed out") console.error(e); });
       if (ME && ME.role === "admin") voiceNotice(pane);
     }
     draw();
@@ -4561,13 +4765,13 @@ async function paneEffort(pane){
 // date and replace. After a month ends they close it out with the final numbers. The super admin has the same page
 // under Coaching > Admin, with a team picker.
 async function renderDistrict(){
-  const at = ["pending", "blast"].includes(parseRoute().page) ? parseRoute().page : "home";
-  const pane = pageShell({wide: true, title: {home: "Weekly numbers", pending: "Pending deals", blast: "Sales Blast"}[at], sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
-  const tabs = tabBar([["home", "Weekly numbers"], ["pending", "Pending deals"], ["blast", "Sales Blast"]], at); slimTabs(tabs);
-  tabs.firstElementChild.style.maxWidth = "560px";
+  const at = ["pending", "blast", "events"].includes(parseRoute().page) ? parseRoute().page : "home";
+  const pane = pageShell({wide: true, title: {home: "Weekly numbers", pending: "Pending deals", blast: "Sales Blast", events: "Networking"}[at], sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
+  const tabs = tabBar([["home", "Weekly numbers"], ["pending", "Pending deals"], ["blast", "Sales Blast"], ["events", "Networking"]], at); slimTabs(tabs);
+  tabs.firstElementChild.style.maxWidth = "720px";
   tabs.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { if (pane.unsaved && pane.unsaved() && !confirm("Leave without saving your changes?")) return; go(b.dataset.t === "home" ? "#/" : "#/" + b.dataset.t); });
   pane.before(tabs);
-  if (at !== "home") return await fill(pane, () => at === "pending" ? panePending(pane) : paneBlast(pane));
+  if (at !== "home") return await fill(pane, () => at === "pending" ? panePending(pane) : at === "events" ? paneNetAdmin(pane) : paneBlast(pane));
   heistUpdate(pane);
   await fill(pane, () => paneDistrict(pane));
 }
@@ -5302,6 +5506,7 @@ async function paneBinder(pane){
         <div class="muted" style="font-size:13px;line-height:1.45;margin-top:4px">The meetings sitting in ${esc(d.name.split(" ")[0])}'s Discovery practice right now, whether or not they have been run.</div>
         <div style="margin-top:6px">${d.loaded.length ? d.loaded.map(b => `<div class="row" style="gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span class="muted" style="font-size:13px;min-width:52px">${esc(bDay(b.loaded_at))}</span><span style="font-size:14px;flex:1;min-width:160px"><strong>${esc(b.company)}</strong> <span class="muted">${b.source === "assessment" ? "from the assessment" : "their own upload"}</span></span>
           <span style="font-size:13px;font-weight:700;${b.scored ? "" : "color:var(--amber-t)"}">${b.scored ? `Practiced ${b.scored === 1 ? "once" : b.scored + " times"} · best ${Number(b.best).toFixed(2)} · ${esc(bDay(b.last))}` : b.tries ? "Started, never finished" : "Not practiced yet"}</span></div>`).join("") : `<div class="muted" style="font-size:14px;padding-top:4px">Nothing loaded.</div>`}</div></details>` : ""}
+      ${netRecord(d.networking)}
       ${d.research_dropped && d.research_dropped.count ? `<div class="muted" style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px;font-size:14px">Researched and set aside as not pursuing: <strong style="color:var(--text)">${d.research_dropped.count}</strong> (${esc(Object.entries(d.research_dropped.reasons).map(([k, n]) => `${k} ${n}`).join(", "))})</div>` : ""}
       ${PK.some(x => !x.active) ? `<details style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"><summary style="cursor:pointer;font-weight:700;font-size:14px">Researched, no assessment yet · ${PK.filter(x => !x.active).length}</summary>
         <div style="margin-top:6px">${PK.filter(x => !x.active).map(x => `<div class="row" style="gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line)"><span class="muted" style="font-size:13px;min-width:52px">${esc(bDay(x.last))}</span><span style="font-size:14px;flex:1;min-width:0"><strong>${esc(x.company)}</strong> <span class="muted">${x.research ? `${x.research.matched} of ${x.research.of} matched` : x.assessment ? "assessment not finished" : ""}</span></span></div>`).join("")}</div>
@@ -5466,7 +5671,7 @@ async function renderAdminPage(section, tab){
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
   const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
-  const FLAT = ["today", "usage", "binder", "newbpa", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort"] : []);
+  const FLAT = ["today", "usage", "binder", "newbpa", "events", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort"] : []);
   // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
   // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
   const CLASSIC = store.get("dial_coach_classic") === "1";
@@ -5485,12 +5690,12 @@ async function renderAdminPage(section, tab){
   if (CLASSIC){
     const skills = groups.find(g => g.id === "money");      // New BPA Training sits under Skills Training (Kevin, 2026-12-23)
     if (skills) skills.items.unshift({id: "newbpa", label: "New BPA Training"}); else groups.push({id: "money", label: "Skills Training", items: [{id: "newbpa", label: "New BPA Training"}]});
-    menu = [{id: "usage", label: "Usage"}, {id: "binder", label: "Team Details"}].concat(groups, [ACCT, {id: "adm", label: "Admin", items: ADMIN_ITEMS}]);
+    menu = [{id: "usage", label: "Usage"}, {id: "binder", label: "Team Details"}, {id: "events", label: "Networking"}].concat(groups, [ACCT, {id: "adm", label: "Admin", items: ADMIN_ITEMS}]);
     pane.before(adminNav(menu, section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   } else {
     // Reports is three pages (Kevin, 2026-12-30): Practice, Accounts and Numbers, each with its own tabs. New BPA Training
     // sits with the Team, and Prospector stands alone in the bar.
-    SUBS = {binder: [["binder", "Team Details"], ["shot", "Call Your Shot numbers"], ["newbpa", "New BPA Training"]], bypractice: [["bypractice", "Team dashboard"], ["reports", "Date range"]],
+    SUBS = {binder: [["binder", "Team Details"], ["shot", "Call Your Shot numbers"], ["newbpa", "New BPA Training"], ["events", "Networking"]], bypractice: [["bypractice", "Team dashboard"], ["reports", "Date range"]],
             assessments: [["assessments", "Assessments"], ["archive", "Archive"], ["research", "Research"], ["planmap", "Plan Mapper"]], weekly: [["weekly", "Weekly numbers"], ["effort", "Sources and effort"]]};
     const here0 = isPractice ? "bypractice" : section === "shot" ? "binder" : ["pending", "blast"].includes(section) ? "signage" : section;
     HOME_OF = Object.keys(SUBS).find(k => SUBS[k].some(x => x[0] === here0)) || here0;
@@ -5522,6 +5727,7 @@ async function renderAdminPage(section, tab){
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "binder") return fill(pane, () => paneBinder(pane));
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
+  if (section === "events") return fill(pane, () => paneNetAdmin(pane));
   if (section === "shot"){ const one = location.hash.split("/")[3] || ""; return fill(pane, () => /^\d+$/.test(one) ? paneShotRep(pane, one) : paneTabShot(pane, true)); }
   if (section === "people") return fill(pane, () => panePeople(pane));
   if (section === "effort") return fill(pane, () => paneEffort(pane));
