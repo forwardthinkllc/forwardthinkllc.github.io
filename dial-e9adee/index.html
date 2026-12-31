@@ -812,12 +812,12 @@ function netEventForm(o){
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">${inp("link", "Registration link, or the event's own page", "3 1 260px", `maxlength="500" placeholder="https://" inputmode="url" autocapitalize="none" spellcheck="false"`)}
       ${sel("community", "Community", "2 1 200px", [["", "None, a one-off"]].concat(o.communities.map(c => [c, c])), e.community || "")}
       ${sel("room", o.rep ? "Your read of the room" : "Room letter", "1 1 150px", [["", o.rep ? "Not sure" : "New"]].concat(letters.map(r => [r, r])), e.room || "")}</div>
-    ${o.rep ? "" : `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">${inp("why", "Why that letter, in a line", "1 1 320px", `maxlength="240"`)}</div>`}
+    ${o.rep ? "" : `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">${inp("why", "Why that letter, in a line", "3 1 320px", `maxlength="240"`)}${inp("tv", "Short name for the office TV (18 letters or fewer)", "2 1 240px", `maxlength="30" placeholder="Optional"`)}</div>`}
     <div class="row" style="gap:14px;flex-wrap:wrap;align-items:center"><button type="submit" class="btn small">${o.ev ? "Save" : "Add it"}</button>${o.rep ? chk("attend", "I'm attending", true) : chk("filler", "Filler", e.filler) + (o.ev ? chk("hidden", "Hide it from the reps", e.hidden) : "")}
       ${o.cancel ? `<button type="button" class="btn ghost small" data-cancel>Cancel</button>` : ""}<span data-err role="alert" style="color:var(--red-t);font-weight:700;font-size:14px"></span></div></form>`).firstElementChild;
   const v = k => { const x = el.querySelector(`[data-f="${k}"]`); return !x ? undefined : x.type === "checkbox" ? x.checked : x.value.trim(); };
   el.read = () => ({name: v("name"), day: v("day"), time: v("time"), venue: v("venue"), price: v("price"), county: v("county"), link: v("link"), community: v("community"),
-                    room: v("room"), why: v("why") || "", filler: !!v("filler"), hidden: !!v("hidden"), attend: !!o.rep && v("attend") === true});
+                    room: v("room"), why: v("why") || "", tv: v("tv") || "", filler: !!v("filler"), hidden: !!v("hidden"), attend: !!o.rep && v("attend") === true});
   el.problem = () => { const b = el.read(); return b.name.length < 3 ? "Give the event a name." : !b.day ? "Pick the date."
     : !/^https?:\/\/\S+\.\S+/.test(b.link) ? "Paste the link to the registration page, or to the event's own page. It starts with https://" : ""; };
   el.fail = t => { el.querySelector("[data-err]").textContent = t; };
