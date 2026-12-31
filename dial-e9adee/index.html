@@ -811,11 +811,17 @@ async function loyaltyRep(el){
           <div style="flex:2 1 170px"><label>From which guest</label><select data-rg><option value="">Pick the guest</option>${e.guests.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select></div><button type="button" class="btn ghost small" data-radd="${e.id}">Add</button></div></div>
       ${e.marked ? `<div><div style="font-weight:800;font-size:15px">Follow-up emails</div><div class="muted" style="font-size:13px;margin-bottom:2px">One per guest, written for them. Outlook opens with the subject and message filled in. Read it, then send it yourself.</div>${mails}</div>` : `<div class="muted" style="font-size:13px">The follow-up emails appear once you save who attended.</div>`}</div>`;
   };
+  const due = e => e.mine && (e.past || e.day === V.today) && (!e.marked || e.counts.followed < e.counts.guests);
+  if (store.get("dial_home_jump") === "loyalty"){      // arrived from a Loyalty notice: open the event it is about and go to it
+    store.set("dial_home_jump", null); const first = [...V.events].reverse().find(due); if (first) OPEN = first.id;
+    setTimeout(() => el.scrollIntoView({behavior: "smooth", block: "start"}), 60); }
   function draw(){
+    const jb = document.querySelector('#netjump [data-in="loy"]'), n = V.events.filter(due).length;
+    if (jb) jb.innerHTML = "Loyalty Events" + (n ? ` <span class="pill" style="${PILL.red};margin-left:4px">${n} to do</span>` : "");
     const all = V.events, tot = all.reduce((t, e) => ({followed: t.followed + e.counts.followed, guests: t.guests + e.counts.guests, referrals: t.referrals + e.counts.referrals}), {followed: 0, guests: 0, referrals: 0});
     const rows = all.map(e => { const todo = e.mine && (e.past || e.day === V.today) && (!e.marked || e.counts.followed < e.counts.guests);
       return netRow("LE", e.title, netDay(e.day) + (e.time ? " · " + e.time : ""), esc([e.venue, e.cohost ? `Hosts: ${e.rep.split(" ")[0]} and ${e.cohost.split(" ")[0]}` : "", !e.marked && e.past ? "Attendance not marked yet" : loyCount(e.counts)].filter(Boolean).join(". ") + "."),
-        netBtn(OPEN === e.id ? "Close" : todo ? "Follow up" : "Open", `data-open="${e.id}"`, todo ? "background:var(--red);border-color:var(--red);color:#fff" : ""), {red: todo}) + (OPEN === e.id ? detail(e) : ""); }).join("")
+        netBtn(OPEN === e.id ? "Close" : todo ? "Follow up" : "Open", `data-open="${e.id}"`, todo && OPEN !== e.id ? "background:var(--red);border-color:var(--red);color:#fff" : ""), {red: todo}) + (OPEN === e.id ? detail(e) : ""); }).join("")
       || `<div class="card" style="font-size:15px">No Loyalty Events yet. Your District Administrator enters them, and they show here with their guests.</div>`;
     el.innerHTML = (MSG ? `<div class="card" role="status" style="font-size:15px;font-weight:700;border-left:6px solid #7A3E65;margin-bottom:10px">${esc(MSG)}</div>` : "")
       + homeBlock("", LOY_STAGE, "Loyalty Events", "Entered for you by the District Administrator. Mark who came, add the referrals they committed to, then send each follow-up.", all.length ? loyCount(tot) : "None yet", rows);
@@ -863,7 +869,7 @@ async function paneLoyaltyAdmin(pane){
     pane.replaceChildren(h(`<div class="stack" style="gap:20px">
       <div class="muted" style="font-size:15px;line-height:1.5;max-width:760px">${esc(S.team)} Loyalty Events. Enter the event and its guests here. The rep marks who came and the referrals guests committed to, then sends each guest the follow-up the page writes. Separate from the networking calendar.</div>
       ${MSG ? `<div class="card" role="status" style="font-weight:700;font-size:15px;border-left:6px solid #7A3E65">${esc(MSG)}</div>` : ""}
-      <form class="card stack" id="loyform" style="gap:10px" novalidate autocomplete="off"><div style="font-size:18px;font-weight:800">${ev ? "Correct this event" : "Enter an event"}</div>
+      <form class="card stack" id="loyform" style="gap:10px;order:${ME && ME.role === "da" || ev ? 1 : 2}" novalidate autocomplete="off"><div style="font-size:18px;font-weight:800">${ev ? "Correct this event" : "Enter an event"}</div>
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="flex:1 1 180px"><label for="lyrep">Rep</label><select id="lyrep">${opts(S.reps, ev && ev.rep_id, "Pick the rep")}</select></div>
           <div style="flex:1 1 180px"><label for="lyco">Co-host (optional)</label><select id="lyco">${opts(S.reps, ev && ev.cohost_id, "None")}</select></div>
           <div style="flex:1 1 180px" id="lyownbox"><label for="lyown">Who owns the follow-up</label><select id="lyown"></select></div></div>
@@ -874,9 +880,9 @@ async function paneLoyaltyAdmin(pane){
         <div id="lyguests" class="stack" style="gap:8px">${(ev ? ev.guests : [null]).map(guestRow).join("")}</div>
         <div class="row" style="gap:12px;flex-wrap:wrap;align-items:center"><button type="button" class="btn ghost small" id="lyadd">Add a guest</button><button type="submit" class="btn small">${ev ? "Save" : "Enter the event"}</button>
           ${ev ? `<button type="button" class="btn ghost small" id="lycancel">Cancel</button><a href="#" id="lygone" style="font-weight:700;font-size:13px;color:var(--red-t)">Take this event off the list</a>` : ""}<span id="lyerr" role="alert" style="color:var(--red-t);font-weight:700;font-size:14px"></span></div></form>
-      <div><div style="font-size:18px;font-weight:800">Events</div><div class="muted" style="font-size:13px;margin:2px 0 8px">The last 120 days and everything coming up. A guest counts as followed up when their email was opened in Outlook.</div>
+      <div style="order:${ME && ME.role === "da" || ev ? 2 : 1}"><div style="font-size:18px;font-weight:800">Events</div><div class="muted" style="font-size:13px;margin:2px 0 8px">The last 120 days and everything coming up. A guest counts as followed up when their email was opened in Outlook.</div>
         ${S.events.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13.5px;background:var(--surface);border:1px solid var(--line)"><tr>${["Event", "Host", "Attended", "Followed up", "Referrals", ""].map(x => `<th style="${th}">${x}</th>`).join("")}</tr>${rows}</table></div>` : `<div class="card" style="font-size:15px">No Loyalty Events entered yet.</div>`}</div>
-      ${S.can_copy ? `<form class="card stack" id="lycopy" style="gap:10px"><div style="font-size:18px;font-weight:800">The wording every email uses</div>
+      ${S.can_copy ? `<form class="card stack" id="lycopy" style="gap:10px;order:3"><div style="font-size:18px;font-weight:800">The wording every email uses</div>
         <div><label for="lywho">Who to look for</label><textarea id="lywho" rows="3" maxlength="700">${esc(S.copy.who)}</textarea></div>
         <div><label for="lyintro">The introduction a guest can forward. Keep [Rep] and [Company Name]: they are filled in for each email.</label><textarea id="lyintro" rows="4" maxlength="900">${esc(S.copy.intro)}</textarea></div>
         <div><button type="submit" class="btn ghost small">Save the wording</button></div></form>` : ""}</div>`));
@@ -1146,6 +1152,7 @@ function homeGo(g){      // a to-do or a step: where it leads
   if (g.session) return renderDebrief(g.session);
   if (g.brief) store.set("dial_brief_auto", String(g.brief));
   if (g.tab) store.set("dial_home_tab", g.tab);      // a notice that lives on another tab of this page
+  if (g.jump) store.set("dial_home_jump", g.jump);      // and the section of that tab it is about
   if (g.hash) go(g.hash);
 }
 // ----------------------------------------------------------------------- researched accounts (Kevin, 2026-12-28)
@@ -1393,10 +1400,13 @@ async function renderHub(){
       pane.style.gap = "0"; pane.className = "";
       pane.innerHTML = `<div class="tabs${TABS.length > 3 ? " four" : ""}" role="tablist" id="hometabs" style="margin-bottom:6px">${TABS.map(([id, t]) => `<button role="tab" data-t="${id}" aria-selected="${id === TAB}">${t}${id === "notifications" && todo.length ? ` <span class="hcount${NEW ? " blue" : ""}">${todo.length}</span>` : ""}</button>`).join("")}</div>
         <div style="text-align:right;margin:0 2px 6px">${linkBtn("homeswitch", "Classic view")}</div>
-        ${TAB === "networking" ? `<div id="netpane"><div class="card muted" style="font-size:15px">Loading…</div></div><div id="loypane"></div>` : TAB === "accounts" ? accounts() : TAB === "practice" ? practice() : notifications()}`;
+        ${TAB === "networking" ? `<div class="subtabs" id="netjump" role="group" aria-label="Jump to" style="margin:0 0 12px">${[["My communities", "net"], ["My events", "net"], ["Open events", "net"], ["Loyalty Events", "loy"]].map(([l, w]) => `<button type="button" data-jump="${l}" data-in="${w}">${l}</button>`).join("")}</div><div id="netpane"><div class="card muted" style="font-size:15px">Loading…</div></div><div id="loypane"></div>` : TAB === "accounts" ? accounts() : TAB === "practice" ? practice() : notifications()}`;
       wire();
       if (TAB === "networking"){ netRep(document.getElementById("netpane")).catch(e => { if (e.message !== "signed out") console.error(e); });
-        loyaltyRep(document.getElementById("loypane")).catch(e => { if (e.message !== "signed out") console.error(e); }); }
+        loyaltyRep(document.getElementById("loypane")).catch(e => { if (e.message !== "signed out") console.error(e); });
+        pane.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => {      // straight to a section, no scrolling to find it
+          const t = b.dataset.in === "loy" ? document.getElementById("loypane") : [...document.querySelectorAll("#netpane .stage")].find(x => x.textContent.includes(b.dataset.jump));
+          if (t) t.scrollIntoView({behavior: "smooth", block: "start"}); }); }
       if (ME && ME.role === "admin") voiceNotice(pane);
     }
     draw();
