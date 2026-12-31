@@ -1074,14 +1074,14 @@ async function netRep(el){
   draw();
 }
 // The rep's record, on their page in Team Details.
-function netRecord(n){
+function netRecord(n, area){      // area: laid open in its own box on the rep's page, not folded inside Accounts
   if (!n) return "";
   const tile = (l, v, s) => `<div><div class="muted" style="font-size:12px;font-weight:700">${esc(l)}</div><div style="font-size:20px;font-weight:800">${v}</div><div class="muted" style="font-size:11.5px">${s}</div></div>`;
-  return `<details style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"><summary style="cursor:pointer;font-weight:700;font-size:14px">Networking · last ${n.days} days${n.communities.length ? ` · ${esc(n.communities.map(c => `${c.name} ${c.attended} of ${c.available}`).join(", "))}` : ""}</summary>
+  return `<${area ? "div" : `details style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"`}><${area ? `div class="muted" style="font-size:13px"` : `summary style="cursor:pointer;font-weight:700;font-size:14px"`}>${area ? "Last" : "Networking · last"} ${n.days} days${n.communities.length ? ` · ${esc(n.communities.map(c => `${c.name} ${c.attended} of ${c.available}`).join(", "))}` : ""}</${area ? "div" : "summary"}>
     <div class="hgrid4" style="margin-top:8px">${n.communities.map(c => tile(c.name, `${c.attended} of ${c.available}`, `attended of available · ${c.upcoming} coming up, ${c.registered} registered`)).join("")}
       ${tile("Open list", n.open_attended, "attended")}${tile("Feedback", `${n.feedback[0]} of ${n.feedback[1]}`, "answered")}${tile("Follow ups booked", n.followups, n.followups === 1 ? "event" : "events")}
       ${n.loyalty && n.loyalty.events ? tile("Loyalty Events", n.loyalty.events, `${n.loyalty.attended} of ${n.loyalty.guests} guests attended`) + tile("Loyalty follow-ups", `${n.loyalty.followed} of ${n.loyalty.guests}`, n.loyalty.unmarked ? `${n.loyalty.unmarked} event${n.loyalty.unmarked === 1 ? "" : "s"} with attendance not marked` : "guests followed up") + tile("Loyalty referrals", n.loyalty.referrals, "committed") : ""}</div>
-    ${n.communities.length ? "" : `<div class="muted" style="font-size:13px;margin-top:6px">No community of their own yet.</div>`}</details>`;
+    ${n.communities.length ? "" : `<div class="muted" style="font-size:13px;margin-top:6px">No community of their own yet.</div>`}</${area ? "div" : "details"}>`;
 }
 // Managers and the District Administrator: communities, events, who took what, and what came back.
 async function paneNetAdmin(pane){
@@ -5355,12 +5355,16 @@ async function paneDistrict(pane, T){
 // look, and each row goes straight to the spot. Then the team at a glance, and one line of what is clear.
 const PILL = {red: "background:var(--red-bg);color:var(--red-t);border:1px solid var(--red-line)", amber: "background:var(--amber-bg);color:var(--amber-t);border:1px solid var(--amber-t)",
   green: "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)", none: ""};
-function needRowHtml(r, withName){
-  return `<div class="row" style="gap:12px;align-items:center;border-top:1px solid var(--line);padding:10px 0;flex-wrap:wrap">
+// acts: the Today page's two answers for a flag (Kevin, 2026-12-31). Ignore sets it aside; Discuss with BPA sets it aside and
+// writes it to Coaching Conversations with the date. A flag about the team's numbers has no rep, so it can only be ignored.
+function needRowHtml(r, withName, acts){
+  const said = r.talked ? `Discussed ${r.talked.times === 1 ? "" : r.talked.times + " times, last "}${bDay(r.talked.last + "T12:00:00")}.` : "";
+  const answers = acts && r.flag ? `<button type="button" class="btn ghost small" data-fact="ignore" data-fi="${acts.i}" data-fl="${r.level}">Ignore</button>${r.rep_id != null ? `<button type="button" class="btn ghost small" data-fact="discuss" data-fi="${acts.i}" data-fl="${r.level}">Discuss with BPA</button>` : ""}` : "";
+  return `<div class="row" data-flagrow style="gap:12px;align-items:center;border-top:1px solid var(--line);padding:10px 0;flex-wrap:wrap">
     <span class="pill" style="${PILL[r.level === "fix" ? "red" : "amber"]};min-width:64px;text-align:center">${esc(r.tag)}</span>
     <div style="flex:1;min-width:200px"><div style="font-size:15px;line-height:1.35">${withName ? `<strong>${esc(r.who)}</strong> ${esc(r.text)}` : `<strong>${esc(r.text.charAt(0).toUpperCase() + r.text.slice(1))}</strong>`}</div>
-      <div class="muted" style="font-size:13px;line-height:1.4">${esc(r.detail)}</div></div>
-    <button type="button" class="btn ghost small" data-goto="${esc(r.go.hash)}">${esc(r.go.label)}</button></div>`;
+      <div class="muted" style="font-size:13px;line-height:1.4">${esc(r.detail)}${said ? ` <span style="color:var(--text);font-weight:600">${esc(said)}</span>` : ""}</div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost small" data-goto="${esc(r.go.hash)}">${esc(r.go.label)}</button>${answers}</div></div>`;
 }
 function wireNeedRows(root){ root.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => { if (location.hash === b.dataset.goto) renderHome(); else go(b.dataset.goto); }); }
 async function paneToday(pane){
@@ -5378,13 +5382,15 @@ async function paneToday(pane){
       ${gap(s.dc.dc_total, s.dc.assessments, s.dc.dc_gap)}${gap(s.bp.bp, s.bp.needs, s.bp.bp_gap)}
       ${p.state ? cell(p.state === "on" ? "On pace" : "Behind", p.state === "on" ? "green" : "amber", `${p.ees} of ${p.target} EEs`) : cell("–", "blank", p.target ? `${p.target} EEs for the year` : "no number set")}
       ${s.checkin === "done" ? cell("Done", "green") : s.checkin === "due" ? cell("Due", "amber") : cell("No plan", "blank")}</tr>`; };
-  const list = (title, rows) => rows.length ? `<div class="card stack" style="gap:2px"><div style="font-weight:800;font-size:17px;padding-bottom:6px">${title}</div>${rows.map(r => needRowHtml(r, true)).join("")}</div>` : "";
+  const FLAGS = D.fix.concat(D.check), AS = D.aside || {fix: 0, check: 0};
+  const list = (title, rows) => rows.length ? `<div class="card stack" style="gap:2px"><div style="font-weight:800;font-size:17px;padding-bottom:6px">${title}</div>${rows.map(r => needRowHtml(r, true, {i: FLAGS.indexOf(r)})).join("")}</div>` : "";
+  const asideLine = () => AS.fix + AS.check ? `<div class="muted" style="font-size:14px;line-height:1.5" id="tdaside">${[AS.fix ? `${AS.fix} Fix ${AS.fix === 1 ? "flag" : "flags"} set aside for today` : "", AS.check ? `${AS.check} Check ${AS.check === 1 ? "flag" : "flags"} set aside until something changes` : ""].filter(Boolean).join(" · ")}. <a href="#/admin/talks" style="color:inherit">Coaching Conversations</a></div>` : `<div class="muted" style="font-size:14px" id="tdaside"${D.aside ? "" : " hidden"}><a href="#/admin/talks" style="color:inherit">Coaching Conversations</a></div>`;
   pane.replaceChildren(h(`
     <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div><h2 style="margin:0;font-size:26px;font-weight:800">Today</h2>
         <div class="muted" style="font-size:15px">${esc(day)} · ${esc(D.team)} · ${D.reps.length} rep${D.reps.length === 1 ? "" : "s"}</div></div>
-      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="pill" style="${PILL.red};font-size:14px;padding:6px 12px">${D.fix.length} to fix</span><span class="pill" style="${PILL.amber};font-size:14px;padding:6px 12px">${D.check.length} to check</span><span class="pill" style="${PILL.green};font-size:14px;padding:6px 12px">${D.clear.length} clear</span></div>${teamPicker(T)}</div></div>
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="pill" id="tdnfix" style="${PILL.red};font-size:14px;padding:6px 12px">${D.fix.length} to fix</span><span class="pill" id="tdncheck" style="${PILL.amber};font-size:14px;padding:6px 12px">${D.check.length} to check</span><span class="pill" style="${PILL.green};font-size:14px;padding:6px 12px">${D.clear.length} clear</span></div>${teamPicker(T)}</div></div>
     ${!D.reps.length ? `<div class="card muted">No active reps on ${esc(D.team)}.</div>` : !D.fix.length && !D.check.length ? `<div class="card" style="${PILL.green};font-size:16px;font-weight:700">Nothing needs you today.</div>` : ""}
-    ${list("Fix", D.fix)}${list("Check", D.check)}
+    ${list("Fix", D.fix)}${list("Check", D.check)}${asideLine()}
     ${!D.events ? "" : `<div class="card stack" style="gap:10px"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:17px">Events Today</div><span class="muted" style="font-size:13px">Networking a rep is going to, and Loyalty Events</span></div>
       ${!D.events.length ? `<div class="muted" style="font-size:14px">Nothing on the calendar today.</div>` : `<div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:560px"><thead><tr style="color:var(--muted);font-size:12px;text-align:left"><th style="padding:4px 10px 6px 0">Time</th><th style="padding:4px 10px 6px 0">Event</th><th style="padding:4px 10px 6px 0">Type</th><th style="padding:4px 10px 6px 0">Who</th><th style="padding:4px 0 6px">Where</th></tr></thead>
         <tbody>${D.events.map(e => `<tr data-evt="${e.kind === "Networking" ? "events" : "loyalty"}" style="border-top:1px solid var(--line);cursor:pointer"><td style="padding:8px 10px 8px 0;white-space:nowrap">${esc(e.time || "Time not set")}</td><td style="padding:8px 10px 8px 0;font-weight:700">${esc(e.name)}${e.note ? `<div class="faint" style="font-size:12px;font-weight:400">${esc(e.note)}</div>` : ""}</td><td style="padding:8px 10px 8px 0;white-space:nowrap">${esc(e.kind)}</td><td style="padding:8px 10px 8px 0">${esc((e.who || []).join(", "))}</td><td style="padding:8px 0">${esc(e.venue || "")}</td></tr>`).join("")}</tbody></table></div>`}</div>`}
@@ -5394,6 +5400,21 @@ async function paneToday(pane){
       <div class="faint" style="font-size:13px">Practice this week is scored sessions against one a workday so far. Plan pace is employees sold against a straight line to their number for the year.</div></div>` : ""}
     ${D.clear.length ? `<div class="card row" style="gap:10px;flex-wrap:wrap;align-items:center"><span class="pill" style="${PILL.green}">✓ Clear</span><span class="muted" style="font-size:14px;line-height:1.5;flex:1;min-width:220px">${D.clear.map(esc).join(" · ")}</span></div>` : ""}`));
   wireTeamPicker(); wireNeedRows(pane);
+  // The two answers. The row is replaced by one line saying what happened, with Undo; the counts at the top follow.
+  const left = {fix: D.fix.length, check: D.check.length}, counts = () => { document.getElementById("tdnfix").textContent = `${left.fix} to fix`; document.getElementById("tdncheck").textContent = `${left.check} to check`; };
+  const wireFlags = root => root.querySelectorAll("[data-fact]").forEach(b => b.onclick = async () => {
+    const r = FLAGS[+b.dataset.fi], row = b.closest("[data-flagrow]"), act = b.dataset.fact; if (!r || !row) return;
+    row.querySelectorAll("button").forEach(x => x.disabled = true);
+    try {
+      const got = await api("/api/admin/binder/flag", {body: {action: act, level: r.level, rep_id: r.rep_id, key: r.key, who: r.who, tag: r.tag, text: r.text, detail: r.detail || ""}});
+      const done = h(`<div class="row" style="gap:12px;align-items:center;border-top:1px solid var(--line);padding:10px 0;flex-wrap:wrap"><div class="muted" style="flex:1;min-width:200px;font-size:14px;line-height:1.45"><strong style="color:var(--text)">${esc(r.who)}</strong> ${esc(r.text)} ${act === "discuss" ? "Logged to Coaching Conversations with today's date." : "Ignored."} It comes back ${esc(got.back)}.</div><button type="button" class="btn ghost small" data-undo>Undo</button></div>`).firstElementChild;
+      row.replaceWith(done); left[r.level]--; counts();
+      done.querySelector("[data-undo]").onclick = async ev => { ev.currentTarget.disabled = true;
+        try { await api(`/api/admin/binder/flag/${got.id}/undo`, {method: "POST", body: {}}); done.replaceWith(row); row.querySelectorAll("button").forEach(x => x.disabled = false); left[r.level]++; counts(); }
+        catch(e){ if (e.message !== "signed out"){ ev.currentTarget.disabled = false; alert(e.message); } } };
+    } catch(e){ row.querySelectorAll("button").forEach(x => x.disabled = false); if (e.message !== "signed out") alert(/Not Found|Method Not Allowed/i.test(e.message) ? "This turns on with the next server restart." : e.message); }
+  });
+  wireFlags(pane);
   pane.querySelectorAll("tr[data-rep]").forEach(tr => tr.onclick = () => go(`#/admin/binder/${tr.dataset.rep}`));
   pane.querySelectorAll("tr[data-evt]").forEach(tr => tr.onclick = () => go(`#/admin/${tr.dataset.evt}`));
 }
@@ -5466,6 +5487,33 @@ async function panePracticeDash(pane, avail){
   pane.querySelectorAll("[data-days]").forEach(b => b.onclick = () => { store.set("dial_dash_days", b.dataset.days); fill(pane, () => panePracticeDash(pane, avail)); });
   if (kit) kit.wire(pane);
 }
+// Coaching Conversations (Kevin, 2026-12-31): every flag a manager marked Discuss with BPA on the Today page, with its date,
+// for the coaching conversation later. Newest first; pick one rep to see only theirs.
+async function paneTalks(pane){
+  const T = await adminTeams(); let D, WHO = "";
+  try { D = await api(`/api/admin/binder/talks${T.q ? "?" + T.q : ""}`); }
+  catch(e){ if (e.message === "signed out") return; pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">Coaching Conversations turns on with the next server restart.</div>`)); return; }
+  const day = iso => new Date(iso + "T12:00:00").toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric", year: "numeric"});
+  const draw = () => {
+    const reps = [...new Map(D.items.map(x => [String(x.rep_id), x.rep])).entries()].sort((a, b) => a[1].localeCompare(b[1])), rows = D.items.filter(x => !WHO || String(x.rep_id) === WHO);
+    pane.replaceChildren(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">Coaching Conversations</h2>
+        <div class="muted" style="font-size:15px;line-height:1.5;max-width:640px">Each flag you marked Discuss with BPA on the Today page, with the date you marked it. ${esc(D.team)}.</div></div>
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">${reps.length > 1 ? `<div><label for="tkwho">Rep</label><select id="tkwho" style="min-width:170px"><option value="">Everyone</option>${reps.map(([id, n]) => `<option value="${id}"${id === WHO ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></div>` : ""}${rows.length ? `<button type="button" class="btn ghost small" id="tkcsv" style="width:auto">Download (CSV)</button>` : ""}${teamPicker(T)}</div></div>
+      ${!rows.length ? `<div class="card muted" style="font-size:15px;line-height:1.5">Nothing logged yet. On the Today page, tap Discuss with BPA on a flag and it is listed here with the date.</div>`
+        : `<div class="card" style="padding:0;overflow:hidden"><div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:640px"><thead><tr style="color:var(--muted);font-size:12px;text-align:left"><th style="padding:12px 10px 8px 16px">Date</th><th style="padding:12px 10px 8px 0">Rep</th><th style="padding:12px 10px 8px 0">Flag</th><th style="padding:12px 10px 8px 0">What It Said</th><th style="padding:12px 16px 8px 0">Marked By</th></tr></thead>
+          <tbody>${rows.map(x => `<tr style="border-top:1px solid var(--line);vertical-align:top"><td style="padding:10px 10px 10px 16px;white-space:nowrap">${esc(day(x.day))}</td><td style="padding:10px 10px 10px 0;font-weight:700;white-space:nowrap">${esc(x.rep)}${x.active ? "" : `<div class="faint" style="font-size:12px;font-weight:400">no longer active</div>`}</td>
+            <td style="padding:10px 10px 10px 0;white-space:nowrap"><span class="pill" style="${PILL[x.level === "fix" ? "red" : "amber"]}">${esc(x.tag)}</span>${x.times > 1 ? `<div class="faint" style="font-size:12px;margin-top:5px">marked ${x.times} times</div>` : ""}</td>
+            <td style="padding:10px 10px 10px 0;line-height:1.45">${esc(x.text.charAt(0).toUpperCase() + x.text.slice(1))}<div class="muted" style="font-size:13px">${esc(x.detail)}</div></td><td style="padding:10px 16px 10px 0;white-space:nowrap">${esc(x.by)}</td></tr>`).join("")}</tbody></table></div></div>
+          <div class="faint" style="font-size:13px">${rows.length} ${rows.length === 1 ? "entry" : "entries"}. Ignored flags are not listed. Undo on the Today page takes an entry back off.</div>`}`));
+    wireTeamPicker();
+    const w = document.getElementById("tkwho"); if (w) w.onchange = e => { WHO = e.target.value; draw(); };
+    const c = document.getElementById("tkcsv"); if (c) c.onclick = () => { const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+      const url = URL.createObjectURL(new Blob([[["Date", "Rep", "Flag", "What it said", "Detail", "Marked by"].map(q).join(",")].concat(rows.map(x => [x.day, x.rep, x.tag, x.text, x.detail, x.by].map(q).join(","))).join("\r\n")], {type: "text/csv"})), a = document.createElement("a");
+      a.href = url; a.download = "Coaching Conversations.csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); };
+  };
+  draw();
+}
+let PROS_COUNTS = null;      // Prospector's active leads by rep name, kept for five minutes
 async function paneBinder(pane){
   const uid = (location.hash.split("/")[3] || "").replace(/\D/g, "");
   const T = await adminTeams(), key = T.q || "own";
@@ -5543,8 +5591,11 @@ async function paneBinder(pane){
     const mo3 = p => { const now = new Date(), tiles = [-1, 0, 1].map(k => { const dt = new Date(now.getFullYear(), now.getMonth() + k, 1), mm = dt.getFullYear() === p.year ? (p.months || []).find(x => x.m === dt.getMonth() + 1) : null;
         return `<span class="${mm && mm.done ? "d" : mm && mm.due ? "due" : ""}" title="${dt.toLocaleDateString(undefined, {month: "long", year: "numeric"})}"><b>${dt.toLocaleDateString(undefined, {month: "short"})}</b>${mm && mm.done ? "✓" : mm && mm.due ? "due" : "–"}</span>`; });
       return `<span class="mo3" role="img" aria-label="Call Your Shot check-ins: last month, this month, next month">${tiles.join("")}</span>`; };
+    // New BPA Training has a column only while someone on the page is in it (Kevin, 2026-12-31). Otherwise that column is
+    // each rep's active Prospector leads, read from the lead sheet the way the Prospector page reads it.
+    const TRAIN = team.reps.some(r => r.earn_on);
     body.replaceChildren(h(`<div class="card" style="padding:0;overflow:hidden">
-      <div class="bind-row bind-head" aria-hidden="true"><span>Rep</span><span>Last practice</span><span>Practice this week<small>expected: 5</small></span><span>Pending BPs<small>from the office TV</small></span><span>Pending Decisions<small>from the office TV</small></span><span>Earn the 305<small>trainings passed</small></span><span>Follow the Money<small>steps done</small></span><span>Call Your Shot<small>last · this · next month</small></span><span>Open accounts</span></div>
+      <div class="bind-row bind-head" aria-hidden="true"><span>Rep</span><span>Last practice</span><span>Practice this week<small>expected: 5</small></span><span>Pending BPs<small>from the office TV</small></span><span>Pending Decisions<small>from the office TV</small></span>${TRAIN ? `<span>Earn the 305<small>trainings passed</small></span>` : `<span>Prospector Leads<small>active</small></span>`}<span>Upcoming Events<small>networking and loyalty</small></span><span>Call Your Shot<small>last · this · next month</small></span><span>Open accounts</span></div>
       ${team.reps.map(r => { const e = sec(r, "earn"), m = sec(r, "money"), a = r.accounts || {};
         return `<button type="button" class="bind-row" data-rep="${r.id}">
           <span><span style="font-weight:800;font-size:16px;display:block">${esc(r.name)}</span><span class="muted" style="font-size:13px">${esc(r.team_code || "")}</span></span>
@@ -5552,8 +5603,8 @@ async function paneBinder(pane){
           ${cell("Practice this week", (x => x && !x.training ? pcell(x.practice_week.done, x.practice_week.of, x.practice_week.done >= x.practice_week.of ? "pg" : x.practice_week.done ? "pa" : "pr", `${r.scored_30d} scored in 30 days`) : `<span><span class="bv">${r.scored_7d}</span> <span class="bo">scored</span></span><span class="bs">${r.scored_30d} in 30 days${x && x.training ? " · in training" : ""}</span>`)(r.expect))}
           ${cell("Pending BPs", pend(r, "bp"))}
           ${cell("Pending Decisions", pend(r, "decision"))}
-          ${cell("Earn the 305 passed", e ? pcell(e.passed, e.of, e.passed >= e.of ? "pg" : "pa") : dash)}
-          ${cell("Follow the Money steps", m && m.steps_of ? pcell(m.steps_done, m.steps_of, m.steps_done >= m.steps_of ? "pg" : "") : dash)}
+          ${TRAIN ? cell("Earn the 305 passed", e ? pcell(e.passed, e.of, e.passed >= e.of ? "pg" : "pa") : dash) : cell("Prospector leads", `<span data-pros="${esc(r.name)}">${dash}</span>`)}
+          ${cell("Upcoming events", !r.events ? dash : r.events.total ? `<span class="bv">${r.events.total}</span>` : `<span class="bv bz" style="font-weight:600">0</span>`)}
           ${cell("Call Your Shot", r.plan && r.plan.status !== "new" ? (r.plan.status === "done" || r.plan.status === "month" ? mo3(r.plan) : `<span class="bs" style="font-size:13px">${esc(planText(r.plan))}</span>`) : `<span class="bs" style="font-size:13px">No plan yet</span>`)}
           ${cell("Open accounts", a.assessments || a.needs ? [a.assessments ? `<span><span class="bv">${a.assessments}</span> <span class="bo">assessment${a.assessments === 1 ? "" : "s"}</span></span>` : "", a.needs ? `<span><span class="bv">${a.needs}</span> <span class="bo">needs analys${a.needs === 1 ? "is" : "es"}</span></span>` : ""].join("") : dash)}
         </button>`; }).join("")}</div>
@@ -5565,6 +5616,11 @@ async function paneBinder(pane){
       ${pendTable("bp")}
       ${pendTable("decision")}`));
     body.querySelectorAll("[data-rep]").forEach(b => b.onclick = () => go(`#/admin/binder/${b.dataset.rep}`));
+    if (!TRAIN && PROS_API && ME.super_admin){      // fills in after the table is up; a dash stays if the lead sheet can't be read
+      const fill = map => body.querySelectorAll("[data-pros]").forEach(el => { const n = map[el.dataset.pros.trim().toLowerCase()]; if (n != null) el.innerHTML = n ? `<span class="bv">${n}</span>` : `<span class="bv bz" style="font-weight:600">0</span>`; });
+      if (PROS_COUNTS && Date.now() - PROS_COUNTS.at < 300000) fill(PROS_COUNTS.map);
+      else papi("coaching").then(d => { const map = {}; ((d.summary || {}).reps || []).forEach(x => { map[String(x.rep).trim().toLowerCase()] = x.active || 0; }); PROS_COUNTS = {at: Date.now(), map}; if (body.isConnected) fill(map); }).catch(() => {});
+    }
     return;
   }
 
@@ -5690,8 +5746,8 @@ async function paneBinder(pane){
         <button type="button" class="btn small" id="bnall" ${d.scored ? "" : "disabled"}>Coaching summary</button><button type="button" class="btn ghost small" id="bncsv" ${d.scored ? "" : "disabled"}>Sessions (CSV)</button></div></div>
     <div class="card stack hidden" style="gap:12px" id="bnallbox"></div>
     ${needs.length ? `<div class="card stack" style="gap:2px" id="bnneeds"><div style="font-weight:800;font-size:17px;padding-bottom:6px">Needs You</div>${needs.map(r => needRowHtml(r, false)).join("")}</div>`
-      : !d.needs ? "" : `<div class="card row" style="gap:10px;align-items:center"><span class="pill" style="${PILL.green}">✓ Clear</span><span class="muted" style="font-size:14px">Nothing needs you for ${esc(d.name.split(/\s+/)[0])} right now.</span></div>`}
-    ${rv.count ? `<div class="card stack" style="gap:2px"><div style="font-weight:800;font-size:17px;padding-bottom:6px">To Review <span class="muted" style="font-weight:600;font-size:14px">${rv.count} scored in the last ${rv.days} days that no manager has marked reviewed</span></div>
+      : !d.needs ? "" : `<div class="card row" id="bnneeds" style="gap:10px;align-items:center"><span class="pill" style="${PILL.green}">✓ Clear</span><span class="muted" style="font-size:14px">Nothing needs you for ${esc(d.name.split(/\s+/)[0])} right now.</span></div>`}
+    ${rv.count ? `<div class="card stack" style="gap:2px" id="bnrev"><div style="font-weight:800;font-size:17px;padding-bottom:6px">To Review <span class="muted" style="font-weight:600;font-size:14px">${rv.count} scored in the last ${rv.days} days that no manager has marked reviewed</span></div>
       ${rv.items.map(x => `<div class="row" style="gap:10px;align-items:center;border-top:1px solid var(--line);padding:9px 0;flex-wrap:wrap"><span class="muted" style="font-size:13px;min-width:48px">${esc(bDay(x.at))}</span><span class="mono" style="font-size:15px;font-weight:800;min-width:38px;color:${scoreColor(x.overall)}">${num(x.overall)}</span>
         <div style="flex:1;min-width:190px"><div style="font-size:14px;font-weight:700">${esc(x.practice)}</div><div class="muted" style="font-size:13px;line-height:1.4">${x.passed ? "Passed. " : ""}${esc(x.note || "")}</div></div><button type="button" class="btn ghost small" data-ses="${x.id}">Review</button></div>`).join("")}
       ${rv.count > rv.items.length ? `<div class="faint" style="font-size:13px;padding-top:8px">${rv.count - rv.items.length} more. Open a practice below for all of its runs.</div>` : ""}</div>` : ""}
@@ -5715,12 +5771,18 @@ async function paneBinder(pane){
         <div class="muted" style="font-size:13px;line-height:1.45;margin-top:4px">The meetings sitting in ${esc(d.name.split(" ")[0])}'s Discovery practice right now, whether or not they have been run.</div>
         <div style="margin-top:6px">${d.loaded.length ? d.loaded.map(b => `<div class="row" style="gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span class="muted" style="font-size:13px;min-width:52px">${esc(bDay(b.loaded_at))}</span><span style="font-size:14px;flex:1;min-width:160px"><strong>${esc(b.company)}</strong> <span class="muted">${b.source === "assessment" ? "from the assessment" : "their own upload"}</span></span>
           <span style="font-size:13px;font-weight:700;${b.scored ? "" : "color:var(--amber-t)"}">${b.scored ? `Practiced ${b.scored === 1 ? "once" : b.scored + " times"} · best ${Number(b.best).toFixed(2)} · ${esc(bDay(b.last))}` : b.tries ? "Started, never finished" : "Not practiced yet"}</span></div>`).join("") : `<div class="muted" style="font-size:14px;padding-top:4px">Nothing loaded.</div>`}</div></details>` : ""}
-      ${netRecord(d.networking)}
       ${d.research_dropped && d.research_dropped.count ? `<div class="muted" style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px;font-size:14px">Researched and set aside as not pursuing: <strong style="color:var(--text)">${d.research_dropped.count}</strong> (${esc(Object.entries(d.research_dropped.reasons).map(([k, n]) => `${k} ${n}`).join(", "))})</div>` : ""}
       ${PK.some(x => !x.active) ? `<details style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"><summary style="cursor:pointer;font-weight:700;font-size:14px">Researched, no assessment yet · ${PK.filter(x => !x.active).length}</summary>
         <div style="margin-top:6px">${PK.filter(x => !x.active).map(x => `<div class="row" style="gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line)"><span class="muted" style="font-size:13px;min-width:52px">${esc(bDay(x.last))}</span><span style="font-size:14px;flex:1;min-width:0"><strong>${esc(x.company)}</strong> <span class="muted">${x.research ? `${x.research.matched} of ${x.research.of} matched` : x.assessment ? "assessment not finished" : ""}</span></span></div>`).join("")}</div>
         <div class="faint" style="font-size:13px;margin-top:6px">An account moves up once its assessment is run.</div></details>` : ""}
       <div class="faint" style="font-size:13px;padding-top:8px">The research fit (criteria matched) is kept after the research itself is cleared each month, and it counts toward the deal likelihood. The likelihood is the model's estimate from the rep's Critical Needs Analysis. When an analysis is closed, its numbers and last score are kept here so you can mark it won or lost. Only managers see any of this.</div></div>`));
+  // The order of the boxes (Kevin, 2026-12-31): Needs You, the monthly numbers, Networking in its own area, Accounts,
+  // Practice, and To Review last.
+  { const ev = d.events, net = netRecord(d.networking, true);
+    if (net || ev) body.append(h(`<div class="card stack" style="gap:10px" id="bnnet"><div class="between" style="gap:8px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:17px">Networking</div>
+        <span class="muted" style="font-size:13px">${ev ? `${ev.total} upcoming: ${ev.networking} networking, ${ev.loyalty} Loyalty ${ev.loyalty === 1 ? "Event" : "Events"}` : ""}</span></div>
+      ${net || `<div class="muted" style="font-size:14px">No networking record yet.</div>`}</div>`).firstElementChild);
+    ["bnnums", "bnnet", "bnpk", "bnpractice", "bnrev"].forEach(id => { const el = document.getElementById(id); if (el) body.append(el); }); }
   document.getElementById("bncsv").onclick = csv;
   document.getElementById("bnall").onclick = ev => summarize("all", document.getElementById("bnallbox"), ev.currentTarget);
   const shut = document.getElementById("bnclosed"); if (shut) shut.onclick = () => { body.querySelectorAll("[data-closed]").forEach(x => x.classList.remove("hidden")); shut.remove(); };
@@ -5880,7 +5942,7 @@ async function renderAdminPage(section, tab){
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
   const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
-  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort"] : []);
+  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "talks", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort"] : []);
   // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
   // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
   const CLASSIC = store.get("dial_coach_classic") === "1";
@@ -5904,7 +5966,7 @@ async function renderAdminPage(section, tab){
   } else {
     // Reports is three pages (Kevin, 2026-12-30): Practice, Accounts and Numbers, each with its own tabs. New BPA Training
     // sits with the Team, and Prospector stands alone in the bar.
-    SUBS = {binder: [["binder", "Team Details"], ["shot", "Call Your Shot numbers"], ["newbpa", "New BPA Training"], ["events", "Networking"], ["loyalty", "Loyalty Events"]], bypractice: [["bypractice", "Team dashboard"], ["reports", "Date range"]],
+    SUBS = {binder: [["binder", "Team Details"], ["shot", "Call Your Shot numbers"], ["newbpa", "New BPA Training"], ["events", "Networking"], ["loyalty", "Loyalty Events"], ["talks", "Coaching Conversations"]], bypractice: [["bypractice", "Team dashboard"], ["reports", "Date range"]],
             assessments: [["assessments", "Assessments"], ["archive", "Archive"], ["research", "Research"], ["planmap", "Plan Mapper"]], weekly: [["weekly", "Weekly numbers"], ["effort", "Sources and effort"]]};
     const here0 = isPractice ? "bypractice" : section === "shot" ? "binder" : ["pending", "blast"].includes(section) ? "signage" : section;
     HOME_OF = Object.keys(SUBS).find(k => SUBS[k].some(x => x[0] === here0)) || here0;
@@ -5936,6 +5998,7 @@ async function renderAdminPage(section, tab){
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "binder") return fill(pane, () => paneBinder(pane));
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
+  if (section === "talks") return fill(pane, () => paneTalks(pane));
   if (section === "events") return fill(pane, () => paneNetAdmin(pane));
   if (section === "loyalty") return fill(pane, () => paneLoyaltyAdmin(pane));
   if (section === "shot"){ const one = location.hash.split("/")[3] || ""; return fill(pane, () => /^\d+$/.test(one) ? paneShotRep(pane, one) : paneTabShot(pane, true)); }
