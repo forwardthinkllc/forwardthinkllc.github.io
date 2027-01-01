@@ -850,6 +850,29 @@ function tipsToday(now){
   const day = Math.round((Date.parse(ymd + "T12:00:00Z") - Date.parse("2027-01-01T12:00:00Z")) / 864e5), n = live.length, at = i => live[((i % n) + n) % n];
   return [at(day)];
 }
+// Your Daily Block (Kevin, 2027-01-01): a white box with a teal rim at the bottom of Notifications. The team's own
+// numbers on why the block matters, the day's block, and the rep's month so far from the weekly numbers the District
+// Administrator enters. The server picks the colors (server/rephome.py, block_for): pink is behind, amber is close,
+// green is there. A number that hasn't been entered shows a dash with no color.
+function dailyBlock(B){
+  if (!B) return "";
+  const TONE = {pink: "#D81B72", amber: "#B26A00", green: "#2E7D32"}, n = v => v == null ? "–" : Number(v).toLocaleString("en-US");
+  const tile = (label, value, level, sub) => `<div style="flex:1;min-width:150px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;${level ? `border-left:6px solid ${TONE[level]};` : ""}">
+      <div class="muted" style="font-size:12px;font-weight:700">${label}</div><div style="font-size:28px;font-weight:800;line-height:1.15;${level ? `color:${TONE[level]}` : ""}">${n(value)}</div>
+      ${sub ? `<div class="muted sent" style="font-size:12.5px">${sub}</div>` : ""}</div>`;
+  const through = B.through ? new Date(B.through + "T12:00:00").toLocaleDateString(undefined, {weekday: "long", month: "short", day: "numeric"}) : "";
+  return `<div id="dayblock" style="background:var(--surface,#fff);border:3px solid #00808B;border-radius:16px;padding:26px 28px;margin:56px 0 0">
+    <div style="font-size:22px;font-weight:800">Your Daily Block</div>
+    <div class="sent" style="font-size:16px;line-height:1.6;margin-top:10px">
+      <div>Our stats show an 8.2% conversion on accounts that get 14 touches over 30 days, to at least 2 contacts.</div>
+      <div>8 DCs takes 100 active accounts rotating every month, so your prospect blocks target 20 to 25 accounts a day.</div></div>
+    <div class="sent" style="margin-top:16px;background:#E6F4F5;color:#0B2A3B;border-radius:12px;padding:12px 16px;font-size:16.5px;line-height:1.45"><strong>${B.block.today ? `Today is your ${esc(B.block.day)} block.` : `${esc(B.block.day)} is your next block.`}</strong> Make sure you get your ${n(B.goal)} touches in.</div>
+    <div class="between" style="gap:12px;flex-wrap:wrap;align-items:center;margin-top:20px"><div style="font-size:17px;font-weight:800">Your ${esc(String(B.month).split(" ")[0])} So Far</div>
+      <div class="muted sent" style="font-size:12.5px">${through ? `Through ${esc(through)} · from` : "Nothing is entered for this month yet. These come from"} the weekly numbers your District Administrator enters</div></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+      ${tile("Touches per Day", B.touches_per_day, B.touches_level, `Goal ${n(B.goal)} a day`)}${tile("Touches per DC", B.touches_per_dc, null, B.touches != null && B.dcs ? `${n(B.touches)} touches, ${n(B.dcs)} ${B.dcs === 1 ? "DC" : "DCs"}` : "")}${tile("DCs This Month", B.dcs, B.dcs_level, B.last_week ? `Last week of the month: ${n(B.dc_goal)} is the mark` : "")}${tile("BPs This Month", B.bps, B.bps_level, "")}${tile("Employees Sold This Month", B.ees, null, "")}</div>
+    <div class="muted sent" style="font-size:12.5px;margin-top:10px;display:flex;gap:6px 14px;flex-wrap:wrap"><span><strong style="color:${TONE.pink}">Pink</strong> is behind</span><span><strong style="color:${TONE.amber}">Amber</strong> is close</span><span><strong style="color:${TONE.green}">Green</strong> is there</span></div></div>`;
+}
 function tipsBlock(){      // one solid yellow bar across the top of Notifications: the tag, the number, what to do with it, the source
   const t = tipsToday()[0]; if (!t) return "";
   return `<div id="tipbar" style="background:#FFB81C;color:#0B2A3B;border-radius:14px;padding:14px 18px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;margin:0 0 14px">
@@ -1356,7 +1379,7 @@ async function renderHub(){
         + (NEW ? `<section class="stage s-earn">${earnPanel()}<div class="rows"><div class="card" style="font-size:15px;line-height:1.5">My accounts, Prospector and the other practice sections open when your manager moves you out of New BPA Training. Until then this page is your whole list.</div></div></section>`
           : (PROS_API && H.prospector ? `<section class="stage s-prospect" id="hpros"><div class="stage-panel" style="cursor:default;justify-content:center"><h2>Prospector</h2></div>
               <div class="rows"><div class="tool hpros" id="hprosrow"><span class="tool-ic">PR</span><span><span class="tool-name" style="font-size:17px">Today's leads</span><span class="tool-blurb" id="hprosnote">Checking...</span></span>
-                <span class="hnum" id="hprosw" hidden><b></b><i>waiting</i></span><span class="hnum" id="hprosn" hidden><b></b><i>new today</i></span><span id="hprosst" class="pill">Checking</span></div></div></section>` : "") + planBlock());
+                <span class="hnum" id="hprosw" hidden><b></b><i>waiting</i></span><span class="hnum" id="hprosn" hidden><b></b><i>new today</i></span><span id="hprosst" class="pill">Checking</span></div></div></section>` : "") + planBlock() + dailyBlock(H.block));
     }
     function stepHtml(a, i, s){
       const stg = STAGE_OF[s.key], st = s.state, tag = st === "next" || st === "done" || st === "warn" || st === "open" || (st === "plain" && s.plan) ? "button type=\"button\"" : "div";
