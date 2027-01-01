@@ -5362,6 +5362,32 @@ async function panePlanReports(pane){
   wireTeamPicker();
   await drawPlanReports(document.getElementById("plbox"), T.SUPER && T.sel !== "all" ? T.sel : null);
 }
+// Daily Tracker (Kevin, 2027-01-01): every day that was typed in the optional daily tracker, exactly as typed, with a CSV
+// download. The weekly numbers and the month's close-out replace a day on the board, never in this table.
+const DTR = {start: null, end: null};
+async function paneDaily(pane){
+  const T = await adminTeams();
+  if (!DTR.start){ const n = new Date(); DTR.end = daysAgo(0); DTR.start = isoDay(new Date(n.getFullYear(), n.getMonth(), 1)); }
+  let R;
+  try { R = await api(`/api/da/days/report?start=${DTR.start}&end=${DTR.end}${T.SUPER && T.sel !== "all" ? "&team=" + encodeURIComponent(T.sel) : ""}`); }
+  catch(e){ if (e.message === "signed out") return; pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">${/not found/i.test(e.message) ? "The Daily Tracker turns on with the next server restart." : esc(e.message)}</div>`)); return; }
+  const used = R.columns.filter(c => R.rows.some(r => r.values[c.key] != null)), cols = used.length ? used : R.columns.filter(c => ["touches", "dc_total", "bp", "ees"].includes(c.key));
+  const dayLabel = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric"});
+  pane.replaceChildren(h(`<div class="stack" style="gap:14px">
+    <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div><h2 style="margin:0;font-size:24px;font-weight:800">Daily Tracker</h2>
+      <div class="muted" style="font-size:15px;line-height:1.5;max-width:720px">Every day that was typed, exactly as typed. Touches are that day's count. Sales numbers are month to date as of that day. The weekly numbers and the close-out replace a day on the board, never here.</div></div>${teamPicker(T)}</div>
+    <div class="card stack" style="gap:12px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end;max-width:560px">
+        <div><label for="dts">From</label><input id="dts" type="date" value="${R.start}" max="${daysAgo(0)}"></div><div><label for="dte">Through</label><input id="dte" type="date" value="${R.end}" max="${daysAgo(0)}"></div></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="faint" style="font-size:13px">Quick pick:</span>${[["m", "This Month"], ["30", "Last 30 Days"], ["90", "Last 90 Days"]].map(([v, l]) => `<button class="btn ghost small" type="button" data-dtq="${v}">${l}</button>`).join("")}<span style="flex:1"></span>${R.rows.length ? `<button type="button" class="btn ghost small" id="dtcsv" style="width:auto">Download (CSV)</button>` : ""}</div></div>
+    ${!R.rows.length ? `<div class="card muted" style="font-size:15px">No days were typed for ${esc(R.team)} in these dates. The daily tracker is optional: it is the One Day switch on Weekly Numbers.</div>` : `<div class="card"><div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:${520 + cols.length * 90}px"><thead><tr style="color:var(--muted);font-size:12px"><th style="text-align:left;padding:8px 12px 8px 0">Date</th><th style="text-align:left;padding:8px 12px 8px 0">Rep</th>${cols.map(c => `<th style="text-align:right;padding:8px 12px 8px 0;white-space:nowrap">${esc(c.label)}</th>`).join("")}<th style="text-align:left;padding:8px 12px 8px 0">Entered By</th><th style="text-align:left;padding:8px 0">On the Board</th></tr></thead>
+      <tbody>${R.rows.map(r => `<tr style="border-top:1px solid var(--line)"><td style="padding:9px 12px 9px 0;white-space:nowrap">${esc(dayLabel(r.day))}</td><td style="padding:9px 12px 9px 0;font-weight:700;white-space:nowrap">${esc(r.rep)}</td>${cols.map(c => `<td style="padding:9px 12px 9px 0;text-align:right">${r.values[c.key] == null ? `<span class="faint">–</span>` : r.values[c.key]}</td>`).join("")}<td style="padding:9px 12px 9px 0;white-space:nowrap">${esc(r.by)}</td><td class="muted" style="padding:9px 0;white-space:nowrap">${esc(r.status)}</td></tr>`).join("")}</tbody></table></div></div>`}</div>`));
+  wireTeamPicker();
+  const again = () => fill(pane, () => paneDaily(pane)), s = pane.querySelector("#dts"), e = pane.querySelector("#dte");
+  s.onchange = () => { if (s.value){ DTR.start = s.value; again(); } }; e.onchange = () => { if (e.value){ DTR.end = e.value; again(); } };
+  pane.querySelectorAll("[data-dtq]").forEach(b => b.onclick = () => { const n = new Date(); DTR.end = daysAgo(0); DTR.start = b.dataset.dtq === "m" ? isoDay(new Date(n.getFullYear(), n.getMonth(), 1)) : daysAgo(+b.dataset.dtq - 1); again(); });
+  const dl = pane.querySelector("#dtcsv"); if (dl) dl.onclick = () => bzCsv(`daily-tracker-${R.start}-to-${R.end}.csv`,
+    [["Date", "Rep"].concat(R.columns.map(c => c.label + (c.mode === "add" ? "" : " (Month to Date)")), ["Entered By", "On the Board"])].concat(R.rows.map(r => [r.day, r.rep].concat(R.columns.map(c => r.values[c.key] == null ? "" : r.values[c.key]), [r.by, r.status]))));
+}
 async function paneEffort(pane){
   const T = await adminTeams();
   let year = +store.get("dial_effort_year") || null;
@@ -5688,9 +5714,13 @@ async function paneBlast(pane){
 async function paneDistrict(pane, T){
   const teamQ = T && T.SUPER && T.sel !== "all" ? T.sel : null;
   let D, TAB = "prospecting", WEEK = null, dirty = false;
+  // The optional daily tracker (Kevin, 2027-01-01): the same three tabs, one day at a time. DAY is the day being typed, or
+  // null for the week. A saved day shows on the TV and dashboards at once; the weekly numbers take the week over on Monday.
+  let DAY = null, DD = null;
   const qs = () => [WEEK ? "week=" + WEEK : "", teamQ ? "team=" + teamQ : ""].filter(Boolean).join("&");
   const load = async () => { D = await api("/api/da" + (qs() ? "?" + qs() : "")); WEEK = D.week.start; dirty = false; pane.unsaved = () => dirty; };
-  await load();
+  const loadDays = async () => { try { DD = await api("/api/da/days" + (teamQ ? "?team=" + teamQ : "")); } catch(e){ if (e.message === "signed out") throw e; DD = null; } };      // an older server: no daily tracker
+  await load(); await loadDays();
   const short = n => n.split(/\s+/)[0] + (n.split(/\s+/)[1] ? " " + n.split(/\s+/)[1][0] + "." : "");
   const mon = () => D.week.month_label.split(" ")[0].slice(0, 3);
   const closing = () => D.close.find(c => c.month === TAB.slice(6));
@@ -5739,8 +5769,19 @@ async function paneDistrict(pane, T){
   }
   function draw(note){
     const isClose = TAB.startsWith("close:"), isAcc = TAB === "accounts", tab = D.tabs.find(t => t.id === TAB), C = isClose ? closing() : null;
+    const dd = DAY && DD ? DD.days.find(x => x.day === DAY) : null;
+    const dayUnder = (rid, k) => { if (!dd) return "";
+      if (tab.mode === "add"){ const v = (DD.week_sum[rid] || {})[k]; return v == null ? "" : `week so far: ${v}`; }
+      const v = ((DD.board[dd.month] || {})[rid] || {})[k]; return v == null ? "" : `${dd.month_label.split(" ")[0].slice(0, 3)} so far: ${v}`; };
+    const dayBody = () => `
+        <div class="card stack" style="gap:10px"><div class="between" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div><div style="font-weight:800;font-size:18px">${esc(tab.title)} · ${esc(dd.name)}</div>
+            <div class="muted" style="font-size:14px;line-height:1.5">${tab.mode === "add" ? `${esc(dd.name)}'s count for each rep. The days add up into the week and the month.` : `Month to date for each rep, as of ${esc(dd.name)}. What you type replaces the last number saved.`}</div></div>
+            <div class="faint" style="font-size:13px">Week of ${esc(DD.week.label)} · counts toward ${esc(dd.month_label)}</div></div>
+          ${table(tab, rid => ((DD.entries[DAY] || {})[rid] || {})[tab.id], dayUnder, "data-dayin")}
+          <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="dasave">Save ${esc(dd.name)}</button><span class="muted" style="font-size:14px" id="damsg">${esc(note || "")}</span></div>
+          <div class="faint" style="font-size:13px">Optional. A saved day shows on the TV and the dashboards right away. The weekly numbers take this week over on Monday. An empty box is not counted.</div></div>`;
     const totals = (rid, k) => { const t = D.totals[rid]; return t && t.values[k] != null ? `${mon()}: ${t.values[k]}` : ""; };
-    const body = TAB === "planmap" ? `<div id="daplan"><div class="card muted">Loading...</div></div>` : isAcc ? drawAccounts() : isClose ? `
+    const body = dd ? dayBody() : TAB === "planmap" ? `<div id="daplan"><div class="card muted">Loading...</div></div>` : isAcc ? drawAccounts() : isClose ? `
         <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:18px">Close out ${esc(C.label)}${C.done ? ` <span class="pill" style="background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line);margin-left:6px">✓ Final</span>` : ""}</div>
           <div class="muted" style="font-size:14px;line-height:1.5">Type each rep's final numbers for the whole month. They replace what the weeks added up to, and they fill the rep's monthly check-in in their plan. A box you leave empty keeps what the weeks came to.</div></div>
         ${D.tabs.map(t => `<div class="card stack" style="gap:10px"><div style="font-weight:800;font-size:16px">${esc(t.title)}</div>
@@ -5753,12 +5794,15 @@ async function paneDistrict(pane, T){
           ${table(tab, rid => (D.entries[rid] || {})[tab.id], totals, "data-week")}
           <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="dasave">Save ${esc(tab.title)}</button><span class="muted" style="font-size:14px" id="damsg">${esc(note || "")}</span></div>
           <div class="faint" style="font-size:13px">${tab.mode === "add" ? `The small number under a box is the month so far, with every saved week added in.` : `The small number under a box is the last figure saved for the month.`} An empty box is not counted. Type 0 if the answer is zero.</div></div>`;
+    const dayState = x => x.today ? "today" : !x.open ? "later" : x.tabs_entered.length ? (x.tabs_entered.length === 3 ? "saved" : `${x.tabs_entered.length} of 3`) : "open";
     pane.replaceChildren(h(`
+      ${DD ? `<div class="row" style="gap:10px 14px;flex-wrap:wrap;align-items:center"><div class="tabs" id="damode" style="flex:0 0 auto">${[["week", "The Week"], ["day", "One Day (Optional)"]].map(([id, l]) => `<button type="button" data-mode="${id}" aria-selected="${(id === "day") === !!dd}">${l}</button>`).join("")}</div>
+        ${dd ? `<div class="row" id="dadays" style="gap:6px;flex-wrap:wrap">${DD.days.map(x => `<button type="button" data-day="${x.day}"${x.open ? "" : " disabled"} aria-pressed="${x.day === DAY}" style="min-width:58px;border-radius:10px;padding:5px 10px;font-weight:800;font-size:13.5px;line-height:1.2;cursor:${x.open ? "pointer" : "default"};opacity:${x.open ? 1 : .45};${x.day === DAY ? "background:#00808B;color:#fff;border:1.5px solid #00808B" : "background:var(--surface);border:1.5px solid var(--line2)"}">${x.short}<div style="font-size:11px;font-weight:600;opacity:.85">${dayState(x)}</div></button>`).join("")}</div>` : ""}</div>` : ""}
       <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end">
-        <div style="min-width:230px"><label for="daweek">Week</label><select id="daweek">${D.weeks.map(w => `<option value="${w.start}"${w.start === WEEK ? " selected" : ""}>${esc(w.label)}${w.tabs_entered.length === 3 ? " · entered" : w.tabs_entered.length ? ` · ${w.tabs_entered.length} of 3 entered` : ""}</option>`).join("")}</select></div>
+        <div style="min-width:230px"${dd ? " hidden" : ""}><label for="daweek">Week</label><select id="daweek">${D.weeks.map(w => `<option value="${w.start}"${w.start === WEEK ? " selected" : ""}>${esc(w.label)}${w.tabs_entered.length === 3 ? " · entered" : w.tabs_entered.length ? ` · ${w.tabs_entered.length} of 3 entered` : ""}</option>`).join("")}</select></div>
         <div class="muted" style="font-size:14px">${esc(D.team.code)} · ${D.reps.length} rep${D.reps.length === 1 ? "" : "s"}</div></div>
-      <div class="tabs" role="tablist" id="databs">${D.tabs.map(t => `<button role="tab" data-t="${t.id}" aria-selected="${t.id === TAB}">${esc(t.title)}${D.weeks.find(w => w.start === WEEK).tabs_entered.includes(t.id) ? " ✓" : ""}</button>`).join("")}
-        <button role="tab" data-t="accounts" aria-selected="${TAB === "accounts"}">Accounts</button>
+      <div class="tabs" role="tablist" id="databs">${D.tabs.map(t => `<button role="tab" data-t="${t.id}" aria-selected="${t.id === TAB}">${esc(t.title)}${(dd ? dd.tabs_entered : D.weeks.find(w => w.start === WEEK).tabs_entered).includes(t.id) ? " ✓" : ""}</button>`).join("")}
+        ${dd ? "</div><div hidden>" : ""}<button role="tab" data-t="accounts" aria-selected="${TAB === "accounts"}">Accounts</button>
         <button role="tab" data-t="planmap" aria-selected="${TAB === "planmap"}">Plan Mapper</button>
         ${D.close.map(c => `<button role="tab" data-t="close:${c.month}" aria-selected="${TAB === "close:" + c.month}">${c.done ? "✓ " : ""}Close out ${esc(c.label.split(" ")[0])}${c.done ? "" : c === D.close[0] ? " · due" : ""}</button>`).join("")}</div>
       ${D.reps.length || TAB === "planmap" ? body : `<div class="card muted">There are no active reps on this team yet.</div>`}`));
@@ -5770,6 +5814,12 @@ async function paneDistrict(pane, T){
       if (b.dataset.t === "accounts"){ try { await loadAccounts(ACCM || D.week.month); } catch(err){ if (err.message !== "signed out"){ const m = document.getElementById("damsg"); if (m) m.textContent = err.message; } return; } }
       TAB = b.dataset.t; draw(); });
     const sv = document.getElementById("dasave"); if (sv) sv.onclick = () => save(false);
+    pane.querySelectorAll("#damode [data-mode]").forEach(b => b.onclick = async () => { if (!(await save(true))) return;
+      if (b.dataset.mode === "day"){ const open = DD.days.filter(x => x.open); if (!open.length){ const m = document.getElementById("damsg"); if (m) m.textContent = "The daily tracker opens on Monday."; return; }
+        DAY = (open.find(x => x.today) || open[open.length - 1]).day; if (!D.tabs.some(t => t.id === TAB)) TAB = "prospecting"; }
+      else { DAY = null; await load(); }
+      draw(); });
+    pane.querySelectorAll("#dadays [data-day]").forEach(b => b.onclick = async () => { if (b.disabled || !(await save(true))) return; DAY = b.dataset.day; draw(); });
   }
   async function save(quiet){      // quiet: only if something changed, before moving to another tab or week
     if ((quiet && !dirty) || TAB === "accounts" || TAB === "planmap") return true;
@@ -5777,7 +5827,9 @@ async function paneDistrict(pane, T){
     pane.querySelectorAll("input[type=number]").forEach(i => { (rows[i.dataset.rep] = rows[i.dataset.rep] || {})[i.dataset.key] = i.value.trim() === "" ? null : Number(i.value); });
     if (btn) btn.disabled = true; if (msg) msg.textContent = "Saving...";
     try {
-      if (isClose){ const r = await api("/api/da/close", {method: "PUT", body: {month: TAB.slice(6), rows, team: teamQ}}); await load();
+      if (DAY && DD){ DD = await api("/api/da/day", {method: "PUT", body: {day: DAY, tab: TAB, rows, team: teamQ}}); dirty = false;
+        draw("Saved " + new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + ". It is on the board now."); }
+      else if (isClose){ const r = await api("/api/da/close", {method: "PUT", body: {month: TAB.slice(6), rows, team: teamQ}}); await load();
         draw(`Saved. ${r.closed} rep${r.closed === 1 ? "" : "s"} closed out${r.plans_updated ? `, ${r.plans_updated} plan${r.plans_updated === 1 ? "" : "s"} updated` : ""}.`); }
       else { await api("/api/da/week", {method: "PUT", body: {week: WEEK, tab: TAB, rows, team: teamQ}}); await load(); draw("Saved " + new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + "."); }
       return true;
@@ -6418,8 +6470,8 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}, {id: "scenarios", label: "Scenario Bank"}, {id: "blitz", label: "Prospecting Blitz"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
-  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "talks", "assessments", "archive", "research", "reports", "planmap", "people", "scenarios", "blitz"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort"] : []);
+  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}, {id: "scenarios", label: "Scenario Bank"}, {id: "blitz", label: "Prospecting Blitz"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}, {id: "daily", label: "Daily Tracker"}] : []);
+  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "talks", "assessments", "archive", "research", "reports", "planmap", "people", "scenarios", "blitz"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort", "daily"] : []);
   // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
   // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
   const CLASSIC = store.get("dial_coach_classic") === "1";
@@ -6444,7 +6496,7 @@ async function renderAdminPage(section, tab){
     // Reports is three pages (Kevin, 2026-12-30): Practice, Accounts and Numbers, each with its own tabs. New BPA Training
     // sits with the Team, and Prospector stands alone in the bar.
     SUBS = {binder: [["binder", "Team Details"], ["shot", "Call Your Shot numbers"], ["newbpa", "New BPA Training"], ["events", "Networking"], ["loyalty", "Loyalty Events"], ["talks", "Coaching Conversations"]], bypractice: [["bypractice", "Team dashboard"], ["reports", "Date range"]],
-            assessments: [["assessments", "Assessments"], ["archive", "Archive"], ["research", "Research"], ["planmap", "Plan Mapper"]], weekly: [["weekly", "Weekly numbers"], ["effort", "Sources and effort"]]};
+            assessments: [["assessments", "Assessments"], ["archive", "Archive"], ["research", "Research"], ["planmap", "Plan Mapper"]], weekly: [["weekly", "Weekly numbers"], ["effort", "Sources and effort"], ["daily", "Daily Tracker"]]};
     const here0 = isPractice ? "bypractice" : section === "shot" ? "binder" : ["pending", "blast"].includes(section) ? "signage" : section;
     HOME_OF = Object.keys(SUBS).find(k => SUBS[k].some(x => x[0] === here0)) || here0;
     menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"},
@@ -6465,7 +6517,7 @@ async function renderAdminPage(section, tab){
   navEl.after(h(`<div class="between ahead" style="gap:10px;flex-wrap:wrap;align-items:center"><div>${inGroup ? `<span class="muted">${esc(inGroup.label)}</span> <span class="muted">·</span> <strong>${esc(inGroup.items.find(i => i.id === where).label)}</strong>` : ""}</div>
     <button type="button" id="coachmenu" style="background:none;border:none;padding:2px 0;font:inherit;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer">${CLASSIC ? "Switch to the new menu" : "Classic menu"}</button></div>`).firstElementChild);
   if (!CLASSIC && SUBS[HOME_OF]){      // the tabs inside a page of the new menu
-    const cur = isPractice ? "bypractice" : section === "shot" ? (/^#\/admin\/shot\/\d+/.test(location.hash) ? "binder" : "shot") : section, tabs = SUBS[HOME_OF].filter(x => ME.super_admin || !["weekly", "effort"].includes(x[0]));
+    const cur = isPractice ? "bypractice" : section === "shot" ? (/^#\/admin\/shot\/\d+/.test(location.hash) ? "binder" : "shot") : section, tabs = SUBS[HOME_OF].filter(x => ME.super_admin || !["weekly", "effort", "daily"].includes(x[0]));
     if (tabs.length > 1){ const bar = h(`<div class="subtabs" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" data-sub="${id}" aria-current="${id === cur ? "page" : "false"}">${esc(label)}</button>`).join("")}</div>`).firstElementChild;
       document.querySelector(".ahead").after(bar); bar.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => go(`#/admin/${b.dataset.sub}`)); }
   }
@@ -6483,6 +6535,7 @@ async function renderAdminPage(section, tab){
   if (section === "shot"){ const one = location.hash.split("/")[3] || ""; return fill(pane, () => /^\d+$/.test(one) ? paneShotRep(pane, one) : paneTabShot(pane, true)); }
   if (section === "people") return fill(pane, () => panePeople(pane));
   if (section === "effort") return fill(pane, () => paneEffort(pane));
+  if (section === "daily") return fill(pane, () => paneDaily(pane));
   if (section === "planmap") return fill(pane, () => panePlanReports(pane));
   if (section === "weekly") return fill(pane, async () => { const T = await adminTeams(), holder = document.createElement("div"), inner = document.createElement("div"); holder.className = inner.className = "stack";
     holder.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="muted" style="font-size:15px;line-height:1.5;max-width:560px">What each team's District Administrator sees. You can enter or correct numbers here too.${T.sel === "all" ? " Showing your own team: pick a team to see another." : ""}</div>${teamPicker(T)}</div>`), inner);
