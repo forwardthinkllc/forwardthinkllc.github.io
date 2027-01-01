@@ -1089,7 +1089,7 @@ function blitzCard(box, q, opts){
     } else {
       const run = d.state === "running";
       const st = r => `<span style="${TONE[r.status] ? `color:${TONE[r.status]};font-weight:700` : ""}">${esc(r.status_label)}</span>`;
-      const gap = r => r.gap == null ? (run ? `${r.minutes_in} min and counting` : "–") : `${r.gap} min`;
+      const gap = r => r.status === "excused" ? "–" : r.gap == null ? (run ? `${r.minutes_in} min and counting` : "–") : `${r.gap} min`;
       const th = (t, l) => `<th style="padding:6px 10px 6px 0;text-align:${l ? "left" : "right"};white-space:nowrap">${t}</th>`, td = (t, b) => `<td style="padding:8px 10px 8px 0;text-align:right;${b ? "font-weight:800" : ""}">${t}</td>`;
       const table = run ? `<div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:780px;margin-top:10px"><thead><tr style="color:var(--muted);font-size:12px">${th("Rep", 1)}${th("Status", 1)}${th("Started After", 1)}${th("Touches")}${d.kinds.map(k => th(esc(k[1]))).join("")}</tr></thead>
           <tbody>${d.reps.map(r => `<tr style="border-top:1px solid var(--line)"><td style="padding:8px 10px 8px 0;font-weight:700;white-space:nowrap">${esc(r.name)}</td><td style="padding:8px 10px 8px 0;white-space:nowrap">${st(r)}</td><td style="padding:8px 10px 8px 0;white-space:nowrap;${r.late ? "color:#C2185F;font-weight:700" : ""}">${gap(r)}</td>${td(r.touches, 1)}${d.kinds.map(k => td(r.counts[k[0]])).join("")}</tr>`).join("")}</tbody></table></div>`
@@ -1120,7 +1120,12 @@ function blitzCard(box, q, opts){
 }
 
 // ---- Blitz Results: one session, or every session in a period
-const BZR = {tab: "one", session: null, start: null, end: null};
+const BZR = {tab: "one", session: null, start: null, end: null, edit: false};
+function bzCsv(name, rows){
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const url = URL.createObjectURL(new Blob([rows.map(r => r.map(q).join(",")).join("\r\n")], {type: "text/csv"})), a = document.createElement("a");
+  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
 async function paneBlitzReport(pane, isDA){
   const T = isDA ? {SUPER: false, q: "", teamName: ME.team_code || ""} : await adminTeams();
   if (!BZR.start){ const n = new Date(); BZR.end = daysAgo(0); BZR.start = isoDay(new Date(n.getFullYear(), n.getMonth(), 1)); }
@@ -1146,6 +1151,11 @@ async function paneBlitzReport(pane, isDA){
       out.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">${/not found/i.test(e.message) ? "Prospecting Blitz turns on with the next server restart." : esc(e.message)}</div>`)); return; }
     if (!out.isConnected) return;
     const K = R.kinds, S = R.session, P = R.period;
+    if (!S || !S.can_edit) BZR.edit = false;
+    const ED = BZR.edit, startCell = r => r.excused ? "Excused" : r.manual ? "Entered after" : r.took_part ? r.gap + " min" : "Did not take part";
+    const fix = S ? (S.can_edit ? `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;background:#E6F4F5;border-radius:12px;padding:10px 14px"><span style="flex:1;min-width:220px;font-size:14px;line-height:1.45"><strong>Open for corrections until ${esc(S.edit_until)}.</strong> After that this blitz locks.</span>${ED ? `<button type="button" class="btn small" id="bzsave" style="width:auto">Save Changes</button><button type="button" class="btn ghost small" id="bzcancel" style="width:auto">Cancel</button>` : `<button type="button" class="btn ghost small" id="bzedit" style="width:auto">Edit Counts</button>`}</div><div id="bzemsg"></div>`
+        : S.edit === "open" ? `<div class="muted" style="font-size:13px">Open for the District Administrator's corrections until ${esc(S.edit_until)}. After that it locks.</div>`
+        : S.edit === "locked" ? `<div class="muted" style="font-size:13px">Locked${S.edited ? ". It includes corrections from the District Administrator" : ""}.</div>` : "") : "";
     const tabs = `<div class="row" style="gap:8px;flex-wrap:wrap">${[["one", "One Session"], ["period", "Over a Period"]].map(([id, l]) => `<button type="button" data-bzr="${id}" aria-pressed="${BZR.tab === id}" style="height:40px;border-radius:10px;padding:0 16px;font-weight:800;font-size:14px;width:auto;cursor:pointer;${BZR.tab === id ? "background:var(--text);color:var(--bg);border:none" : "background:none;border:1.5px solid #A6CBD2"}">${l}</button>`).join("")}</div>`;
     let body;
     if (BZR.tab === "one"){
@@ -1153,18 +1163,19 @@ async function paneBlitzReport(pane, isDA){
       else { const t = S.total, tile = (l, v, s) => `<div style="flex:1;min-width:130px;border:1px solid var(--line);border-radius:12px;padding:10px 12px"><div class="muted" style="font-size:12px;font-weight:700">${l}</div><div style="font-size:24px;font-weight:800">${v}</div><div class="muted" style="font-size:12px">${s || "&nbsp;"}</div></div>`;
         body = `<div class="card stack" style="gap:12px">
           <div class="between" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="min-width:260px;flex:1;max-width:520px"><label for="bzpick">Session</label><select id="bzpick">${R.list.map(x => `<option value="${x.id}"${x.id === S.id ? " selected" : ""}>${esc(x.label)} · ${esc(x.when)}</option>`).join("")}</select></div>
-            <div class="muted" style="font-size:13px;line-height:1.5;text-align:right">${S.running ? "Running now · " : ""}${S.minutes} minutes${S.ended_early ? " (ended early)" : ""} · ${S.took_part} of ${S.of} reps took part${S.avg_gap != null ? ` · average start ${S.avg_gap} min after the timer` : ""}</div></div>
+            <div class="muted" style="font-size:13px;line-height:1.5;text-align:right">${S.running ? "Running now · " : ""}${S.minutes} minutes${S.ended_early ? " (ended early)" : ""} · ${S.took_part} of ${S.of} reps took part${S.excused ? ` · ${S.excused} excused` : ""}${S.avg_gap != null ? ` · average start ${S.avg_gap} min after the timer` : ""}</div></div>
+          ${fix}
           <div style="display:flex;gap:10px;flex-wrap:wrap">${tile("Touches", num(t.touches), "calls, emails, notes, drops")}${tile("Connect Rate", pct(t.connect_rate), `${num(t.connects)} connects of ${num(t.calls)} calls`)}${tile("DCs Set", num(t.dcs))}${tile("Conversion", pct(t.conversion), `${num(t.dcs)} DCs set of ${num(t.touches)} touches`)}${tile("New Accounts", num(t.accounts))}</div>
           ${table(["Rep", "Started After"].concat(K.map(k => esc(k[1])), ["Touches", "Connect Rate", "Conversion"]),
-            S.reps.map(r => name(esc(r.name)) + `<td style="padding:9px 12px 9px 0;text-align:right;white-space:nowrap;${!r.took_part || r.gap >= 10 ? "color:#C2185F;font-weight:700" : ""}">${r.took_part ? r.gap + " min" : "Did not take part"}</td>` + K.map(k => td(r, k[0], num(r[k[0]]))).join("") + td(r, "touches", num(r.touches), 1) + td(r, "connect_rate", pct(r.connect_rate)) + td(r, "conversion", pct(r.conversion))),
+            S.reps.map(r => name(esc(r.name)) + `<td style="padding:9px 12px 9px 0;text-align:right;white-space:nowrap;${!r.excused && (!r.took_part || r.manual || r.gap >= 10) ? "color:#C2185F;font-weight:700" : ""}">${startCell(r)}</td>` + K.map(k => ED ? `<td style="padding:4px 8px 4px 0;text-align:right"><input type="number" inputmode="numeric" min="0" max="${S.max}" step="1" data-be="${r.id}:${k[0]}" data-was="${r[k[0]]}" value="${r[k[0]]}" aria-label="${esc(r.name)} ${esc(k[1])}" style="width:74px;padding:7px 8px;text-align:right;font-size:14px;border-radius:9px"></td>` : td(r, k[0], num(r[k[0]]))).join("") + td(r, "touches", num(r.touches), 1) + td(r, "connect_rate", pct(r.connect_rate)) + td(r, "conversion", pct(r.conversion))),
             name("Team", 1) + `<td></td>` + K.map(k => td({}, "", num(t[k[0]]), 1)).join("") + td({}, "", num(t.touches), 1) + td({}, "", pct(t.connect_rate), 1) + td({}, "", pct(t.conversion), 1), 980)}
-          ${legend(R.mark)}</div>`; }
+          <div class="between" style="gap:10px;flex-wrap:wrap;align-items:center">${legend(R.mark)}<button type="button" class="btn ghost small" id="bzcsv1" style="width:auto">Download This Session (CSV)</button></div></div>`; }
     } else {
       const row = (r, first) => name(first) + td({}, "", num(r.sessions)) + td({}, "", num(r.rep_hours)) + td({}, "", num(r.touches), 1) + td(r, "per_hour", num(r.per_hour)) + td({}, "", num(r.calls)) + td({}, "", num(r.connects)) + td(r, "connect_rate", pct(r.connect_rate)) + td({}, "", num(r.dcs)) + td(r, "conversion", pct(r.conversion));
       const heads = w => [w, "Sessions", "Rep Hours", "Touches", "Touches per Rep Hour", "Calls", "Connects", "Connect Rate", "DCs Set", "Conversion"];
       body = `<div class="card stack" style="gap:12px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end;max-width:560px">
             <div><label for="bzs">From</label><input id="bzs" type="date" value="${R.start}" max="${daysAgo(0)}"></div><div><label for="bze">Through</label><input id="bze" type="date" value="${R.end}" max="${daysAgo(0)}"></div></div>
-          <div class="row" style="gap:8px;flex-wrap:wrap"><span class="faint" style="font-size:13px">Quick pick:</span>${[["m", "This Month"], ["30", "Last 30 Days"], ["90", "Last 90 Days"]].map(([v, l]) => `<button class="btn ghost small" type="button" data-bzq="${v}">${l}</button>`).join("")}</div></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap"><span class="faint" style="font-size:13px">Quick pick:</span>${[["m", "This Month"], ["30", "Last 30 Days"], ["90", "Last 90 Days"]].map(([v, l]) => `<button class="btn ghost small" type="button" data-bzq="${v}">${l}</button>`).join("")}${P.sessions ? `<span style="flex:1"></span><button type="button" class="btn ghost small" id="bzcsv2" style="width:auto">Download This Period (CSV)</button>` : ""}</div></div>
         ${!P.sessions ? `<div class="card muted" style="font-size:15px">No blitz ran for ${esc(R.team)} in these dates.</div>` : `
         <div class="card stack" style="gap:8px"><div><div style="font-weight:800;font-size:17px">By Time of Day</div><div class="muted" style="font-size:13px;line-height:1.5">Work is counted in the part of the day it happened, so a four-hour blitz is split across the parts it covered. ${P.sessions} session${P.sessions === 1 ? "" : "s"} in these dates.</div></div>
           ${table(heads("When"), P.buckets.map(b => row(b, `${esc(b.when)} <span class="muted" style="font-weight:500">(${esc(b.hours_label)})</span>`)), row(P.total, "All").replace(/font-weight:700/, "font-weight:800"))}</div>
@@ -1176,7 +1187,29 @@ async function paneBlitzReport(pane, isDA){
     }
     out.replaceChildren(h(tabs + body));
     out.querySelectorAll("[data-bzr]").forEach(b => b.onclick = () => { BZR.tab = b.dataset.bzr; load(); });
-    const pick = out.querySelector("#bzpick"); if (pick) pick.onchange = () => { BZR.session = +pick.value; load(); };
+    const pick = out.querySelector("#bzpick"); if (pick) pick.onchange = () => { BZR.session = +pick.value; BZR.edit = false; load(); };
+    const by = id => out.querySelector("#" + id), v = x => x == null ? "" : x, p = x => x == null ? "" : x + "%";
+    if (by("bzedit")) by("bzedit").onclick = () => { BZR.edit = true; load(); };
+    if (by("bzcancel")) by("bzcancel").onclick = () => { BZR.edit = false; load(); };
+    if (by("bzsave")) by("bzsave").onclick = async () => {      // only the reps whose numbers changed are sent
+      const changes = {}; let bad = false;
+      out.querySelectorAll("[data-be]").forEach(i => { const [rid, k] = i.dataset.be.split(":"), n = i.value === "" ? NaN : Number(i.value);
+        if (!Number.isInteger(n) || n < 0 || n > S.max){ bad = true; i.style.borderColor = "#C2185F"; return; }
+        if (n !== +i.dataset.was) (changes[rid] = changes[rid] || {})[k] = n; });
+      if (bad){ by("bzemsg").innerHTML = `<div class="err">Each count has to be a whole number from 0 to ${S.max}.</div>`; return; }
+      by("bzsave").disabled = true;
+      try { for (const rid of Object.keys(changes)) await api("/api/da/blitz/edit", {body: {id: S.id, rep: +rid, counts: changes[rid], team: T.SUPER ? T.sel : null}}); BZR.edit = false; load(); }
+      catch(e){ if (e.message === "signed out") return; by("bzsave").disabled = false; by("bzemsg").innerHTML = `<div class="err">${esc(e.message)}</div>`; } };
+    if (by("bzcsv1")) by("bzcsv1").onclick = () => bzCsv(`blitz-${S.label.replace(/[^A-Za-z0-9]+/g, "-").replace(/-+$/, "")}.csv`,
+      [["Prospecting Blitz", R.team, S.label, S.when, S.minutes + " minutes" + (S.ended_early ? " (ended early)" : ""), `${S.took_part} of ${S.of} reps took part` + (S.excused ? `, ${S.excused} excused` : "")], [],
+       ["Rep", "Started After"].concat(K.map(k => k[1]), ["Touches", "Connect Rate", "Conversion"])]
+      .concat(S.reps.map(r => [r.name, startCell(r)].concat(K.map(k => r[k[0]]), [r.touches, p(r.connect_rate), p(r.conversion)])),
+              [["Team", ""].concat(K.map(k => S.total[k[0]]), [S.total.touches, p(S.total.connect_rate), p(S.total.conversion)])]));
+    if (by("bzcsv2")) by("bzcsv2").onclick = () => { const head = w => [w, "Sessions", "Rep Hours", "Touches", "Touches per Rep Hour", "Calls", "Connects", "Connect Rate", "DCs Set", "Conversion"], line = (n, r) => [n, r.sessions, r.rep_hours, r.touches, v(r.per_hour), r.calls, r.connects, p(r.connect_rate), r.dcs, p(r.conversion)];
+      bzCsv(`blitz-${R.start}-to-${R.end}.csv`, [["Prospecting Blitz", R.team, `${R.start} to ${R.end}`, `${P.sessions} sessions`], [], ["By Time of Day"], head("When")]
+        .concat(P.buckets.map(b => line(`${b.when} (${b.hours_label})`, b)), [line("All", P.total)], [[], ["Hour by Hour"], head("Hour")], P.hours.map(x => line(x.label, x)),
+                [[], ["By Rep"], ["Rep", "Sessions", "Average Start (min)"].concat(K.map(k => k[1]), ["Touches", "Connect Rate", "Conversion"])],
+                P.reps.map(r => [r.name, r.sessions, v(r.avg_gap)].concat(K.map(k => r[k[0]]), [r.touches, p(r.connect_rate), p(r.conversion)])))); };
     const s = out.querySelector("#bzs"), e = out.querySelector("#bze");
     if (s){ s.onchange = () => { if (s.value){ BZR.start = s.value; load(); } }; e.onchange = () => { if (e.value){ BZR.end = e.value; load(); } }; }
     out.querySelectorAll("[data-bzq]").forEach(b => b.onclick = () => { const n = new Date(); BZR.end = daysAgo(0); BZR.start = b.dataset.bzq === "m" ? isoDay(new Date(n.getFullYear(), n.getMonth(), 1)) : daysAgo(+b.dataset.bzq - 1); load(); });
@@ -5756,7 +5789,7 @@ const PILL = {red: "background:var(--red-bg);color:var(--red-t);border:1px solid
 // writes it to Coaching Conversations with the date. A flag about the team's numbers has no rep, so it can only be ignored.
 function needRowHtml(r, withName, acts){
   const said = r.talked ? `Discussed ${r.talked.times === 1 ? "" : r.talked.times + " times, last "}${bDay(r.talked.last + "T12:00:00")}.` : "";
-  const answers = acts && r.flag ? `<button type="button" class="btn ghost small" data-fact="ignore" data-fi="${acts.i}" data-fl="${r.level}">Ignore</button>${r.rep_id != null ? `<button type="button" class="btn ghost small" data-fact="discuss" data-fi="${acts.i}" data-fl="${r.level}">Discuss with BPA</button>` : ""}` : "";
+  const answers = acts && r.flag ? `${r.rep_id != null && /^blitz/.test(r.key || "") ? `<button type="button" class="btn ghost small" data-fact="excuse" data-fi="${acts.i}" data-fl="${r.level}">Excused</button>` : ""}<button type="button" class="btn ghost small" data-fact="ignore" data-fi="${acts.i}" data-fl="${r.level}">Ignore</button>${r.rep_id != null ? `<button type="button" class="btn ghost small" data-fact="discuss" data-fi="${acts.i}" data-fl="${r.level}">Discuss with BPA</button>` : ""}` : "";
   return `<div class="row" data-flagrow style="gap:12px;align-items:center;border-top:1px solid var(--line);padding:10px 0;flex-wrap:wrap">
     <span class="pill" style="${PILL[r.level === "fix" ? "red" : "amber"]};min-width:64px;text-align:center">${esc(r.tag)}</span>
     <div style="flex:1;min-width:200px"><div style="font-size:15px;line-height:1.35">${withName ? `<strong>${esc(r.who)}</strong> ${esc(r.text)}` : `<strong>${esc(r.text.charAt(0).toUpperCase() + r.text.slice(1))}</strong>`}</div>
@@ -5771,7 +5804,7 @@ function wireFlagAnswers(root, FLAGS, moved){
     row.querySelectorAll("button").forEach(x => x.disabled = true);
     try {
       const got = await api("/api/admin/binder/flag", {body: {action: act, level: r.level, rep_id: r.rep_id, key: r.key, who: r.who, tag: r.tag, text: r.text, detail: r.detail || ""}});
-      const done = h(`<div class="row" style="gap:12px;align-items:center;border-top:1px solid var(--line);padding:10px 0;flex-wrap:wrap"><div class="muted" style="flex:1;min-width:200px;font-size:14px;line-height:1.45"><strong style="color:var(--text)">${esc(r.who)}</strong> ${esc(r.text)} ${act === "discuss" ? "Logged to Coaching Conversations with today's date." : "Ignored."} It comes back ${esc(got.back)}.</div><button type="button" class="btn ghost small" data-undo>Undo</button></div>`).firstElementChild;
+      const done = h(`<div class="row" style="gap:12px;align-items:center;border-top:1px solid var(--line);padding:10px 0;flex-wrap:wrap"><div class="muted" style="flex:1;min-width:200px;font-size:14px;line-height:1.45"><strong style="color:var(--text)">${esc(r.who)}</strong> ${esc(r.text)} ${act === "discuss" ? "Logged to Coaching Conversations with today's date." : act === "excuse" ? "Excused from this blitz." : "Ignored."}${act === "excuse" ? "" : ` It comes back ${esc(got.back)}.`}</div><button type="button" class="btn ghost small" data-undo>Undo</button></div>`).firstElementChild;
       row.replaceWith(done); moved(r.level, -1);
       done.querySelector("[data-undo]").onclick = async ev => { ev.currentTarget.disabled = true;
         try { await api(`/api/admin/binder/flag/${got.id}/undo`, {method: "POST", body: {}}); done.replaceWith(row); row.querySelectorAll("button").forEach(x => x.disabled = false); moved(r.level, 1); }
