@@ -1058,7 +1058,10 @@ function bzTap(kind, delta){
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && BZ.timer) bzTick(); });
 const BZ_CSS = `@keyframes bzflash{0%,100%{filter:none}50%{filter:brightness(1.35) saturate(1.3)}} .bzfin{animation:bzflash .7s ease-in-out 8} @media (prefers-reduced-motion:reduce){.bzfin{animation:none}}`;
-document.head.append(h(`<style>${BZ_CSS} .has-blitz .htop,.has-blitz .sbar{top:var(--bzh,46px)}</style>`));
+document.head.append(h(`<style>${BZ_CSS} .has-blitz .htop,.has-blitz .sbar{top:var(--bzh,46px)}
+  .bzset{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.bzhours{display:flex;gap:8px}.bzgap{flex:1}.bzacts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  @media (max-width:640px){.bzset{display:grid;grid-template-columns:1fr;gap:8px}.bzhours{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.bzhours button{padding:0 4px!important;font-size:13.5px!important}.bzgap{display:none}.bzset > button{width:100%;height:48px!important;margin-top:4px}
+    .bzacts{width:100%}.bzacts button{flex:1}.bzacts [data-bct]{flex-basis:100%}}</style>`));
 
 // ---- the manager's card (and the District Administrator's, without the buttons)
 function blitzCard(box, q, opts){
@@ -1076,7 +1079,7 @@ function blitzCard(box, q, opts){
   const TONE = {not_started: "#C2185F", out: "#C2185F", behind: "#B26A00", lead: "#2E7D32", waiting: "#B26A00"};
   function draw(){
     const d = S.d; if (!d && !S.msg) return;
-    const btn = (a, label, bg, fg, line) => `<button type="button" data-bc="${a}" style="height:44px;border-radius:12px;border:${line ? "1.5px solid #A6CBD2" : "none"};padding:0 20px;font-weight:800;font-size:15px;background:${bg};color:${fg};width:auto;cursor:pointer">${label}</button>`;
+    const btn = (a, label, bg, fg, line) => `<button type="button" data-bc="${a}" style="height:44px;border-radius:12px;border:${line ? "1.5px solid #A6CBD2" : "none"};padding:0 20px;font-weight:800;font-size:15px;background:${bg};color:${fg};white-space:nowrap;cursor:pointer">${label}</button>`;
     const msg = S.msg ? `<div class="err" style="margin-top:10px">${esc(S.msg)}</div>` : "";
     let html;
     if (!d) html = `<div class="card">${msg}</div>`;
@@ -1084,7 +1087,7 @@ function blitzCard(box, q, opts){
       if (!d.can_run && opts.quiet) html = "";
       else html = `<div class="card" style="border-left:6px solid ${BZ_PINK}"><div style="font-weight:800;font-size:18px">Prospecting Blitz</div>
         <div class="muted" style="font-size:14px;line-height:1.5;margin-top:2px">${d.can_run ? "Pick a length, then start the blitz. Every rep gets the pink notice so they can get set." : "No blitz is on. When your manager starts one, the team's live counts show here."}</div>
-        ${d.can_run ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><span class="muted" style="font-size:13px;font-weight:700">How Long</span>${d.hours.map(n => `<button type="button" data-bh="${n}" aria-pressed="${n === S.hours}" style="height:40px;border-radius:10px;padding:0 16px;font-weight:800;font-size:14px;width:auto;cursor:pointer;${n === S.hours ? `background:${BZ_PINK};color:#fff;border:none` : "background:none;border:1.5px solid #A6CBD2"}">${n} Hour${n === 1 ? "" : "s"}</button>`).join("")}<span style="flex:1"></span>${btn("start", "Start Blitz", BZ_PINK, "#fff")}</div>` : ""}
+        ${d.can_run ? `<div class="bzset"><span class="muted" style="font-size:13px;font-weight:700">How Long</span><div class="bzhours">${d.hours.map(n => `<button type="button" data-bh="${n}" aria-pressed="${n === S.hours}" style="height:40px;border-radius:10px;padding:0 14px;font-weight:800;font-size:14px;white-space:nowrap;cursor:pointer;${n === S.hours ? `background:${BZ_PINK};color:#fff;border:none` : "background:none;border:1.5px solid #A6CBD2"}">${n} Hour${n === 1 ? "" : "s"}</button>`).join("")}</div><span class="bzgap"></span>${btn("start", "Start Blitz", BZ_PINK, "#fff")}</div>` : ""}
         <div class="muted" style="font-size:13px;margin-top:10px">${d.last ? `Last blitz: ${esc(d.last.label)}. ` : "No blitz has been run yet. "}<a href="${opts.report || "#/admin/blitz"}" style="color:inherit">Blitz Results</a></div>${msg}</div>`;
     } else {
       const run = d.state === "running";
@@ -1098,7 +1101,7 @@ function blitzCard(box, q, opts){
         <div class="card" style="${run ? `border:3px solid ${BZ_PINK}` : `border-left:6px solid ${BZ_PINK}`}">
         <div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div><span style="font-weight:800;font-size:18px">Prospecting Blitz</span> <span class="pill" style="background:${run ? BZ_PINK : BZ_NAVY};color:#fff;font-weight:800">${run ? "Timer Running" : "Blitz On"}</span>
             <div class="muted" style="font-size:13.5px;line-height:1.5;margin-top:2px">${run ? `${esc(d.length)} · started ${esc(d.on_label)} · timer started ${esc(d.started_label)} · ends ${esc(d.ends_label)} for everyone` : `${esc(d.length)} · started ${esc(d.on_label)}. ${d.opened} of ${d.reps.length} reps have opened their counter. The clock has not started.`}</div></div>
-          <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">${run ? `<b data-bct style="font-size:26px;font-variant-numeric:tabular-nums"></b>` : ""}${!d.can_run ? "" : run ? btn("end", "End It Now", "none", "inherit", 1) : btn("cancel", "Cancel", "none", "inherit", 1) + btn("timer", "Start Timer", BZ_NAVY, "#fff")}</div></div>
+          <div class="bzacts">${run ? `<b data-bct style="font-size:26px;font-variant-numeric:tabular-nums"></b>` : ""}${!d.can_run ? "" : run ? btn("end", "End It Now", "none", "inherit", 1) : btn("cancel", "Cancel", "none", "inherit", 1) + btn("timer", "Start Timer", BZ_NAVY, "#fff")}</div></div>
         ${table}${run && !d.quiet ? `<div class="muted" style="font-size:12.5px;margin-top:8px">Team pace is ${Math.round(d.avg)}. The floor is ${Math.round(d.floor)} by now, at 20 an hour. A drop counts 10 toward pace.</div>` : ""}${msg}</div>`;
     }
     if (html !== S.html){ S.html = html; box.innerHTML = html;
