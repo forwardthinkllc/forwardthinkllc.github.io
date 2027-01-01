@@ -5814,7 +5814,8 @@ async function paneDistrict(pane, T, view){
       ${D.reps.length || TAB === "planmap" ? body : `<div class="card muted">There are no active reps on this team yet.</div>`}`));
     if (isAcc && D.reps.length) wireAccounts();
     if (TAB === "planmap") drawPlanReports(document.getElementById("daplan"), teamQ);
-    pane.querySelectorAll("input[type=number]").forEach(i => i.oninput = () => { dirty = true; const m = document.getElementById("damsg"); if (m) m.textContent = "Not saved yet."; });
+    pane.querySelectorAll("input[type=number]").forEach(i => i.oninput = () => { dirty = true; const m = document.getElementById("damsg"); if (m) m.textContent = "Not saved yet.";
+      if (CHECKED || i.dataset.low){ CHECKED = false; unflag(i); const b = document.getElementById("dasave"); if (b && b.dataset.was){ b.textContent = b.dataset.was; delete b.dataset.was; } } });
     document.getElementById("daweek").onchange = async e => { if (!(await save(true))) { e.target.value = WEEK; return; } WEEK = e.target.value; if (TAB.startsWith("close:") || TAB === "accounts" || TAB === "planmap") TAB = "prospecting"; await load(); draw(); };
     document.querySelectorAll("#databs [data-t]").forEach(b => b.onclick = async () => { if (!(await save(true))) return;
       if (b.dataset.t === "accounts"){ try { await loadAccounts(ACCM || D.week.month); } catch(err){ if (err.message !== "signed out"){ const m = document.getElementById("damsg"); if (m) m.textContent = err.message; } return; } }
@@ -5828,15 +5829,32 @@ async function paneDistrict(pane, T, view){
       draw(); });
     pane.querySelectorAll("#dadays [data-day]").forEach(b => b.onclick = async () => { if (b.disabled || !(await save(true))) return; DAY = b.dataset.day; draw(); });
   }
+  // Close-out check (Kevin, 2027-01-01): a final number lower than what was there, the weeks' total or a final saved earlier,
+  // is flagged before it is saved. The box is marked and the first Save stops. If the number is right, Save Anyway keeps it.
+  let CHECKED = false;
+  const unflag = i => { if (!i.dataset.low) return; delete i.dataset.low; i.style.borderColor = ""; i.style.background = ""; i.style.boxShadow = ""; const n = i.parentNode.querySelector(".da-low"); if (n) n.remove(); };
+  function lowBoxes(){
+    const C = closing(), out = [];
+    pane.querySelectorAll("input[data-final]").forEach(i => { unflag(i); if (i.value.trim() === "") return;
+      const f = (C.finals[i.dataset.rep] || {})[i.dataset.key], w = (C.weekly[i.dataset.rep] || {})[i.dataset.key], was = f != null ? f : w;
+      if (was != null && Number(i.value) < was) out.push([i, was, f != null ? "saved final" : "weeks"]); });
+    return out;
+  }
   async function save(quiet){      // quiet: only if something changed, before moving to another tab or week
     if ((quiet && !dirty) || TAB === "accounts" || TAB === "planmap") return true;
     const isClose = TAB.startsWith("close:"), rows = {}, msg = document.getElementById("damsg"), btn = document.getElementById("dasave");
     pane.querySelectorAll("input[type=number]").forEach(i => { (rows[i.dataset.rep] = rows[i.dataset.rep] || {})[i.dataset.key] = i.value.trim() === "" ? (isClose ? null : 0) : Number(i.value); });
+    if (isClose && !CHECKED){ const low = lowBoxes();
+      if (low.length){ low.forEach(([i, was, what]) => { i.dataset.low = "1"; i.style.borderColor = "var(--amber-t)"; i.style.background = "var(--amber-bg)"; i.style.boxShadow = "0 0 0 2px var(--amber-t)";
+          i.parentNode.append(h(`<div class="da-low" style="font-size:12px;font-weight:800;color:var(--amber-t);margin-top:2px">${esc(what)}: ${was}</div>`)); });
+        CHECKED = true; if (btn){ btn.dataset.was = btn.textContent; btn.textContent = "Save Anyway"; }
+        if (msg) msg.textContent = `Not saved. ${low.length} box${low.length === 1 ? " is" : "es are"} lower than the number already there. Check the marked box${low.length === 1 ? "" : "es"}. If ${low.length === 1 ? "it is" : "they are"} right, tap Save Anyway.`;
+        low[0][0].scrollIntoView({block: "center", behavior: "smooth"}); return false; } }
     if (btn) btn.disabled = true; if (msg) msg.textContent = "Saving...";
     try {
       if (DAY && DD){ DD = await api("/api/da/day", {method: "PUT", body: {day: DAY, tab: TAB, rows, team: teamQ}}); dirty = false;
         draw("Saved " + new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + ". It is on the board now."); }
-      else if (isClose){ const r = await api("/api/da/close", {method: "PUT", body: {month: TAB.slice(6), rows, team: teamQ}}); await load();
+      else if (isClose){ const r = await api("/api/da/close", {method: "PUT", body: {month: TAB.slice(6), rows, team: teamQ}}); CHECKED = false; await load();
         draw(`Saved. ${r.closed} rep${r.closed === 1 ? "" : "s"} closed out${r.plans_updated ? `, ${r.plans_updated} plan${r.plans_updated === 1 ? "" : "s"} updated` : ""}.`); }
       else { await api("/api/da/week", {method: "PUT", body: {week: WEEK, tab: TAB, rows, team: teamQ}}); await load(); draw("Saved " + new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + "."); }
       return true;
