@@ -593,7 +593,7 @@ function parseRoute(){
   if (p[0] === "researched") return {page:"researched"};
   if (p[0] === "research") return {page:"research", id: /^\d+$/.test(p[1] || "") ? +p[1] : null};
   if (p[0] === "oa") return {page:"oa", id: /^\d+$/.test(p[1] || "") ? +p[1] : null, fresh: p[1] === "new"};
-  if (p[0] === "pending" || p[0] === "blast" || p[0] === "events" || p[0] === "loyalty") return {page: p[0]};      // the District Administrator's other pages
+  if (p[0] === "pending" || p[0] === "blast" || p[0] === "events" || p[0] === "loyalty" || p[0] === "blitz") return {page: p[0]};      // the District Administrator's other pages
   if (p[0] === "prospector") return {page:"prospector", tab:["mine","pool","expired","archived","all"].includes(p[1]) ? p[1] : "mine"};
   return {page:"home"};
 }
@@ -617,6 +617,7 @@ function practiceShort(p){ return p.short || p.name; }
 async function renderHome(){
   try {
     if (!ME) ME = await api("/api/me");
+    blitzWatch();      // a rep in a Prospecting Blitz keeps their bar and counter on every page
     const r = parseRoute();
     if (ME.role === "da") return await renderDistrict();      // one page, whatever the address says
     setStageColor(r);
@@ -854,6 +855,335 @@ function tipsToday(now){
 // numbers on why the block matters, the day's block, and the rep's month so far from the weekly numbers the District
 // Administrator enters. The server picks the colors (server/rephome.py, block_for): pink is behind, amber is close,
 // green is there. A number that hasn't been entered shows a dash with no color.
+// ======================================================================= Prospecting Blitz (Kevin, 2027-01-01)
+// A timed prospecting block for the whole team. The manager presses Start Blitz, then Start Timer; every rep gets a pink
+// notice with Start, a small always-on-top counter (Chrome and Edge), a bar across the top of this site, and on a phone a
+// full-screen counter. The count is kept on the server, so it follows the rep from computer to phone. server/blitz.py
+// decides touches, pace, who is behind, who leads, the Final Push line and the report.
+const BZ_PINK = "#E6217A", BZ_NAVY = "#0B2A3B", BZ_SUN = "#FFB81C";
+const BZ = {d: null, off: 0, timer: null, pollAt: 0, pip: null, pipTimer: null, full: false, box: false, boxAt: null, queue: Promise.resolve(), pending: 0, err: "", busy: false, down: false, downAt: 0, dirty: false, last: new WeakMap()};
+function bzPhone(){ return matchMedia("(pointer:coarse)").matches && Math.min(innerWidth, screen.width || innerWidth) < 760; }
+function bzLeft(){ const d = BZ.d; return d && d.ends ? Math.max(0, d.ends - (Date.now() / 1000 + BZ.off)) : 0; }
+function bzClock(sec){ sec = Math.max(0, Math.ceil(sec)); return `${Math.floor(sec / 3600)}:${String(Math.floor(sec % 3600 / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`; }
+function bzId(){ return (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 48); }
+function bzFinal(){ const d = BZ.d; return !!d && d.state === "running" && bzLeft() <= d.final_min * 60; }
+const BZ_SHORT = {accounts: "New Accts"};
+
+function blitzWatch(){
+  if (!ME || ME.role !== "rep" || ME.super_admin) return blitzStop();
+  if (!BZ.timer){ BZ.timer = setInterval(bzTick, 1000); BZ.pollAt = 0; }
+  bzTick();
+}
+function blitzStop(){ clearInterval(BZ.timer); BZ.timer = null; BZ.d = null; bzClosePip(); BZ.full = BZ.box = false; bzDraw(); }
+async function bzPoll(){
+  if (BZ.busy || BZ.pending) return;
+  BZ.busy = true; BZ.pollAt = Date.now();
+  try { bzTake(await api("/api/blitz")); }
+  catch(e){ if (/not found/i.test(e.message)) BZ.pollAt = Date.now() + 270000; }      // a server that has not restarted yet: look again in a few minutes
+  BZ.busy = false;
+}
+function bzTake(d){
+  const was = BZ.d;
+  BZ.off = d && d.now ? d.now - Date.now() / 1000 : 0;
+  BZ.d = d && d.state !== "none" ? d : null;
+  if (!BZ.d || (was && was.id !== BZ.d.id)){ BZ.err = ""; if (!BZ.d){ bzClosePip(); BZ.full = BZ.box = false; } }
+  bzDraw();
+}
+function bzTick(){
+  if (!TOKEN || !ME || ME.role !== "rep") return blitzStop();
+  const d = BZ.d, every = d && d.state === "running" && d.joined ? 8000 : d ? 6000 : 25000;
+  if (Date.now() - BZ.pollAt >= every && (d || !document.hidden)) bzPoll();      // with nothing on, a tab nobody is looking at does not keep asking
+  if (d && d.state === "running" && bzLeft() <= 0 && !BZ.pending){ d.state = "over"; BZ.pollAt = 0; }
+  bzDraw();
+}
+
+// ---- what the counter looks like
+function bzHead(){
+  const d = BZ.d;
+  if (d.state === "armed") return {bg: BZ_PINK, fg: "#fff", big: "Ready", note: "The clock starts when your manager starts the timer."};
+  if (d.state === "over") return {bg: BZ_NAVY, fg: "#fff", big: "0:00:00", note: "Time. The blitz is over."};
+  return bzFinal() ? {bg: BZ_SUN, fg: BZ_NAVY, fin: true} : {bg: BZ_PINK, fg: "#fff"};
+}
+function bzPace(pad){
+  const p = BZ.d.pace; if (!p || BZ.d.state !== "running") return "";
+  const i = p.text.indexOf(". ") + 1, a = i ? p.text.slice(0, i) : p.text, b = i ? p.text.slice(i) : "";
+  return p.kind === "lead" ? `<div style="background:#E8F5E9;color:#1B5E20;padding:${pad};font-size:12.5px;line-height:1.35"><b>${esc(a)}</b>${esc(b)}</div>`
+                           : `<div style="background:${BZ_NAVY};color:#fff;padding:${pad};font-size:12.5px;line-height:1.35"><b style="color:${BZ_SUN}">${esc(a)}</b>${esc(b)}</div>`;
+}
+function bzErr(pad){ return BZ.err ? `<div style="background:#FFE0EE;color:#8A0F45;padding:${pad};font-size:12px;line-height:1.35">${esc(BZ.err)}</div>` : ""; }
+// The small box: the always-on-top window, or the box on the page where the browser can't float one.
+function bzSmall(){
+  const d = BZ.d, H = bzHead(), on = d.state === "running";
+  const cell = ([k, label]) => { const dc = k === "dcs";
+    return `<div data-bzn="${k}" title="Press and hold to take one off" style="display:flex;align-items:center;gap:6px;border:1.5px solid ${dc ? BZ_SUN : "#D2E7EB"};border-radius:10px;padding:4px 4px 4px 9px;background:${dc ? "#FFF6DC" : "#fff"};${dc ? "grid-column:1 / -1;" : ""}">
+      <span style="flex:1;font-size:11.5px;font-weight:700;white-space:nowrap">${esc(BZ_SHORT[k] || label)}</span><b style="font-size:16px;min-width:20px;text-align:right">${d.counts[k]}</b>
+      <button type="button" data-bz="${k}"${on ? "" : " disabled"} aria-label="Add one to ${esc(label)}" style="width:26px;height:26px;border:none;border-radius:7px;background:${dc ? BZ_SUN : BZ_PINK};color:${dc ? BZ_NAVY : "#fff"};font-weight:800;font-size:17px;line-height:1;padding:0;cursor:pointer;opacity:${on ? 1 : .45}">+</button></div>`; };
+  return `<div class="${H.fin ? "bzfin" : ""}" style="background:${H.bg};color:${H.fg};padding:7px 10px">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><b data-bzt style="font-size:26px;font-variant-numeric:tabular-nums">${H.big || ""}</b><span style="font-size:11px">Touches <b style="font-size:14px">${d.touches}</b></span></div>
+      ${H.fin ? `<div style="font-weight:800;font-size:16px;line-height:1.15;margin-top:1px">Final Push!</div><div style="font-weight:700;font-size:12.5px;line-height:1.3">${esc(d.final_line)}</div>` : H.note ? `<div style="font-size:12px;line-height:1.3;margin-top:1px">${H.note}</div>` : ""}</div>
+    ${bzPace("7px 10px")}${bzErr("6px 10px")}
+    <div style="padding:7px;display:grid;grid-template-columns:1fr 1fr;gap:5px">${d.kinds.map(cell).join("")}</div>`;
+}
+// The phone: the whole screen, with buttons big enough to hit in a parking lot.
+function bzBig(){
+  const d = BZ.d, H = bzHead(), on = d.state === "running";
+  const row = ([k, label]) => { const dc = k === "dcs";
+    return `<div data-bzn="${k}" style="display:flex;align-items:center;gap:12px;border:1.5px solid ${dc ? BZ_SUN : "#D2E7EB"};border-radius:14px;padding:9px 9px 9px 16px;background:${dc ? "#FFF6DC" : "#fff"}">
+      <span style="flex:1;font-size:16px;font-weight:700">${esc(label)}</span><b style="font-size:26px">${d.counts[k]}</b>
+      <button type="button" data-bz="${k}"${on ? "" : " disabled"} aria-label="Add one to ${esc(label)}" style="width:58px;height:48px;border:none;border-radius:12px;background:${dc ? BZ_SUN : BZ_PINK};color:${dc ? BZ_NAVY : "#fff"};font-weight:800;font-size:28px;line-height:1;padding:0;opacity:${on ? 1 : .45}">+</button></div>`; };
+  return `<div class="${H.fin ? "bzfin" : ""}" style="background:${H.bg};color:${H.fg};padding:max(16px,env(safe-area-inset-top)) 18px 14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700"><span>Prospecting Blitz</span><span>${d.ends_label ? "ends " + esc(d.ends_label) : esc(d.length)}</span></div>
+      <div data-bzt style="font-size:50px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;margin-top:4px">${H.big || ""}</div>
+      ${H.fin ? `<div style="font-weight:800;font-size:22px;line-height:1.15">Final Push!</div><div style="font-weight:700;font-size:15px;line-height:1.3">${esc(d.final_line)}</div>` : H.note ? `<div style="font-size:14px;line-height:1.35">${H.note}</div>` : ""}
+      <div style="font-size:14px;margin-top:4px">Touches so far <b style="font-size:18px">${d.touches}</b></div></div>
+    ${bzPace("10px 18px")}${bzErr("8px 18px")}
+    <div style="padding:12px 14px;display:grid;gap:8px">${d.kinds.map(row).join("")}</div>
+    <div style="padding:0 14px 6px;font-size:12.5px;color:#4A6470;line-height:1.4">Press and hold a row to take one off.</div>
+    <div style="padding:6px 14px max(16px,env(safe-area-inset-bottom))"><button type="button" data-bza="min" style="width:100%;height:46px;border-radius:12px;border:1.5px solid #A6CBD2;background:#fff;font-weight:700;font-size:15px;color:${BZ_NAVY}">Back to Sales Tools</button></div>`;
+}
+// The bar across the top of the site while a blitz is on.
+function bzBar(){
+  const d = BZ.d, H = bzHead(), phone = bzPhone(), open = BZ.pip || BZ.full || BZ.box;
+  const btn = (act, label, dark) => `<button type="button" data-bza="${act}" style="height:32px;border-radius:9px;border:none;padding:0 14px;font-weight:800;font-size:13.5px;background:${dark ? BZ_NAVY : "#fff"};color:${dark ? "#fff" : BZ_NAVY};white-space:nowrap;cursor:pointer">${label}</button>`;
+  if (!d.joined) return `<div style="background:${BZ_PINK};color:#fff;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:8px 14px;font-size:14.5px;line-height:1.35">
+      <b>Prospecting Blitz</b><span style="flex:1;min-width:200px">${d.state === "armed" ? `A ${esc(d.length.replace(/s$/, ""))} blitz has been called. Start now so you are ready when the clock is.` : `A ${esc(d.length.replace(/s$/, ""))} blitz is running. It ends at ${esc(d.ends_label)} for everyone. <b data-bzt style="font-variant-numeric:tabular-nums"></b> left.`}</span>${btn("start", "Start", true)}</div>`;
+  const chip = `<span data-bzt class="${H.fin ? "bzfin" : ""}" style="background:${H.fin ? BZ_SUN : BZ_PINK};color:${H.fin ? BZ_NAVY : "#fff"};border-radius:7px;padding:4px 9px;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums">${H.big || ""}</span>`;
+  const extra = H.fin ? `<b style="color:${BZ_SUN}">Final Push!</b> ${esc(d.final_line)}` : H.note || "";
+  const kinds = phone ? `<span style="font-size:13px">Touches <b style="font-size:16px">${d.touches}</b></span>` : d.kinds.map(([k, label]) => { const dc = k === "dcs";
+    return `<span data-bzn="${k}" title="Press and hold to take one off" style="display:inline-flex;align-items:center;gap:5px;background:${dc ? BZ_SUN : "rgba(255,255,255,.12)"};color:${dc ? BZ_NAVY : "#fff"};border-radius:8px;padding:3px 3px 3px 8px"><span style="font-size:11px;font-weight:700;white-space:nowrap">${esc(BZ_SHORT[k] || label)}</span><b style="font-size:15px">${d.counts[k]}</b>
+      <button type="button" data-bz="${k}"${d.state === "running" ? "" : " disabled"} aria-label="Add one to ${esc(label)}" style="width:24px;height:24px;border:none;border-radius:6px;background:${dc ? BZ_NAVY : BZ_PINK};color:#fff;font-weight:800;font-size:16px;line-height:1;padding:0;cursor:pointer">+</button></span>`; }).join("");
+  const p = d.pace && d.state === "running" ? d.pace : null, i = p ? p.text.indexOf(". ") + 1 : 0;
+  return `<div style="background:${BZ_NAVY};color:#fff"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 10px">${chip}${kinds}<span style="flex:1"></span>${open ? "" : btn("open", phone ? "Open Counter" : "Pop Out")}</div>
+    ${extra || p || BZ.err ? `<div style="padding:0 10px 7px;font-size:12.5px;line-height:1.4">${[extra, p ? `<b style="color:${p.kind === "lead" ? "#9BE7A0" : BZ_SUN}">${esc(i ? p.text.slice(0, i) : p.text)}</b>${esc(i ? p.text.slice(i) : "")}` : "", BZ.err ? `<span style="color:#FFB3D1">${esc(BZ.err)}</span>` : ""].filter(Boolean).join(" &nbsp;·&nbsp; ")}</div>` : ""}</div>`;
+}
+// The pink notice in the rep's Today area, until they tap Start.
+function bzNotice(){
+  const d = BZ.d; if (!d || d.joined || d.state === "over") return "";
+  return `<div style="background:${BZ_PINK};color:#fff;border-radius:16px;padding:20px 22px;margin:0 0 18px;display:flex;gap:14px 20px;align-items:center;flex-wrap:wrap">
+    <div style="flex:1;min-width:230px"><div style="font-size:22px;font-weight:800;line-height:1.2">Prospecting Blitz</div>
+      <div style="font-size:15.5px;line-height:1.45;margin-top:4px">${d.state === "armed" ? `Your manager has called a ${esc(d.length.replace(/s$/, ""))} blitz. Tap Start to open your counter. The clock starts for the whole team at once.` : `A ${esc(d.length.replace(/s$/, ""))} blitz is running and ends at ${esc(d.ends_label)} for everyone. <b data-bzt style="font-variant-numeric:tabular-nums"></b> left. Tap Start and get counting.`}</div></div>
+    <button type="button" data-bza="start" style="height:52px;border-radius:14px;border:none;padding:0 34px;font-weight:800;font-size:18px;background:#fff;color:${BZ_PINK};cursor:pointer">Start</button></div>`;
+}
+
+// ---- drawing: each surface is rebuilt only when what it shows has changed, so a tap is never lost to a redraw
+function bzPut(root, html){
+  if (BZ.last.get(root) === html) return;
+  if (BZ.down && Date.now() - BZ.downAt < 3000){ BZ.dirty = true; return; }      // a finger is down: wait, so the button under it is still there when it lifts
+  BZ.last.set(root, html); root.innerHTML = html; bzWire(root);
+}
+function bzDraw(){
+  const d = BZ.d, doc = document;
+  const slot = doc.getElementById("blitzslot"); if (slot) bzPut(slot, bzNotice());
+  let bar = doc.getElementById("blitzbar");
+  if (!d || (!d.joined && slot)){ if (bar){ bar.remove(); doc.documentElement.classList.remove("has-blitz"); } }      // before Start, the notice in Today says it; the bar covers every other page
+  else {
+    if (!bar){ bar = h(`<div id="blitzbar" style="position:sticky;top:0;z-index:70"></div>`).firstElementChild; doc.body.prepend(bar); doc.documentElement.classList.add("has-blitz"); }
+    bzPut(bar, bzBar()); doc.documentElement.style.setProperty("--bzh", bar.offsetHeight + "px");
+  }
+  let full = doc.getElementById("blitzfull");
+  if (d && d.joined && BZ.full){
+    if (!full){ full = h(`<div id="blitzfull" style="position:fixed;inset:0;z-index:8000;background:#F2FAFB;color:${BZ_NAVY};overflow:auto;user-select:none;-webkit-user-select:none;touch-action:manipulation"></div>`).firstElementChild; doc.body.append(full); }
+    bzPut(full, bzBig());
+  } else if (full) full.remove();
+  let box = doc.getElementById("blitzbox");
+  if (d && d.joined && BZ.box){
+    if (!box){ box = h(`<div id="blitzbox" style="position:fixed;z-index:7000;width:250px;background:#fff;color:${BZ_NAVY};border-radius:12px;overflow:hidden;box-shadow:0 10px 30px rgba(11,42,59,.35);user-select:none;-webkit-user-select:none"><div data-bzdrag style="background:#E9EEF1;color:#4A6470;font-size:11px;font-weight:700;padding:5px 9px;display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none"><span>Blitz · drag to move</span><button type="button" data-bza="min" aria-label="Close the counter" style="border:none;background:none;font-size:15px;line-height:1;padding:0 2px;color:inherit;cursor:pointer">×</button></div><div data-bzin></div></div>`).firstElementChild;
+      const at = BZ.boxAt || {x: Math.max(8, innerWidth - 270), y: Math.max(8, innerHeight - 380)}; box.style.left = at.x + "px"; box.style.top = at.y + "px"; doc.body.append(box); bzWire(box); bzDrag(box); }
+    bzPut(box.querySelector("[data-bzin]"), bzSmall());
+  } else if (box) box.remove();
+  if (BZ.pip){ const r = BZ.pip.document.getElementById("bzroot"); if (r && d && d.joined) bzPut(r, bzSmall()); }
+  bzTime();
+}
+function bzTime(){
+  const d = BZ.d; if (!d || d.state !== "running") return;
+  const t = bzClock(bzLeft());
+  [document, BZ.pip && BZ.pip.document].filter(Boolean).forEach(doc => doc.querySelectorAll("[data-bzt]").forEach(el => { if (el.textContent !== t) el.textContent = t; }));
+}
+function bzWire(root){
+  if (root.bzWired) return; root.bzWired = true;
+  let hold = null;
+  const up = () => { clearTimeout(hold); if (BZ.down){ BZ.down = false; if (BZ.dirty){ BZ.dirty = false; setTimeout(bzDraw, 0); } } };
+  root.addEventListener("click", e => { const b = e.target.closest("[data-bz]"); if (b) return bzTap(b.dataset.bz, 1); const a = e.target.closest("[data-bza]"); if (a) bzAct(a.dataset.bza); });
+  root.addEventListener("pointerdown", e => { BZ.down = true; BZ.downAt = Date.now(); clearTimeout(hold);
+    const n = e.target.closest("[data-bzn]"); if (!n || e.target.closest("[data-bz]")) return;
+    hold = setTimeout(() => { BZ.down = false; bzTap(n.dataset.bzn, -1); if (navigator.vibrate) navigator.vibrate(30); }, 650); });
+  ["pointerup", "pointercancel", "pointerout"].forEach(t => root.addEventListener(t, e => { if (t !== "pointerout" || !root.contains(e.relatedTarget)) up(); }));
+  root.addEventListener("contextmenu", e => { if (e.target.closest("[data-bzn]")) e.preventDefault(); });
+}
+function bzDrag(box){
+  const bar = box.querySelector("[data-bzdrag]"); let from = null;
+  bar.addEventListener("pointerdown", e => { if (e.target.closest("button")) return; from = {x: e.clientX - box.offsetLeft, y: e.clientY - box.offsetTop}; bar.setPointerCapture(e.pointerId); });
+  bar.addEventListener("pointermove", e => { if (!from) return;
+    BZ.boxAt = {x: Math.min(Math.max(0, e.clientX - from.x), innerWidth - box.offsetWidth), y: Math.min(Math.max(0, e.clientY - from.y), innerHeight - 40)};
+    box.style.left = BZ.boxAt.x + "px"; box.style.top = BZ.boxAt.y + "px"; });
+  ["pointerup", "pointercancel"].forEach(t => bar.addEventListener(t, () => { from = null; }));
+}
+
+// ---- what the buttons do
+function bzAct(act){
+  if (act === "min"){ BZ.full = BZ.box = false; return bzDraw(); }
+  if (act === "open") return bzOpen();
+  if (act === "start"){
+    const opening = bzOpen();      // the floating window has to be asked for inside the tap itself
+    api("/api/blitz/start", {method: "POST"}).then(bzTake, e => { BZ.err = e.message === "signed out" ? "" : e.message; BZ.pollAt = 0; bzDraw(); });
+    return opening;
+  }
+}
+async function bzOpen(){
+  if (bzPhone()){ BZ.full = true; return bzDraw(); }
+  const dpip = window.documentPictureInPicture;
+  if (!dpip){ BZ.box = true; return bzDraw(); }      // a browser that can't float a window: a box on the page that can be dragged
+  if (BZ.pip) return;
+  try {
+    const w = await dpip.requestWindow({width: 270, height: 352});
+    w.document.title = "Blitz";
+    w.document.head.append(h(`<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+      <style>html,body{margin:0;background:#fff;color:${BZ_NAVY};font-family:Manrope,system-ui,-apple-system,sans-serif;user-select:none;-webkit-user-select:none}button{font-family:inherit}${BZ_CSS}</style>`));
+    w.document.body.append(h(`<div id="bzroot"></div>`));
+    BZ.pip = w; bzWire(w.document.getElementById("bzroot"));
+    BZ.pipTimer = w.setInterval(bzTick, 1000);      // this window is always in view, so its clock keeps time when the Sales Tools tab is behind other work
+    w.addEventListener("pagehide", () => { BZ.last.delete(w.document.getElementById("bzroot")); BZ.pip = null; BZ.pipTimer = null; bzDraw(); });
+  } catch(e){ BZ.box = true; }
+  bzDraw();
+}
+function bzClosePip(){ if (BZ.pip){ try { BZ.pip.close(); } catch(e){} BZ.pip = null; BZ.pipTimer = null; } }
+function bzTap(kind, delta){
+  const d = BZ.d; if (!d || d.state !== "running" || !d.joined) return;
+  if (delta < 0 && !d.counts[kind]) return;
+  d.counts[kind] += delta; if (d.touch_kinds.includes(kind)) d.touches += delta;
+  BZ.pending++; BZ.err = ""; bzDraw();
+  const body = {id: d.id, kind, delta, tap: bzId(), device: bzPhone() ? "phone" : "computer"};
+  BZ.queue = BZ.queue.then(() => api("/api/blitz/tap", {body})).then(r => { BZ.pending--; if (!BZ.pending) bzTake(r); },
+    e => { BZ.pending--; if (e.message !== "signed out") BZ.err = "That one did not count. " + e.message; if (!BZ.pending){ BZ.pollAt = 0; bzPoll(); } bzDraw(); });
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && BZ.timer) bzTick(); });
+const BZ_CSS = `@keyframes bzflash{0%,100%{filter:none}50%{filter:brightness(1.35) saturate(1.3)}} .bzfin{animation:bzflash .7s ease-in-out 8} @media (prefers-reduced-motion:reduce){.bzfin{animation:none}}`;
+document.head.append(h(`<style>${BZ_CSS} .has-blitz .htop,.has-blitz .sbar{top:var(--bzh,46px)}</style>`));
+
+// ---- the manager's card (and the District Administrator's, without the buttons)
+function blitzCard(box, q, opts){
+  opts = opts || {};
+  const S = {d: null, hours: +(store.get("dial_blitz_hours") || 2), loaded: 0, busy: false, msg: "", html: "", late: null, off: 0};
+  const url = p => p + (q ? "?" + q : ""), team = q ? decodeURIComponent(q.replace(/^team=/, "")) : null;
+  const left = () => S.d && S.d.ends ? Math.max(0, S.d.ends - (Date.now() / 1000 + S.off)) : 0;
+  const take = d => { S.d = d; S.off = d.now - Date.now() / 1000; S.loaded = Date.now();
+    const n = d.late ? d.late.length : 0; if (opts.onLate && S.late != null && n > S.late) setTimeout(opts.onLate, 0); S.late = n; draw(); };
+  async function load(){ if (S.busy) return; S.busy = true;
+    try { take(await api(url("/api/da/blitz"))); } catch(e){ S.loaded = Date.now() + (/not found/i.test(e.message) ? 240000 : 0); if (!S.d && !/not found|signed out/i.test(e.message)){ S.msg = e.message; draw(); } }
+    S.busy = false; }
+  async function act(path, body){ S.msg = "";
+    try { take(await api("/api/admin/blitz/" + path, {body: Object.assign({team}, body)})); } catch(e){ if (e.message === "signed out") return; S.msg = e.message; draw(); load(); } }
+  const TONE = {not_started: "#C2185F", out: "#C2185F", behind: "#B26A00", lead: "#2E7D32", waiting: "#B26A00"};
+  function draw(){
+    const d = S.d; if (!d && !S.msg) return;
+    const btn = (a, label, bg, fg, line) => `<button type="button" data-bc="${a}" style="height:44px;border-radius:12px;border:${line ? "1.5px solid #A6CBD2" : "none"};padding:0 20px;font-weight:800;font-size:15px;background:${bg};color:${fg};width:auto;cursor:pointer">${label}</button>`;
+    const msg = S.msg ? `<div class="err" style="margin-top:10px">${esc(S.msg)}</div>` : "";
+    let html;
+    if (!d) html = `<div class="card">${msg}</div>`;
+    else if (d.state === "none"){
+      if (!d.can_run && opts.quiet) html = "";
+      else html = `<div class="card" style="border-left:6px solid ${BZ_PINK}"><div style="font-weight:800;font-size:18px">Prospecting Blitz</div>
+        <div class="muted" style="font-size:14px;line-height:1.5;margin-top:2px">${d.can_run ? "Pick a length, then start the blitz. Every rep gets the pink notice so they can get set." : "No blitz is on. When your manager starts one, the team's live counts show here."}</div>
+        ${d.can_run ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><span class="muted" style="font-size:13px;font-weight:700">How Long</span>${d.hours.map(n => `<button type="button" data-bh="${n}" aria-pressed="${n === S.hours}" style="height:40px;border-radius:10px;padding:0 16px;font-weight:800;font-size:14px;width:auto;cursor:pointer;${n === S.hours ? `background:${BZ_PINK};color:#fff;border:none` : "background:none;border:1.5px solid #A6CBD2"}">${n} Hour${n === 1 ? "" : "s"}</button>`).join("")}<span style="flex:1"></span>${btn("start", "Start Blitz", BZ_PINK, "#fff")}</div>` : ""}
+        <div class="muted" style="font-size:13px;margin-top:10px">${d.last ? `Last blitz: ${esc(d.last.label)}. ` : "No blitz has been run yet. "}<a href="${opts.report || "#/admin/blitz"}" style="color:inherit">Blitz Results</a></div>${msg}</div>`;
+    } else {
+      const run = d.state === "running";
+      const st = r => `<span style="${TONE[r.status] ? `color:${TONE[r.status]};font-weight:700` : ""}">${esc(r.status_label)}</span>`;
+      const gap = r => r.gap == null ? (run ? `${r.minutes_in} min and counting` : "–") : `${r.gap} min`;
+      const th = (t, l) => `<th style="padding:6px 10px 6px 0;text-align:${l ? "left" : "right"};white-space:nowrap">${t}</th>`, td = (t, b) => `<td style="padding:8px 10px 8px 0;text-align:right;${b ? "font-weight:800" : ""}">${t}</td>`;
+      const table = run ? `<div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:780px;margin-top:10px"><thead><tr style="color:var(--muted);font-size:12px">${th("Rep", 1)}${th("Status", 1)}${th("Started After", 1)}${th("Touches")}${d.kinds.map(k => th(esc(k[1]))).join("")}</tr></thead>
+          <tbody>${d.reps.map(r => `<tr style="border-top:1px solid var(--line)"><td style="padding:8px 10px 8px 0;font-weight:700;white-space:nowrap">${esc(r.name)}</td><td style="padding:8px 10px 8px 0;white-space:nowrap">${st(r)}</td><td style="padding:8px 10px 8px 0;white-space:nowrap;${r.late ? "color:#C2185F;font-weight:700" : ""}">${gap(r)}</td>${td(r.touches, 1)}${d.kinds.map(k => td(r.counts[k[0]])).join("")}</tr>`).join("")}</tbody></table></div>`
+        : `<div style="display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:10px;font-size:14px">${d.reps.map(r => `<span><b>${esc(r.name)}</b> ${st(r)}</span>`).join("")}</div>`;
+      html = `${run ? d.late.map(r => `<div style="background:#FFE0EE;border:1.5px solid ${BZ_PINK};border-radius:12px;padding:10px 14px;margin-bottom:10px;font-size:14.5px"><span class="pill" style="background:${BZ_PINK};color:#fff;font-weight:800;margin-right:8px">Blitz</span><strong>${esc(r.name)}</strong> has not started. The timer has been running ${r.minutes} minutes.</div>`).join("") : ""}
+        <div class="card" style="${run ? `border:3px solid ${BZ_PINK}` : `border-left:6px solid ${BZ_PINK}`}">
+        <div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div><span style="font-weight:800;font-size:18px">Prospecting Blitz</span> <span class="pill" style="background:${run ? BZ_PINK : BZ_NAVY};color:#fff;font-weight:800">${run ? "Timer Running" : "Blitz On"}</span>
+            <div class="muted" style="font-size:13.5px;line-height:1.5;margin-top:2px">${run ? `${esc(d.length)} · started ${esc(d.on_label)} · timer started ${esc(d.started_label)} · ends ${esc(d.ends_label)} for everyone` : `${esc(d.length)} · started ${esc(d.on_label)}. ${d.opened} of ${d.reps.length} reps have opened their counter. The clock has not started.`}</div></div>
+          <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">${run ? `<b data-bct style="font-size:26px;font-variant-numeric:tabular-nums"></b>` : ""}${!d.can_run ? "" : run ? btn("end", "End It Now", "none", "inherit", 1) : btn("cancel", "Cancel", "none", "inherit", 1) + btn("timer", "Start Timer", BZ_NAVY, "#fff")}</div></div>
+        ${table}${run && !d.quiet ? `<div class="muted" style="font-size:12.5px;margin-top:8px">Team pace is ${Math.round(d.avg)}. The floor is ${Math.round(d.floor)} by now, at 20 an hour. A drop counts 10 toward pace.</div>` : ""}${msg}</div>`;
+    }
+    if (html !== S.html){ S.html = html; box.innerHTML = html;
+      box.querySelectorAll("[data-bh]").forEach(b => b.onclick = () => { S.hours = +b.dataset.bh; store.set("dial_blitz_hours", String(S.hours)); draw(); });
+      box.querySelectorAll("[data-bc]").forEach(b => b.onclick = () => { const a = b.dataset.bc;
+        if (a === "start") return act("start", {hours: S.hours});
+        if (a === "end" && !confirm("End the blitz now for everyone? Counts so far are kept.")) return;
+        act(a, {id: S.d.id}); }); }
+    const t = box.querySelector("[data-bct]"); if (t) t.textContent = bzClock(left());
+  }
+  const tick = setInterval(() => {
+    if (!box.isConnected) return clearInterval(tick);
+    const on = S.d && S.d.state !== "none";
+    if (Date.now() - S.loaded >= (on ? 5000 : 30000)) load();
+    if (S.d && S.d.state === "running" && left() <= 0 && Date.now() - S.loaded > 1500) load();
+    draw();
+  }, 1000);
+  load();
+}
+
+// ---- Blitz Results: one session, or every session in a period
+const BZR = {tab: "one", session: null, start: null, end: null};
+async function paneBlitzReport(pane, isDA){
+  const T = isDA ? {SUPER: false, q: "", teamName: ME.team_code || ""} : await adminTeams();
+  if (!BZR.start){ const n = new Date(); BZR.end = daysAgo(0); BZR.start = isoDay(new Date(n.getFullYear(), n.getMonth(), 1)); }
+  pane.replaceChildren(h(`<div class="stack" style="gap:14px">
+    <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div><h2 style="margin:0;font-size:24px;font-weight:800">Prospecting Blitz Results</h2>
+      <div class="muted" style="font-size:15px;line-height:1.5">Every blitz that has been called. Open one session, or add them up over a period. These counts stay here and are not part of the weekly numbers.</div></div>${isDA ? "" : teamPicker(T)}</div>
+    <div id="bzlive"></div><div id="bzrep" class="stack" style="gap:14px"></div></div>`));
+  if (!isDA) wireTeamPicker();
+  blitzCard(pane.querySelector("#bzlive"), T.q, {report: isDA ? "#/blitz" : "#/admin/blitz", quiet: isDA});
+  const out = pane.querySelector("#bzrep");
+  const pct = v => v == null ? "–" : v + "%", num = v => v == null ? "–" : Number(v).toLocaleString("en-US");
+  const MARK = {low: "color:#C2185F;font-weight:800", high: "color:#2E7D32;font-weight:800"};
+  const th = (t, l) => `<th style="padding:8px 12px 8px 0;text-align:${l ? "left" : "right"};white-space:nowrap">${t}</th>`;
+  const td = (r, k, show, bold) => `<td style="padding:9px 12px 9px 0;text-align:right;white-space:nowrap;${r.marks && r.marks[k] ? MARK[r.marks[k]] : bold ? "font-weight:800" : ""}">${show}</td>`;
+  const name = (t, b) => `<td style="padding:9px 12px 9px 0;font-weight:${b ? 800 : 700};white-space:nowrap">${t}</td>`;
+  const table = (heads, rows, total, min) => `<div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px;min-width:${min || 860}px"><thead><tr style="color:var(--muted);font-size:12px">${heads.map((x, i) => th(x, i === 0)).join("")}</tr></thead><tbody>${rows.map(r => `<tr style="border-top:1px solid var(--line)">${r}</tr>`).join("")}${total ? `<tr style="border-top:2px solid var(--text)">${total}</tr>` : ""}</tbody></table></div>`;
+  const legend = m => `<div class="muted" style="font-size:12.5px"><strong style="color:#C2185F">Pink</strong> is ${m}% or more under the team average. <strong style="color:#2E7D32">Green</strong> is ${m}% or more over.</div>`;
+  async function load(){
+    let R;
+    try { R = await api(`/api/da/blitz/report?start=${BZR.start}&end=${BZR.end}${BZR.session ? "&session=" + BZR.session : ""}${T.q ? "&" + T.q : ""}`); }
+    catch(e){ if (e.message === "signed out") return;
+      if (/isn't on this team/.test(e.message) && BZR.session){ BZR.session = null; return load(); }
+      out.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">${/not found/i.test(e.message) ? "Prospecting Blitz turns on with the next server restart." : esc(e.message)}</div>`)); return; }
+    if (!out.isConnected) return;
+    const K = R.kinds, S = R.session, P = R.period;
+    const tabs = `<div class="row" style="gap:8px;flex-wrap:wrap">${[["one", "One Session"], ["period", "Over a Period"]].map(([id, l]) => `<button type="button" data-bzr="${id}" aria-pressed="${BZR.tab === id}" style="height:40px;border-radius:10px;padding:0 16px;font-weight:800;font-size:14px;width:auto;cursor:pointer;${BZR.tab === id ? "background:var(--text);color:var(--bg);border:none" : "background:none;border:1.5px solid #A6CBD2"}">${l}</button>`).join("")}</div>`;
+    let body;
+    if (BZR.tab === "one"){
+      if (!S) body = `<div class="card muted" style="font-size:15px">No blitz has been run for ${esc(R.team)} yet.</div>`;
+      else { const t = S.total, tile = (l, v, s) => `<div style="flex:1;min-width:130px;border:1px solid var(--line);border-radius:12px;padding:10px 12px"><div class="muted" style="font-size:12px;font-weight:700">${l}</div><div style="font-size:24px;font-weight:800">${v}</div><div class="muted" style="font-size:12px">${s || "&nbsp;"}</div></div>`;
+        body = `<div class="card stack" style="gap:12px">
+          <div class="between" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><div style="min-width:260px;flex:1;max-width:520px"><label for="bzpick">Session</label><select id="bzpick">${R.list.map(x => `<option value="${x.id}"${x.id === S.id ? " selected" : ""}>${esc(x.label)} · ${esc(x.when)}</option>`).join("")}</select></div>
+            <div class="muted" style="font-size:13px;line-height:1.5;text-align:right">${S.running ? "Running now · " : ""}${S.minutes} minutes${S.ended_early ? " (ended early)" : ""} · ${S.took_part} of ${S.of} reps took part${S.avg_gap != null ? ` · average start ${S.avg_gap} min after the timer` : ""}</div></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">${tile("Touches", num(t.touches), "calls, emails, notes, drops")}${tile("Connect Rate", pct(t.connect_rate), `${num(t.connects)} connects of ${num(t.calls)} calls`)}${tile("DCs Set", num(t.dcs))}${tile("Conversion", pct(t.conversion), `${num(t.dcs)} DCs set of ${num(t.touches)} touches`)}${tile("New Accounts", num(t.accounts))}</div>
+          ${table(["Rep", "Started After"].concat(K.map(k => esc(k[1])), ["Touches", "Connect Rate", "Conversion"]),
+            S.reps.map(r => name(esc(r.name)) + `<td style="padding:9px 12px 9px 0;text-align:right;white-space:nowrap;${!r.took_part || r.gap >= 10 ? "color:#C2185F;font-weight:700" : ""}">${r.took_part ? r.gap + " min" : "Did not take part"}</td>` + K.map(k => td(r, k[0], num(r[k[0]]))).join("") + td(r, "touches", num(r.touches), 1) + td(r, "connect_rate", pct(r.connect_rate)) + td(r, "conversion", pct(r.conversion))),
+            name("Team", 1) + `<td></td>` + K.map(k => td({}, "", num(t[k[0]]), 1)).join("") + td({}, "", num(t.touches), 1) + td({}, "", pct(t.connect_rate), 1) + td({}, "", pct(t.conversion), 1), 980)}
+          ${legend(R.mark)}</div>`; }
+    } else {
+      const row = (r, first) => name(first) + td({}, "", num(r.sessions)) + td({}, "", num(r.rep_hours)) + td({}, "", num(r.touches), 1) + td(r, "per_hour", num(r.per_hour)) + td({}, "", num(r.calls)) + td({}, "", num(r.connects)) + td(r, "connect_rate", pct(r.connect_rate)) + td({}, "", num(r.dcs)) + td(r, "conversion", pct(r.conversion));
+      const heads = w => [w, "Sessions", "Rep Hours", "Touches", "Touches per Rep Hour", "Calls", "Connects", "Connect Rate", "DCs Set", "Conversion"];
+      body = `<div class="card stack" style="gap:12px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end;max-width:560px">
+            <div><label for="bzs">From</label><input id="bzs" type="date" value="${R.start}" max="${daysAgo(0)}"></div><div><label for="bze">Through</label><input id="bze" type="date" value="${R.end}" max="${daysAgo(0)}"></div></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap"><span class="faint" style="font-size:13px">Quick pick:</span>${[["m", "This Month"], ["30", "Last 30 Days"], ["90", "Last 90 Days"]].map(([v, l]) => `<button class="btn ghost small" type="button" data-bzq="${v}">${l}</button>`).join("")}</div></div>
+        ${!P.sessions ? `<div class="card muted" style="font-size:15px">No blitz ran for ${esc(R.team)} in these dates.</div>` : `
+        <div class="card stack" style="gap:8px"><div><div style="font-weight:800;font-size:17px">By Time of Day</div><div class="muted" style="font-size:13px;line-height:1.5">Work is counted in the part of the day it happened, so a four-hour blitz is split across the parts it covered. ${P.sessions} session${P.sessions === 1 ? "" : "s"} in these dates.</div></div>
+          ${table(heads("When"), P.buckets.map(b => row(b, `${esc(b.when)} <span class="muted" style="font-weight:500">(${esc(b.hours_label)})</span>`)), row(P.total, "All").replace(/font-weight:700/, "font-weight:800"))}</div>
+        <div class="card stack" style="gap:8px"><div><div style="font-weight:800;font-size:17px">Hour by Hour</div><div class="muted" style="font-size:13px">Where a long block holds up and where it fades.</div></div>${table(heads("Hour"), P.hours.map(x => row(x, esc(x.label))))}</div>
+        <div class="card stack" style="gap:8px"><div style="font-weight:800;font-size:17px">By Rep</div>
+          ${table(["Rep", "Sessions", "Average Start"].concat(K.map(k => esc(k[1])), ["Touches", "Connect Rate", "Conversion"]),
+            P.reps.map(r => name(esc(r.name)) + td({}, "", num(r.sessions)) + `<td style="padding:9px 12px 9px 0;text-align:right;white-space:nowrap;${r.avg_gap >= 10 ? "color:#C2185F;font-weight:700" : ""}">${r.avg_gap == null ? "–" : r.avg_gap + " min"}</td>` + K.map(k => td(r, k[0], num(r[k[0]]))).join("") + td(r, "touches", num(r.touches), 1) + td(r, "connect_rate", pct(r.connect_rate)) + td(r, "conversion", pct(r.conversion))), null, 980)}
+          ${legend(R.mark)}</div>`}`;
+    }
+    out.replaceChildren(h(tabs + body));
+    out.querySelectorAll("[data-bzr]").forEach(b => b.onclick = () => { BZR.tab = b.dataset.bzr; load(); });
+    const pick = out.querySelector("#bzpick"); if (pick) pick.onchange = () => { BZR.session = +pick.value; load(); };
+    const s = out.querySelector("#bzs"), e = out.querySelector("#bze");
+    if (s){ s.onchange = () => { if (s.value){ BZR.start = s.value; load(); } }; e.onchange = () => { if (e.value){ BZR.end = e.value; load(); } }; }
+    out.querySelectorAll("[data-bzq]").forEach(b => b.onclick = () => { const n = new Date(); BZR.end = daysAgo(0); BZR.start = b.dataset.bzq === "m" ? isoDay(new Date(n.getFullYear(), n.getMonth(), 1)) : daysAgo(+b.dataset.bzq - 1); load(); });
+  }
+  await load();
+}
+
 function dailyBlock(B){
   if (!B) return "";
   const TONE = {pink: "#D81B72", amber: "#B26A00", green: "#2E7D32"}, n = v => v == null ? "–" : Number(v).toLocaleString("en-US");
@@ -1374,7 +1704,7 @@ async function renderHub(){
     }
     function notifications(){
       const today = NEW ? todo.map((p, i) => inStage("earn", pracRow(p, {next: i === 0 && p === upNext, train: true}))).join("") : todo.map(note).join("");
-      return (NEW ? "" : tipsBlock()) + homeBlock("", HOME_NAVY, "Today", `${esc(H.date)} · ${NEW ? "You're in New BPA Training. Work the next one on the list." : "What needs you, most urgent first. Finished items drop off."}`, `${todo.length} to do`,
+      return `<div id="blitzslot"></div>` + (NEW ? "" : tipsBlock()) + homeBlock("", HOME_NAVY, "Today", `${esc(H.date)} · ${NEW ? "You're in New BPA Training. Work the next one on the list." : "What needs you, most urgent first. Finished items drop off."}`, `${todo.length} to do`,
           today || `<div class="card" style="font-size:15px">${NEW ? "Every training is passed. Your manager opens the rest from here." : "Nothing is waiting on you right now."}</div>`)
         + (NEW ? `<section class="stage s-earn">${earnPanel()}<div class="rows"><div class="card" style="font-size:15px;line-height:1.5">My accounts, Prospector and the other practice sections open when your manager moves you out of New BPA Training. Until then this page is your whole list.</div></div></section>`
           : (PROS_API && H.prospector ? `<section class="stage s-prospect" id="hpros"><div class="stage-panel" style="cursor:default;justify-content:center"><h2>Prospector</h2></div>
@@ -5034,13 +5364,14 @@ async function paneEffort(pane){
 // date and replace. After a month ends they close it out with the final numbers. The super admin has the same page
 // under Coaching > Admin, with a team picker.
 async function renderDistrict(){
-  const at = ["pending", "blast", "events", "loyalty"].includes(parseRoute().page) ? parseRoute().page : "home";
-  const pane = pageShell({wide: true, title: {home: "Weekly numbers", pending: "Pending deals", blast: "Sales Blast", events: "Networking", loyalty: "Loyalty Events"}[at], sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
-  const tabs = tabBar([["home", "Weekly numbers"], ["pending", "Pending deals"], ["blast", "Sales Blast"], ["events", "Networking"], ["loyalty", "Loyalty Events"]], at); slimTabs(tabs);
+  const at = ["pending", "blast", "events", "loyalty", "blitz"].includes(parseRoute().page) ? parseRoute().page : "home";
+  const pane = pageShell({wide: true, title: {home: "Weekly numbers", pending: "Pending deals", blast: "Sales Blast", events: "Networking", loyalty: "Loyalty Events", blitz: "Prospecting Blitz"}[at], sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
+  const tabs = tabBar([["home", "Weekly numbers"], ["pending", "Pending deals"], ["blast", "Sales Blast"], ["events", "Networking"], ["loyalty", "Loyalty Events"], ["blitz", "Prospecting Blitz"]], at); slimTabs(tabs);
   tabs.firstElementChild.style.maxWidth = "900px";
   tabs.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { if (pane.unsaved && pane.unsaved() && !confirm("Leave without saving your changes?")) return; go(b.dataset.t === "home" ? "#/" : "#/" + b.dataset.t); });
   pane.before(tabs);
-  if (at !== "home") return await fill(pane, () => at === "pending" ? panePending(pane) : at === "events" ? paneNetAdmin(pane) : at === "loyalty" ? paneLoyaltyAdmin(pane) : paneBlast(pane));
+  if (at !== "home") return await fill(pane, () => at === "pending" ? panePending(pane) : at === "events" ? paneNetAdmin(pane) : at === "loyalty" ? paneLoyaltyAdmin(pane) : at === "blitz" ? paneBlitzReport(pane, true) : paneBlast(pane));
+  { const bz = h(`<div id="dablitz" style="margin-bottom:16px"></div>`).firstElementChild; pane.before(bz); blitzCard(bz, "", {quiet: true, report: "#/blitz"}); }      // the team's live counts while a blitz is on
   heistUpdate(pane);
   await fill(pane, () => paneDistrict(pane));
 }
@@ -5202,7 +5533,8 @@ async function heistUpdate(pane){
 const BLAST_TIERS = [[150, "City Takeover", "maximum Miami neon"], [100, "Blockbuster Deal", "black and platinum"], [50, "Major Breaking News", "gold"], [25, "Developing Story", "blue and red"], [1, "Breaking News", "red and white"]];
 const blastTier = n => BLAST_TIERS.find(t => n >= t[0]);
 // Three names side by side on a phone: a little smaller, so the last one isn't cut off.
-function slimTabs(tabs){ if (innerWidth < 480) tabs.querySelectorAll("[data-t]").forEach(b => { b.style.fontSize = "13px"; b.style.paddingLeft = b.style.paddingRight = "4px"; b.style.flex = "1 1 0"; b.style.minWidth = "0"; }); }
+function slimTabs(tabs){ if (innerWidth < 480 && tabs.querySelectorAll("[data-t]").length > 5){ const on = tabs.querySelector('[aria-selected="true"]'); if (on) setTimeout(() => on.scrollIntoView({block: "nearest", inline: "center"}), 0); return; }      // six tabs don't squeeze onto a phone: they scroll sideways
+  if (innerWidth < 480) tabs.querySelectorAll("[data-t]").forEach(b => { b.style.fontSize = "13px"; b.style.paddingLeft = b.style.paddingRight = "4px"; b.style.flex = "1 1 0"; b.style.minWidth = "0"; }); }
 async function paneBlast(pane){
   let S;
   try { S = await api("/api/da/blast"); }
@@ -5481,6 +5813,7 @@ async function paneToday(pane){
       <div class="faint" style="font-size:13px">Practice this week is scored sessions against one a workday so far. Plan pace is employees sold against a straight line to their number for the year.</div></div>` : ""}
     ${D.clear.length ? `<div class="card row" style="gap:10px;flex-wrap:wrap;align-items:center"><span class="pill" style="${PILL.green}">✓ Clear</span><span class="muted" style="font-size:14px;line-height:1.5;flex:1;min-width:220px">${D.clear.map(esc).join(" · ")}</span></div>` : ""}`));
   wireTeamPicker(); wireNeedRows(pane);
+  if (D.reps.length){ const bz = h(`<div id="tdblitz"></div>`).firstElementChild; pane.firstElementChild.after(bz); blitzCard(bz, T.q, {onLate: () => { if (pane.isConnected && parseRoute().section === "today") renderHome(); }}); }
   // The two answers; the counts at the top follow.
   const left = {fix: D.fix.length, check: D.check.length};
   wireFlagAnswers(pane, FLAGS, (level, by) => { left[level] += by; document.getElementById("tdnfix").textContent = `${left.fix} to fix`; document.getElementById("tdncheck").textContent = `${left.check} to check`; });
@@ -6045,8 +6378,8 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}, {id: "scenarios", label: "Scenario Bank"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
-  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "talks", "assessments", "archive", "research", "reports", "planmap", "people", "scenarios"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort"] : []);
+  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}, {id: "scenarios", label: "Scenario Bank"}, {id: "blitz", label: "Prospecting Blitz"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
+  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "talks", "assessments", "archive", "research", "reports", "planmap", "people", "scenarios", "blitz"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort"] : []);
   // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
   // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
   const CLASSIC = store.get("dial_coach_classic") === "1";
@@ -6075,7 +6408,7 @@ async function renderAdminPage(section, tab){
     const here0 = isPractice ? "bypractice" : section === "shot" ? "binder" : ["pending", "blast"].includes(section) ? "signage" : section;
     HOME_OF = Object.keys(SUBS).find(k => SUBS[k].some(x => x[0] === here0)) || here0;
     menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"},
-      {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "Practice"}, {id: "assessments", label: "Accounts"}].concat(ME.super_admin ? [{id: "weekly", label: "Numbers"}] : [])}]
+      {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "Practice"}, {id: "assessments", label: "Accounts"}, {id: "blitz", label: "Prospecting Blitz"}].concat(ME.super_admin ? [{id: "weekly", label: "Numbers"}] : [])}]
       .concat(PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [],
       [{id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}, {id: "scenarios", label: "Scenario Bank"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}] : [])}]);
     pane.before(adminNav(menu, HOME_OF, s => `#/admin/${s}`));
@@ -6103,6 +6436,7 @@ async function renderAdminPage(section, tab){
   if (section === "binder") return fill(pane, () => paneBinder(pane));
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
   if (section === "talks") return fill(pane, () => paneTalks(pane));
+  if (section === "blitz") return fill(pane, () => paneBlitzReport(pane));
   if (section === "scenarios") return fill(pane, () => paneScenarios(pane));
   if (section === "events") return fill(pane, () => paneNetAdmin(pane));
   if (section === "loyalty") return fill(pane, () => paneLoyaltyAdmin(pane));
