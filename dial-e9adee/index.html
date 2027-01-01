@@ -5517,6 +5517,39 @@ async function paneTalks(pane){
   };
   draw();
 }
+// Scenario Bank (Kevin, 2027-01-01): what the discovery practice prospects can be dealt beyond the written list. Two kinds:
+// situations heard on real calls (from Critical Needs Analyses, with the account taken out) and what is current in the
+// sectors the team is calling on (weekly, each with its source, gone after eight weeks unless confirmed). They go into
+// rotation by themselves; this is the list to prune.
+async function paneScenarios(pane){
+  let D, SHOW = "live";
+  try { D = await api("/api/admin/scenarios"); }
+  catch(e){ if (e.message === "signed out") return; pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The Scenario Bank turns on with the next server restart.</div>`)); return; }
+  const day = iso => iso ? new Date(iso.length === 7 ? iso + "-15T12:00:00" : iso.slice(0, 10) + "T12:00:00").toLocaleDateString(undefined, iso.length === 7 ? {month: "short", year: "numeric"} : {month: "short", day: "numeric", year: "numeric"}) : "";
+  const draw = () => {
+    const rows = D.items.filter(x => SHOW === "live" ? x.live : SHOW === "notes" ? x.live && x.kind === "notes" : SHOW === "trend" ? x.live && x.kind === "trend" : !x.live);
+    const tab = (id, label, n) => `<button type="button" class="btn ${SHOW === id ? "" : "ghost"} small" data-show="${id}" style="width:auto">${label} (${n})</button>`;
+    pane.replaceChildren(h(`<div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">Scenario Bank</h2>
+        <div class="muted" style="font-size:15px;line-height:1.5;max-width:760px">What a discovery practice prospect can bring up beyond the written list. Situations from real calls come from your reps' Critical Needs Analyses with the company, the people and the figures taken out. Market situations come from a weekly read of the sectors you are calling on, each with its source, and run out after ${D.rules.trend_days / 7} weeks unless the next read confirms them. New ones go into rotation by themselves. Remove any that don't sound right.</div></div>
+      <div class="hgrid4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+        ${[["In Rotation", D.live], ["New This Week", D.new], ["Ran Out This Week", D.ran_out], ["Sectors Followed", D.sectors.length]].map(([l, v]) => `<div class="card" style="padding:12px 14px"><div class="muted" style="font-size:12px">${l}</div><div style="font-weight:800;font-size:22px;margin-top:2px">${v}</div></div>`).join("")}</div>
+      ${D.sectors.length ? `<div class="muted" style="font-size:14px;line-height:1.5">Followed each week: ${esc(D.sectors.join(", "))}. A sector is followed once it shows up on two one-pagers or one real account in the last four months, ${D.rules.max_sectors} at most.</div>` : `<div class="muted" style="font-size:14px;line-height:1.5">No sector is followed yet. One starts once it shows up on two one-pagers or one real account.</div>`}
+      <div class="row" style="gap:8px;flex-wrap:wrap">${tab("live", "In Rotation", D.items.filter(x => x.live).length)}${tab("notes", "From Real Calls", D.items.filter(x => x.live && x.kind === "notes").length)}${tab("trend", "From the Market", D.items.filter(x => x.live && x.kind === "trend").length)}${tab("gone", "Removed or Ran Out", D.items.filter(x => !x.live).length)}</div>
+      ${!rows.length ? `<div class="card muted" style="font-size:15px;line-height:1.5">${SHOW === "gone" ? "Nothing has been removed or has run out." : "Nothing here yet. Situations from real calls appear after a rep's notes are turned into a Critical Needs Analysis. Market situations appear after the first weekly read, which runs overnight."}</div>`
+        : rows.map(x => `<div class="card stack" style="gap:6px">
+          <div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="pill" style="${PILL[x.kind === "trend" ? "amber" : "green"]}">${x.kind === "trend" ? "From the Market" : "From Real Calls"}</span>${x.new && x.live ? `<span class="pill" style="${PILL.red}">New</span>` : ""}<span class="muted" style="font-size:13px">${esc(x.sector)} · ${esc(x.org)} · ${esc(x.area)}</span></div>
+            <button type="button" class="btn ghost small" style="width:auto" data-${x.removed ? "restore" : "remove"}="${x.id}"${!x.removed && !x.live ? " hidden" : ""}>${x.removed ? "Put Back" : "Remove"}</button></div>
+          <div style="font-weight:700;font-size:16px;line-height:1.4">${esc(x.says)}</div>
+          <div class="sent" style="font-size:14px;line-height:1.5">${esc(x.impact)}${x.root ? ` <span class="muted">Why it keeps happening: ${esc(x.root)}</span>` : ""}</div>
+          <div class="faint sent" style="font-size:13px;line-height:1.5">${x.kind === "trend" ? `Source: ${/^https?:\/\//.test(x.source_url) ? `<a href="${esc(x.source_url)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(x.source_title || x.source_url)}</a>` : esc(x.source_title)}${x.as_of ? `, ${esc(day(x.as_of))}` : ""}. ${x.state === "Ran out" ? "Ran out" : "Runs out"} ${esc(day(x.expires))}.` : `Heard at ${x.seen} ${x.seen === 1 ? "account" : "accounts"}. Added ${esc(day(x.added))}.`}${x.removed ? " Removed." : ""}</div></div>`).join("")}
+      ${D.runs.length ? `<details class="card"><summary style="cursor:pointer;font-weight:700;font-size:14px">Weekly Market Reads</summary><div class="stack" style="gap:4px;margin-top:8px">${D.runs.map(r => `<div class="muted sent" style="font-size:13px">${esc(day(r.at))} · ${esc(r.sector)}: ${esc(r.note)}</div>`).join("")}</div></details>` : ""}`));
+    pane.querySelectorAll("[data-show]").forEach(b => b.onclick = () => { SHOW = b.dataset.show; draw(); });
+    pane.querySelectorAll("[data-remove],[data-restore]").forEach(b => b.onclick = async () => { b.disabled = true;
+      try { D = await api(`/api/admin/scenarios/${b.dataset.remove || b.dataset.restore}/${b.dataset.remove ? "remove" : "restore"}`, {method: "POST", body: {}}); draw(); }
+      catch(e){ b.disabled = false; if (e.message !== "signed out") alert(e.message); } });
+  };
+  draw();
+}
 let PROS_COUNTS = null;      // Prospector's active leads by rep name, kept for five minutes
 async function paneBinder(pane){
   const uid = (location.hash.split("/")[3] || "").replace(/\D/g, "");
@@ -5947,8 +5980,8 @@ async function renderAdminPage(section, tab){
   if (!PRACTICES) await practiceList();
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
-  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
-  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "talks", "assessments", "archive", "research", "reports", "planmap", "people"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort"] : []);
+  const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}, {id: "scenarios", label: "Scenario Bank"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}] : []);
+  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "talks", "assessments", "archive", "research", "reports", "planmap", "people", "scenarios"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort"] : []);
   // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
   // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
   const CLASSIC = store.get("dial_coach_classic") === "1";
@@ -5979,7 +6012,7 @@ async function renderAdminPage(section, tab){
     menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"},
       {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "Practice"}, {id: "assessments", label: "Accounts"}].concat(ME.super_admin ? [{id: "weekly", label: "Numbers"}] : [])}]
       .concat(PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [],
-      [{id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}] : [])}]);
+      [{id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}, {id: "scenarios", label: "Scenario Bank"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}] : [])}]);
     pane.before(adminNav(menu, HOME_OF, s => `#/admin/${s}`));
     pane.previousElementSibling.classList.add("four");
   }
@@ -6005,6 +6038,7 @@ async function renderAdminPage(section, tab){
   if (section === "binder") return fill(pane, () => paneBinder(pane));
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
   if (section === "talks") return fill(pane, () => paneTalks(pane));
+  if (section === "scenarios") return fill(pane, () => paneScenarios(pane));
   if (section === "events") return fill(pane, () => paneNetAdmin(pane));
   if (section === "loyalty") return fill(pane, () => paneLoyaltyAdmin(pane));
   if (section === "shot"){ const one = location.hash.split("/")[3] || ""; return fill(pane, () => /^\d+$/.test(one) ? paneShotRep(pane, one) : paneTabShot(pane, true)); }
