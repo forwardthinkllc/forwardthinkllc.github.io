@@ -5846,7 +5846,7 @@ async function paneDistrict(pane, T, view){
     pane.querySelectorAll("input[type=number]").forEach(i => { (rows[i.dataset.rep] = rows[i.dataset.rep] || {})[i.dataset.key] = i.value.trim() === "" ? (isClose ? null : 0) : Number(i.value); });
     if (isClose && !CHECKED){ const low = lowBoxes();
       if (low.length){ low.forEach(([i, was, what]) => { i.dataset.low = "1"; i.style.borderColor = "var(--amber-t)"; i.style.background = "var(--amber-bg)"; i.style.boxShadow = "0 0 0 2px var(--amber-t)";
-          i.parentNode.append(h(`<div class="da-low" style="font-size:12px;font-weight:800;color:var(--amber-t);margin-top:2px">${esc(what)}: ${was}</div>`)); });
+          i.parentNode.append(h(`<div class="da-low" style="font-size:12px;font-weight:800;color:var(--amber-t);margin-top:2px" title="${esc(what)}: ${was}">Variance: Confirm</div>`)); });
         CHECKED = true; if (btn){ btn.dataset.was = btn.textContent; btn.textContent = "Save Anyway"; }
         if (msg) msg.textContent = `Not saved. ${low.length} box${low.length === 1 ? " is" : "es are"} lower than the number already there. Check the marked box${low.length === 1 ? "" : "es"}. If ${low.length === 1 ? "it is" : "they are"} right, tap Save Anyway.`;
         low[0][0].scrollIntoView({block: "center", behavior: "smooth"}); return false; } }
