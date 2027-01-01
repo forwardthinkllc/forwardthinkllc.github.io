@@ -815,6 +815,49 @@ function homeBlock(cls, style, title, sub, foot, rows){
   return `<section class="stage ${cls}" style="${style || ""}"><div class="stage-panel" style="cursor:default${sub || foot ? "" : ";justify-content:center"}"><h2>${esc(title)}</h2>${sub ? `<div class="stage-sub">${sub}</div>` : ""}${foot ? `<div style="margin-top:auto;padding-top:6px;font-size:13px;font-weight:800">${foot}</div>` : ""}</div><div class="rows">${rows}</div></section>`;
 }
 const HOME_NAVY = "--stage:#0B2A3B;--stage-t:#0B2A3B;--stage-on:#fff";
+// ======================================================================= Tips (Kevin, 2027-01-01)
+// Two numbers a day from current, published sales research, on the rep's Notifications tab: booking rates, when people
+// pick up, how long a call lasts. Everyone on the team sees the same two on the same day, so they can talk about them.
+// Each one says where it came from and when; "until" takes it out of rotation when the research is old. They are numbers
+// and what to do with them, never a script. To add one, add a line; to retire one, delete it or shorten its "until".
+const TIP_STAGE = "--stage:#7A5200;--stage-t:#6B4500;--stage-on:#fff";
+const TIPS = [
+  {head: "About half of the people who pick up are gone within 30 seconds.", act: "The opening is the call. Give them a reason to stay before you ask for anything.",
+   src: "Trellus, 23.4 million dials, Aug to Nov 2026", url: "https://www.trellus.ai/cold-calling-report", until: "2027-06-30"},
+  {head: "People pick up most at 8 and 9 AM: about 12 in 100 dials, against 10 in 100 from 2 to 4 PM.", act: "Put your calling block in the morning and keep the afternoon for follow-up.",
+   src: "Trellus, 23.4 million dials, Aug to Nov 2026", url: "https://www.trellus.ai/cold-calling-report", until: "2027-06-30"},
+  {head: "A 9 AM dial was 54% more likely to reach a person than a 7 PM dial.", act: "Late-day dials feel productive and reach fewer people. Dial early.",
+   src: "Trellus, 23.4 million dials, Aug to Nov 2026", url: "https://www.trellus.ai/cold-calling-report", until: "2027-06-30"},
+  {head: "There is no best day to call. Monday through Thursday are nearly identical, and Friday is only slightly lower.", act: "Don't wait for a better day. The block you skip is the one that costs you.",
+   src: "Trellus, 23.4 million dials, Aug to Nov 2026", url: "https://www.trellus.ai/cold-calling-report", until: "2027-06-30"},
+  {head: "About 1 dial in 10 reaches a live person.", act: "Nine no-answers in a row is normal, not a bad list. Keep the pace.",
+   src: "Trellus, 23.4 million dials, Aug to Nov 2026", url: "https://www.trellus.ai/cold-calling-report", until: "2027-06-30"},
+  {head: "About 1 live answer in 7 turns into a conversation of two minutes or more.", act: "When one goes long, slow down and ask. That is the call the whole block was for.",
+   src: "Trellus, 23.4 million dials, Aug to Nov 2026", url: "https://www.trellus.ai/cold-calling-report", until: "2027-06-30"},
+  {head: "The live part of an answered cold call averages 75 seconds.", act: "That is room for one reason to talk and one good question. Pick them before you dial.",
+   src: "Trellus, 23.4 million dials, Aug to Nov 2026", url: "https://www.trellus.ai/cold-calling-report", until: "2027-06-30"},
+  {head: "One dial in 10 connects, but nearly 1 prospect in 4 picks up when you try them more than once.", act: "The second and third attempts are where the conversations are. Don't retire a name after one try.",
+   src: "Belkins, 175,000 dials in 2025", url: "https://belkins.io/blog/cold-calling-benchmarks", until: "2027-06-30"},
+  {head: "The industry's cold call success rate rose to 2.7% in 2026, from 2.3% the year before.", act: "Booked meetings are a small share of calls for everyone. Your number comes from steady volume, not from one good day.",
+   src: "Cognism and WHAM, State of Cold Calling 2026", url: "https://www.cognism.com/reports/cold-calling-report-2026", until: "2027-03-31"},
+  {head: "Four published studies put one booked meeting at roughly 330 to 400 dials.", act: "Know your own number. Dials per meeting this month tells you how many blocks next month needs.",
+   src: "Sagaris review of published studies, Dec 2026", url: "https://www.sagaris.ai/cold-calling-statistics", until: "2027-06-30"},
+  {head: "Only 14% of consumers answer a number they don't recognize right away.", act: "An unanswered dial says nothing about interest. It is a survey of consumers, but your prospects carry the same phone.",
+   src: "Hiya, survey of 12,000 consumers, 2026", url: "https://reevo.ai/blog/cold-calling-statistics", until: "2027-06-30"},
+];
+function tipsToday(now){
+  const d = now || new Date(), ymd = new Intl.DateTimeFormat("en-CA", {timeZone: "America/New_York"}).format(d);      // the Miami day, so it turns over at midnight there
+  const live = TIPS.filter(t => !t.until || t.until >= ymd); if (!live.length) return [];
+  const day = Math.round((Date.parse(ymd + "T12:00:00Z") - Date.parse("2027-01-01T12:00:00Z")) / 864e5), n = live.length, at = i => live[((i % n) + n) % n];
+  return n === 1 ? [live[0]] : [at(day), at(day + Math.ceil(n / 2))];
+}
+function tipsBlock(){
+  const two = tipsToday(); if (!two.length) return "";
+  return homeBlock("", TIP_STAGE, "Tips", "Two numbers from current sales research, and what to do with them. New ones tomorrow.", "",
+    two.map(t => `<div class="card stack" style="gap:6px;border-left:6px solid var(--stage)"><div style="font-weight:800;font-size:16.5px;line-height:1.4">${esc(t.head)}</div>
+      <div class="sent" style="font-size:15px;line-height:1.5">${esc(t.act)}</div>
+      <div class="faint sent" style="font-size:12.5px">Source: <a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(t.src)}</a></div></div>`).join(""));
+}
 // ======================================================================= Loyalty Events (Kevin, 2026-12-31)
 // Under Networking on the page, and separate from it in every other way. The District Administrator enters the event and
 // its guests; the rep marks who came and the referrals guests committed to; each guest gets a written follow-up that opens
@@ -1311,6 +1354,7 @@ async function renderHub(){
       const today = NEW ? todo.map((p, i) => inStage("earn", pracRow(p, {next: i === 0 && p === upNext, train: true}))).join("") : todo.map(note).join("");
       return homeBlock("", HOME_NAVY, "Today", `${esc(H.date)} · ${NEW ? "You're in New BPA Training. Work the next one on the list." : "What needs you, most urgent first. Finished items drop off."}`, `${todo.length} to do`,
           today || `<div class="card" style="font-size:15px">${NEW ? "Every training is passed. Your manager opens the rest from here." : "Nothing is waiting on you right now."}</div>`)
+        + (NEW ? "" : tipsBlock())
         + (NEW ? `<section class="stage s-earn">${earnPanel()}<div class="rows"><div class="card" style="font-size:15px;line-height:1.5">My accounts, Prospector and the other practice sections open when your manager moves you out of New BPA Training. Until then this page is your whole list.</div></div></section>`
           : (PROS_API && H.prospector ? `<section class="stage s-prospect" id="hpros"><div class="stage-panel" style="cursor:default;justify-content:center"><h2>Prospector</h2></div>
               <div class="rows"><div class="tool hpros" id="hprosrow"><span class="tool-ic">PR</span><span><span class="tool-name" style="font-size:17px">Today's leads</span><span class="tool-blurb" id="hprosnote">Checking...</span></span>
