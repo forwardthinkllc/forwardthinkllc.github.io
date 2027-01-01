@@ -8047,7 +8047,15 @@ async function paneOffice(pane){
 // ======================================================================= Admin: Digital Signage, what the office TV shows (super admin only)
 // One card per item. The server lists the items (server/wallboard.py, ITEMS), so a new one appears here with its on and off
 // switch; its own settings and targets are drawn by the function under its id in SIGNS.
-const SIGNS = {scoreboard: signScoreboard, social: signSocial};
+// Year to Date (Kevin, 2027-01-01): whether the slide would show today, and if not, why. The server decides all of it.
+function signYtd(more, it){
+  const st = it.status || {}, when = st.period ? new Date(st.period + "-15T12:00:00").toLocaleDateString(undefined, {month: "long", year: "numeric"}) : "";
+  const crown = {earned: "the leader met quota to date, so the crown is earned", vacant: "nobody met quota to date, so the throne is vacant", neutral: "someone met quota to date but the leader did not, so nobody is crowned"}[st.award] || "";
+  more.append(h(`<div style="font-size:14px;line-height:1.55">${st.ready
+    ? `<strong>Ready:</strong> the year through ${esc(when)}; ${esc(crown)}. ${(st.sellers || []).length} sellers. ${st.window ? (it.on ? "It is in its five days, so it is on the TV now." : "It is in its five days and would show if switched on.") : "Today is outside the first five business days of the month, so it is not showing."}`
+    : `<strong>Not showing:</strong> ${esc(st.reason || "")}`}</div>`));
+}
+const SIGNS = {scoreboard: signScoreboard, social: signSocial, ytd: signYtd};
 let SIGN_OPEN = false;      // Targets stay folded until asked for, and stay open through a save
 async function paneSignage(pane){
   let D; SIGN_OPEN = false;
