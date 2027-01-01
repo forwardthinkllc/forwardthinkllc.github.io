@@ -816,11 +816,10 @@ function homeBlock(cls, style, title, sub, foot, rows){
 }
 const HOME_NAVY = "--stage:#0B2A3B;--stage-t:#0B2A3B;--stage-on:#fff";
 // ======================================================================= Tips (Kevin, 2027-01-01)
-// Two numbers a day from current, published sales research, on the rep's Notifications tab: booking rates, when people
-// pick up, how long a call lasts. Everyone on the team sees the same two on the same day, so they can talk about them.
+// One number a day from current, published sales research, in a bar across the top of the rep's Notifications tab:
+// booking rates, when people pick up, how long a call lasts. Everyone on the team sees the same one on the same day.
 // Each one says where it came from and when; "until" takes it out of rotation when the research is old. They are numbers
 // and what to do with them, never a script. To add one, add a line; to retire one, delete it or shorten its "until".
-const TIP_STAGE = "--stage:#7A5200;--stage-t:#6B4500;--stage-on:#fff";
 const TIPS = [
   {head: "About half of the people who pick up are gone within 30 seconds.", act: "The opening is the call. Give them a reason to stay before you ask for anything.",
    src: "Trellus, 23.4 million dials, Aug to Nov 2026", url: "https://www.trellus.ai/cold-calling-report", until: "2027-06-30"},
@@ -849,14 +848,14 @@ function tipsToday(now){
   const d = now || new Date(), ymd = new Intl.DateTimeFormat("en-CA", {timeZone: "America/New_York"}).format(d);      // the Miami day, so it turns over at midnight there
   const live = TIPS.filter(t => !t.until || t.until >= ymd); if (!live.length) return [];
   const day = Math.round((Date.parse(ymd + "T12:00:00Z") - Date.parse("2027-01-01T12:00:00Z")) / 864e5), n = live.length, at = i => live[((i % n) + n) % n];
-  return n === 1 ? [live[0]] : [at(day), at(day + Math.ceil(n / 2))];
+  return [at(day)];
 }
-function tipsBlock(){
-  const two = tipsToday(); if (!two.length) return "";
-  return homeBlock("", TIP_STAGE, "Tips", "Two numbers from current sales research, and what to do with them. New ones tomorrow.", "",
-    two.map(t => `<div class="card stack" style="gap:6px;border-left:6px solid var(--stage)"><div style="font-weight:800;font-size:16.5px;line-height:1.4">${esc(t.head)}</div>
-      <div class="sent" style="font-size:15px;line-height:1.5">${esc(t.act)}</div>
-      <div class="faint sent" style="font-size:12.5px">Source: <a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${esc(t.src)}</a></div></div>`).join(""));
+function tipsBlock(){      // one solid yellow bar across the top of Notifications: the tag, the number, what to do with it, the source
+  const t = tipsToday()[0]; if (!t) return "";
+  return `<div id="tipbar" style="background:#FFB81C;color:#0B2A3B;border-radius:14px;padding:14px 18px;display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;margin:0 0 14px">
+    <span style="font-weight:800;font-size:12.5px;border:1.5px solid currentColor;border-radius:999px;padding:3px 10px;flex:none">Tip of the Day</span>
+    <span class="sent" style="flex:1;min-width:220px;line-height:1.4"><strong style="font-size:16.5px">${esc(t.head)}</strong> <span style="font-size:15px">${esc(t.act)}</span></span>
+    <a class="sent" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" style="color:inherit;font-size:12.5px;flex:none">${esc(t.src)}</a></div>`;
 }
 // ======================================================================= Loyalty Events (Kevin, 2026-12-31)
 // Under Networking on the page, and separate from it in every other way. The District Administrator enters the event and
@@ -1352,9 +1351,8 @@ async function renderHub(){
     }
     function notifications(){
       const today = NEW ? todo.map((p, i) => inStage("earn", pracRow(p, {next: i === 0 && p === upNext, train: true}))).join("") : todo.map(note).join("");
-      return homeBlock("", HOME_NAVY, "Today", `${esc(H.date)} · ${NEW ? "You're in New BPA Training. Work the next one on the list." : "What needs you, most urgent first. Finished items drop off."}`, `${todo.length} to do`,
+      return (NEW ? "" : tipsBlock()) + homeBlock("", HOME_NAVY, "Today", `${esc(H.date)} · ${NEW ? "You're in New BPA Training. Work the next one on the list." : "What needs you, most urgent first. Finished items drop off."}`, `${todo.length} to do`,
           today || `<div class="card" style="font-size:15px">${NEW ? "Every training is passed. Your manager opens the rest from here." : "Nothing is waiting on you right now."}</div>`)
-        + (NEW ? "" : tipsBlock())
         + (NEW ? `<section class="stage s-earn">${earnPanel()}<div class="rows"><div class="card" style="font-size:15px;line-height:1.5">My accounts, Prospector and the other practice sections open when your manager moves you out of New BPA Training. Until then this page is your whole list.</div></div></section>`
           : (PROS_API && H.prospector ? `<section class="stage s-prospect" id="hpros"><div class="stage-panel" style="cursor:default;justify-content:center"><h2>Prospector</h2></div>
               <div class="rows"><div class="tool hpros" id="hprosrow"><span class="tool-ic">PR</span><span><span class="tool-name" style="font-size:17px">Today's leads</span><span class="tool-blurb" id="hprosnote">Checking...</span></span>
