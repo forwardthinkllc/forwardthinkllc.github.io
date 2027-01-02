@@ -4188,7 +4188,7 @@ async function paneTabShot(pane, TEAM_ONLY){      // TEAM_ONLY: the Coaching vie
   async function team(){
     if (!S.manager) return;
     let T; try { T = await api("/api/shot/team"); } catch(e){ return; }
-    if (!T.team.length){ if (TEAM_ONLY) pane.appendChild(h(`<div class="card muted">Nobody on your team has Call Your Shot yet. It is switched on by team under Admin, People & teams.</div>`).firstElementChild); return; }
+    if (!T.team.length){ if (TEAM_ONLY) pane.appendChild(h(`<div class="card muted">Nobody on your team has Call Your Shot yet. It is switched on by team under Settings, People and Teams.</div>`).firstElementChild); return; }
     const m = T.math;
     // The number and the deal size behind it (Kevin, 2026-12-30). An older server sends no rates: then it is the number alone.
     const RT = T.rates, takes = (n, z) => { const d = Math.ceil(n / z), b = Math.ceil(d / RT.bp_to_deal - 1e-9), c = Math.ceil(b / RT.dc_to_bp - 1e-9); return {d, b, c}; };
@@ -5349,7 +5349,7 @@ async function planPdf(id, account, teamQ){
 async function drawPlanReports(box, teamQ){
   let D;
   try { D = await api("/api/da/planmapper" + (teamQ ? "?team=" + teamQ : "")); }
-  catch(e){ if (e.message === "signed out") return; box.replaceChildren(h(`<div class="card muted">${/not found/i.test(e.message) ? "Plan Mapper reports turn on with the next server restart." : esc(e.message)}</div>`)); return; }
+  catch(e){ if (e.message === "signed out") return; box.replaceChildren(h(`<div class="card muted">${/not found/i.test(e.message) ? "Plan Mapper turns on with the next server restart." : esc(e.message)}</div>`)); return; }
   const reps = []; D.reports.forEach(r => { let g = reps.find(x => x.id === r.rep_id); if (!g) reps.push(g = {id: r.rep_id, name: r.rep, rows: []}); g.rows.push(r); });
   reps.sort((a, b) => a.name.localeCompare(b.name));
   box.replaceChildren(h(`<div class="stack" style="gap:14px">
@@ -5412,7 +5412,7 @@ async function paneEffort(pane){
       <div class="faint" style="font-size:13px">${what}</div></div>`;
   const any = E.effort.team.year.dcs != null || E.effort.team.year.calls != null || E.effort.team.year.touches != null;
   pane.replaceChildren(h(`
-    <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">Sources and effort</h2>
+    <div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">Sources and Effort</h2>
         <div class="muted" style="font-size:15px;line-height:1.5">Where discovery calls came from, and what it took to book one.</div></div>
       <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end">${teamPicker(T)}<div><label for="efy">Year</label><select id="efy" style="width:auto">${E.years.map(y => `<option${y === E.year ? " selected" : ""}>${y}</option>`).join("")}</select></div></div></div>
     <div class="card stack" style="gap:14px"><div><div style="font-weight:800;font-size:18px">How Discovery Calls Were Booked, ${E.year}</div>
@@ -5462,7 +5462,7 @@ async function panePending(pane){
   try { S = await api("/api/da/pending"); }
   catch(e){ if (e.message === "signed out") throw e;
     if (!/not found/i.test(e.message)) throw e;
-    pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The practice server doesn't have these lists yet. ${ME.super_admin ? "Restart it from Admin, People &amp; teams, then come back to this page." : "They will be here after its next restart."}</div>`)); return; }
+    pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The practice server doesn't have these lists yet. ${ME.super_admin ? "Restart it from Settings, People and Teams, then come back to this page." : "They will be here after its next restart."}</div>`)); return; }
   pane.replaceChildren(h(`<div class="muted" style="font-size:15px;line-height:1.5;max-width:680px">These lists run the two pending slides on the office TV. The TV picks up a change within a minute. Totals are worked out for you.</div>`));
   const boxes = {}, open = [];
   // The same steps as the slide: amber from 7 days, pink from 10, red from 14.
@@ -5619,7 +5619,7 @@ async function paneBlast(pane){
   let S;
   try { S = await api("/api/da/blast"); }
   catch(e){ if (e.message === "signed out" || !/not found/i.test(e.message)) throw e;
-    pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The practice server doesn't have Sales Blast yet. ${ME.super_admin ? "Restart it from Admin, People &amp; teams, then come back to this page." : "It will be here after its next restart."}</div>`)); return; }
+    pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The practice server doesn't have Sales Blast yet. ${ME.super_admin ? "Restart it from Settings, People and Teams, then come back to this page." : "It will be here after its next restart."}</div>`)); return; }
   pane.replaceChildren(h(`<div class="muted" style="font-size:15px;line-height:1.5;max-width:680px">A new sale interrupts the office TV for 30 seconds, with the alert and music, then repeats every 10 minutes with quiet music through the end of the next day. It doesn't change the weekly numbers or the scoreboard.</div>
     <section class="card stack" style="gap:14px" id="bl-new"><h2 style="margin:0;font-size:20px;font-weight:800">New sale</h2></section>
     <section class="card stack" style="gap:10px;display:none" id="bl-show"><div class="between" style="gap:12px;align-items:center"><div><strong style="font-size:17px">Preview</strong><div class="muted" id="bl-psay" role="status" style="font-size:14px"></div></div><button type="button" class="btn ghost small" id="bl-pclose" style="width:auto;min-height:44px">Close preview</button></div>
@@ -6438,7 +6438,7 @@ async function paneNewBpa(pane){
   if (!uid){
     const d = await api("/api/admin/newbpa");
     pane.replaceChildren(h(`<div class="stack" style="gap:6px"><h2 style="margin:0;font-size:24px;font-weight:800">New BPA Training</h2>
-        <div class="muted" style="font-size:15px;line-height:1.5">Everyone with Earn the 305 switched on. Open a rep to see each training, the sessions behind it, and to make a coaching summary. Switch it on or off under People & teams.</div></div>
+        <div class="muted" style="font-size:15px;line-height:1.5">Everyone with Earn the 305 switched on. Open a rep to see each training, the sessions behind it, and to make a coaching summary. Switch it on or off under Settings, People and Teams.</div></div>
       ${d.reps.length ? d.reps.map(r => `<button type="button" class="card" data-rep="${r.id}" style="text-align:left;width:100%;cursor:pointer;display:block">
           <div class="between" style="gap:10px;flex-wrap:wrap"><div><div style="font-size:18px;font-weight:800">${esc(r.name)}</div>
             <div class="muted" style="font-size:13px">${esc(r.team_code || "")}${r.since ? " · in training since " + esc(fmtDate(r.since)) : ""}${r.last ? " · last activity " + esc(fmtDate(r.last)) : " · no activity yet"}</div></div>
@@ -8282,7 +8282,7 @@ let SIGN_OPEN = false;      // Targets stay folded until asked for, and stay ope
 async function paneSignage(pane){
   let D; SIGN_OPEN = false;
   try { D = await api("/api/admin/signage"); }
-  catch(e){ if (e.message === "signed out") throw e; pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The practice server doesn't have Digital Signage yet. Restart it from Admin, People &amp; teams, then come back to this page.</div>`)); return; }
+  catch(e){ if (e.message === "signed out") throw e; pane.replaceChildren(h(`<div class="card" style="font-size:15px;line-height:1.5">The practice server doesn't have Digital Signage yet. Restart it from Settings, People and Teams, then come back to this page.</div>`)); return; }
   const send = async (id, body, say) => { try { D = await api(`/api/admin/signage/${id}`, {method: "PUT", body}); draw(); } catch(e){ if (e.message !== "signed out") say.textContent = "That didn't save: " + e.message; } };
   const draw = () => {
     pane.replaceChildren(h(`<div class="muted" style="font-size:15px;line-height:1.5;max-width:640px">What the office TV shows. The TV follows a change here within a minute. Only you can see this page.</div>`));
@@ -8394,7 +8394,7 @@ function signScoreboard(box, it, save, reload){
       ${line("Touches per workday", G.now, "Change it below")}
       ${line("Discovery calls", T.dc_month + " a month", '<span class="muted">Set by your rule</span>')}
       ${line("BPs", T.bp_month + " a month", '<span class="muted">Set by your rule</span>')}
-      ${line(`Office EEs, ${T.year}`, T.office_ees ? Number(T.office_ees).toLocaleString() : "Not set", '<a href="#/admin/office">Office budget</a>')}
+      ${line(`Office EEs, ${T.year}`, T.office_ees ? Number(T.office_ees).toLocaleString() : "Not set", '<a href="#/admin/office">Office Budget</a>')}
       ${T.goals.map(g => line(`${esc(g.name)}, ${T.year} EEs`, g.ees || "Not set", '<a href="#/admin/shot">Call Your Shot</a>')).join("")}</tbody></table></div>
       ${none.length ? `<div style="font-size:14px;line-height:1.5;margin-top:8px;color:var(--amber-t);font-weight:600">No EE goal yet for ${none.join(", ")}, so the board can't show EE pace there.</div>` : ""}</div>
     <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div><label for="sgn">Touches per workday</label><input id="sgn" inputmode="numeric" value="${G.now}" style="width:110px"></div>
