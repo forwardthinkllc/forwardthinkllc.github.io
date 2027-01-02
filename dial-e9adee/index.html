@@ -5890,8 +5890,22 @@ function needRowHtml(r, withName, acts){
     <span class="pill" style="${PILL[r.level === "fix" ? "red" : "amber"]};min-width:64px;text-align:center">${esc(r.tag)}</span>
     <div style="flex:1;min-width:200px"><div style="font-size:15px;line-height:1.35">${withName ? `<strong>${esc(r.who)}</strong> ${esc(r.text)}` : `<strong>${esc(r.text.charAt(0).toUpperCase() + r.text.slice(1))}</strong>`}</div>
       <div class="muted" style="font-size:13px;line-height:1.4">${esc(r.detail)}${said ? ` <span style="color:var(--text);font-weight:600">${esc(said)}</span>` : ""}</div></div>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost small" data-goto="${esc(r.go.hash)}">${esc(r.go.label)}</button>${answers}</div></div>`;
+    <div class="row" style="gap:8px;flex-wrap:wrap">${r.upload ? `<label class="btn small" style="width:auto;display:inline-flex;align-items:center;cursor:pointer;white-space:nowrap">Upload the Picture<input type="file" accept="image/png" data-tpic="${r.upload}" data-name="${esc(r.who)}" style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ""}<button type="button" class="btn ghost small" data-goto="${esc(r.go.hash)}">${esc(r.go.label)}</button>${answers}</div>${r.upload ? `<div data-tpicmsg role="status" class="muted" style="flex:1 1 100%;font-size:13.5px"></div>` : ""}</div>`;
 }
+// The portrait task on Today (Kevin, 2027-01-01): a newly activated seller has no picture for the TV, and the row carries the
+// upload itself. It is the same upload as Digital Signage and People and Teams, so the same file is needed: a finished cut-out.
+document.addEventListener("change", async ev => {
+  const inp = ev.target; if (!inp.matches || !inp.matches("[data-tpic]")) return;
+  const f = inp.files[0], row = inp.closest("[data-flagrow]"), out = row && row.querySelector("[data-tpicmsg]"), say = t => { if (out) out.textContent = t; };
+  if (!f) return;
+  if (f.size > 10e6){ say("Keep the picture under 10 MB."); inp.value = ""; return; }
+  say(`Sending ${inp.dataset.name}'s picture...`);
+  try {
+    const png = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = () => no(Error("That file could not be read.")); fr.readAsDataURL(f); });
+    await api("/api/admin/signage/portrait", {method: "POST", body: {user_id: +inp.dataset.tpic, kind: "all", png}});
+    if (row) row.replaceChildren(h(`<div style="font-size:15px;padding:2px 0"><strong>${esc(inp.dataset.name)}</strong>'s picture is added. The TV picks it up within about a minute.</div>`).firstElementChild);
+  } catch(e){ if (e.message !== "signed out") say("That didn't save: " + e.message + " The TV needs a PNG with a transparent background, upright, 1122 by 1402."); inp.value = ""; }
+});
 // Ignore and Discuss with BPA, on the Today page and on a rep's Needs You (the same flags, so one answer clears both).
 // The row is replaced by one line saying what happened, with Undo. moved(level, -1 or 1) lets the page keep its counts.
 function wireFlagAnswers(root, FLAGS, moved){
@@ -7109,6 +7123,10 @@ async function panePeople(pane){
   const q = T.q ? "?" + T.q : "";
   const [cap, users] = await Promise.all([api("/api/admin/capacity" + q), api("/api/admin/users" + q)]);
   const ALL = SUPER && sel === "all";
+  // A portrait for the TV, added from the person's own row (Kevin, 2027-01-01): the same upload as Digital Signage, for a rep
+  // whose picture is not part of the approved artwork. Usually that is the new hire with Earn the 305 on. Super admin only.
+  const PICS = {};
+  if (SUPER){ try { ((((await api("/api/admin/signage")).items || []).find(i => i.id === "social") || {}).reps || []).forEach(r => { PICS[r.id] = r; }); } catch(e){ if (e.message === "signed out") throw e; } }
   // Disabled people sit in their own list at the bottom and are left out of progress, usage and reports until enabled again.
   const live = users.filter(u => u.status !== "disabled"), gone = users.filter(u => u.status === "disabled");
   const teamOpts = chosen => teams.map(t => `<option value="${t.id}"${String(t.id)===String(chosen)?" selected":""}>${esc(t.code)} · ${esc(t.name)}</option>`).join("");
@@ -7166,6 +7184,7 @@ async function panePeople(pane){
         <td><div class="row" style="gap:6px;justify-content:flex-end">
           ${u.status==="active" && u.role==="rep" && !u.super_admin && !u.earn305 && !u.da ? `<button class="btn ghost small" type="button" data-pov="${u.id}" data-on="${u.prospector_override ? 1 : 0}" data-name="${esc(u.name)}" title="Opens Prospector for this rep without a practice run. Ends at midnight." style="${u.prospector_override ? "border-color:#E6217A;color:#E6217A;font-weight:800" : ""}">${u.prospector_override ? "Prospector open today · Undo" : "Open Prospector today"}</button>` : ""}
           ${u.status==="active" && u.role==="rep" && !u.super_admin && !u.da ? `<button class="btn ghost small" type="button" data-earn="${u.id}" data-on="${u.earn305 ? 1 : 0}" data-name="${esc(u.name)}" title="New BPA Training, switched on for this person only. Stays on until you switch it off." style="white-space:nowrap;${u.earn305 ? "border-color:#1F51FF;color:#1F51FF;font-weight:800" : ""}">${u.earn305 ? "Earn the 305: on" : "Earn the 305: off"}</button>` : ""}
+          ${u.status==="active" && PICS[u.id] && !PICS[u.id].fixed ? `<label class="btn ghost small" title="A PNG with a transparent background, upright, like the others (1122 by 1402). It is used on every TV screen." style="width:auto;display:inline-flex;align-items:center;cursor:pointer;white-space:nowrap${PICS[u.id].portrait ? "" : ";border-color:var(--amber-t);color:var(--amber-t);font-weight:800"}">${PICS[u.id].portrait ? "Replace the Portrait" : "Add a Portrait"}<input type="file" accept="image/png" data-ppic="${u.id}" data-name="${esc(u.name)}" style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ""}
           ${u.status==="active" && u.id!==ME.id ? `<button class="btn danger small" type="button" data-act="disable" data-id="${u.id}">Disable</button>` : ""}
           ${u.status!=="disabled" && u.id!==ME.id ? `<button class="btn ghost small" type="button" data-reset="${u.id}" data-name="${esc(u.name)}">Reset password</button>` : ""}
           ${SUPER && u.status==="disabled" ? `<button class="btn ghost small" type="button" data-act="enable" data-id="${u.id}">Enable</button>` : ""}
@@ -7242,6 +7261,17 @@ async function panePeople(pane){
     if (out){ out.replaceChildren(h(`<div class="note">${esc(note)}</div>`)); out.scrollIntoView({behavior: "smooth", block: "center"}); }
   });
   // "Earn the 305" (New BPA Training) for one person. Stays on until switched off.
+  pane.querySelectorAll("[data-ppic]").forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0], out = document.getElementById("linkout"), say = t => { if (out){ out.classList.remove("hidden"); out.textContent = t; out.scrollIntoView({block: "nearest"}); } };
+    if (!f) return;
+    if (f.size > 10e6){ say("Keep the portrait under 10 MB."); inp.value = ""; return; }
+    say(`Sending ${inp.dataset.name}'s portrait...`);
+    try {
+      const png = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = () => no(Error("That file could not be read.")); fr.readAsDataURL(f); });
+      await api("/api/admin/signage/portrait", {method: "POST", body: {user_id: +inp.dataset.ppic, kind: "all", png}});
+      await panePeople(pane); const o = document.getElementById("linkout"); if (o){ o.classList.remove("hidden"); o.textContent = `${inp.dataset.name}'s portrait is added. The TV picks it up within about a minute.`; }
+    } catch(e){ if (e.message !== "signed out") say("That didn't save: " + e.message + " A portrait is a PNG with a transparent background, upright, 1122 by 1402."); inp.value = ""; }
+  });
   pane.querySelectorAll("[data-earn]").forEach(b => b.onclick = async () => {
     const on = b.dataset.on !== "1", out = document.getElementById("linkout");
     b.disabled = true;
