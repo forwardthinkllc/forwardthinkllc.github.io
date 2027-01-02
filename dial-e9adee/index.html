@@ -6540,7 +6540,16 @@ function fbAccount(a, rules){
         <b style="position:absolute;top:-3px;bottom:-3px;width:2px;left:${rules.window[0] * 100 / 60}%;background:var(--text);opacity:.5"></b><b style="position:absolute;top:-3px;bottom:-3px;width:2px;left:${rules.window[1] * 100 / 60}%;background:var(--text);opacity:.5"></b></div>
       <div class="between muted" style="font-size:12px;margin-top:3px"><span>Day ${a.days} since the discovery call${a.dc ? ` (${esc(fbDay(a.dc))})` : ""}</span><span>${rules.window[0]} · ${rules.window[1]}</span></div></div>`}
     <div class="row" style="gap:6px;flex-wrap:wrap">${chips.map(([t, c]) => fbPill(t, c)).join("")}</div>
-    <div style="font-size:14.5px;line-height:1.5"><span class="muted" style="font-size:12px;font-weight:800">READ</span> ${esc(a.read || "")}<br><span class="muted" style="font-size:12px;font-weight:800">ASK</span> ${esc(a.ask || "")}</div></div>`;
+    <div style="font-size:14.5px;line-height:1.5"><span class="muted" style="font-size:12px;font-weight:800">READ</span> ${esc(a.read || "")}<br><span class="muted" style="font-size:12px;font-weight:800">ASK</span> ${esc(a.ask || "")}</div>
+    ${a.can_read ? `<div data-dealread="${esc(a.akey)}" style="border-top:1px solid var(--line);padding-top:8px">${a.deal_read ? fbDealRead(a.deal_read) : `<span class="muted" style="font-size:13.5px">Reading the forms...</span>`}</div>` : ""}</div>`;
+}
+// The Deal Read (Kevin, 2027-01-01): the one part a model writes, from what the rep put on the forms. It is kept on the server
+// until the forms or the account's standing change, so a page mostly just shows it.
+function fbDealRead(r){
+  const list = (t, xs) => xs && xs.length ? `<div style="margin-top:4px"><span class="muted" style="font-size:12px;font-weight:800">${t}</span><ul style="margin:2px 0 0;padding-left:18px;font-size:14px;line-height:1.5">${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+  return `<div style="font-weight:800;font-size:14px">Deal Read <span class="faint" style="font-weight:600;font-size:12.5px">written by Claude from the forms on file</span></div>
+    ${r.read ? `<div style="font-size:14.5px;line-height:1.5;margin-top:2px">${esc(r.read)}</div>` : ""}${list("KNOWN", r.known)}${list("MISSING", r.missing)}
+    ${r.ask ? `<div style="font-size:14.5px;line-height:1.5;margin-top:4px"><span class="muted" style="font-size:12px;font-weight:800">ASK</span> ${esc(r.ask)}</div>` : ""}`;
 }
 async function panePipeline(pane){
   const X = await fbReps(pane, "pipeline"); if (!X) return;
@@ -6552,8 +6561,13 @@ async function panePipeline(pane){
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px">${fbTile("No Next Step", c.no_next, c.no_next ? "red-t" : "")}${fbTile("BP Past " + P.rules.bp_days + " Days", c.bp_late, c.bp_late ? "red-t" : "", "of " + c.bp_open + " open")}${fbTile("Past " + P.rules.window[1] + " Days", c.past, c.past ? "red-t" : "")}${fbTile(P.rules.window[0] + 1 + " to " + P.rules.window[1], c.window, c.window ? "amber-t" : "")}${fbTile("Avg Days to BP", c.avg_bp, c.avg_bp != null && c.avg_bp > P.rules.bp_days ? "amber-t" : "", c.collected ? c.collected + " collected" + (c.lost ? ", " + c.lost + " lost" : "") : "none collected yet")}</div>
       <div class="muted" style="font-size:13.5px;line-height:1.5">Discovery to decision should take ${P.rules.window[0]} to ${P.rules.window[1]} days, with the business profile in hand inside ${P.rules.bp_days}. A next step is the check mark on the Pending BPs list.</div></div>
     ${P.accounts.length ? P.accounts.map(a => fbAccount(a, P.rules)).join("") : `<div class="card muted" style="font-size:15px">${esc(X.rep.first)} has nothing in process: no open business profile, no pending decision and no open account in the portal.</div>`}
-    <div class="faint" style="font-size:13px;line-height:1.5">Read and Ask are worked out from the dates and what is on file. They are prompts for the conversation, not findings. Only managers see this page.</div></div>`));
+    <div class="faint" style="font-size:13px;line-height:1.5">Read and Ask are worked out from the dates and what is on file. A Deal Read is written by Claude from the rep's forms. Both are prompts for the conversation, not findings. Only managers see this page.</div></div>`));
   X.wire();
+  for (const a of P.accounts.filter(a => a.can_read && !a.deal_read)){      // one at a time: each is a request to the model the first time
+    const box = pane.querySelector(`[data-dealread="${CSS.escape(a.akey)}"]`); if (!box || !pane.isConnected) break;
+    try { const r = await api("/api/admin/feedback/read", {method: "POST", body: {rep: X.rep.id, akey: a.akey}}); if (box.isConnected) box.innerHTML = fbDealRead(r); }
+    catch(e){ if (e.message === "signed out") return; if (box.isConnected) box.innerHTML = `<span class="muted" style="font-size:13.5px">${esc(/not found/i.test(e.message) ? "The Deal Read turns on with the next server restart." : e.message)}</span>`; }
+  }
 }
 async function paneOne(pane){
   const X = await fbReps(pane, "one"); if (!X) return;
