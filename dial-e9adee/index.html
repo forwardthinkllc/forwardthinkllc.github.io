@@ -89,6 +89,7 @@ label{font-size:13px;font-weight:600;color:var(--text2);display:block;margin-bot
 .sbask{flex-basis:100%;border:2px solid var(--red-line);background:var(--red-bg);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.5}
 .subtabs{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 12px}.subtabs button{height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--line2);background:var(--surface);color:var(--muted);font-weight:700;font-size:14px}.subtabs button[aria-current="page"]{background:var(--surface2);color:var(--text);border-color:var(--text)}
 .sbar .sh{display:none}
+@media (max-width:600px){.sbar.hot{gap:6px 7px;padding-left:10px}.sbar.hot .sm{gap:4px}.sbar.hot .srs{padding:0 8px}}
 @media (max-width:600px){.sbar{gap:6px 12px;padding:6px 6px 6px 12px;flex-wrap:nowrap}.sbar .sm{flex-direction:row;gap:5px;align-items:baseline}.sbar .sl{font-size:12px}.sbar .sv{font-size:14px;gap:0}
   .sbar .sdots,.sbar .strack,.sbar .sup,.sbar .lg{display:none}.sbar .sh{display:inline}.sbar .srs{margin-left:auto;height:36px;padding:0 10px;font-size:13px}.sbar .sbask{position:absolute;left:0;right:0;top:100%;margin-top:6px}.sbar{position:sticky}}
 .anav .acaret{font-size:11px;opacity:.75}.anav .ahere{font-weight:600;opacity:.9}
@@ -2436,12 +2437,16 @@ async function statusBar(navEl){
   async function draw(){
     if (!el.isConnected){ clearInterval(SBAR_TIMER); return; }
     if (busy) return;
-    const [cap, voice, srv] = await Promise.all([api("/api/admin/capacity?team=all").catch(() => null), api("/api/admin/voice-usage").catch(() => null), api("/api/admin/server", {noAuthRedirect: true}).catch(() => null)]);
+    const [cap, voice, srv, H] = await Promise.all([api("/api/admin/capacity?team=all").catch(() => null), api("/api/admin/voice-usage").catch(() => null), api("/api/admin/server", {noAuthRedirect: true}).catch(() => null), api("/api/admin/health").catch(() => null)]);
     if (!el.isConnected || busy) return;
     if (!srv){ el.innerHTML = `<div class="sm"><span class="sl">Practice server</span><span class="sv" style="color:var(--red-t)">Can't reach it</span></div><span class="sup" style="display:block">If it crashed, the Mac brings it back in a few seconds.</span>`; return; }
     const pools = (cap && cap.pools) || {}, live = srv.live || [];
     const tone = voice && voice.pct >= 90 ? "red" : voice && (voice.pct >= 70 || voice.projected_pct >= 100) ? "amber" : "aqua";
-    el.innerHTML = `${pools.mac ? `<div class="sm"><span class="sl">Mac<span class="lg"> seats</span></span><span class="sv">${dots(pools.mac)}</span></div>` : ""}
+    // System Health on the bar (Kevin, 2027-01-01): the dot and the tint are its color; tapping it opens the full page.
+    el.style.borderColor = H && H.color === "red" ? "var(--red-line)" : H && H.color === "amber" ? "var(--amber-t)" : ""; el.style.background = H && H.color === "red" ? "var(--red-bg)" : H && H.color === "amber" ? "var(--amber-bg)" : "";
+    el.classList.toggle("hot", !!H && H.color !== "green");
+    const mark = document.querySelector('.amenu [data-go="health"]'); if (mark) mark.innerHTML = "System Health" + (H && H.color !== "green" ? ` <span class="pill" style="${PILL[H.color === "red" ? "red" : "amber"]};margin-left:6px">${H.count}</span>` : "");
+    el.innerHTML = `${H ? `<a class="sm shealth" href="#/admin/health" aria-label="System Health: ${esc(H.label)}" title="System Health: ${esc(H.label)}" style="text-decoration:none;display:flex;flex-direction:row;align-items:center;gap:6px;font-weight:800;white-space:nowrap;color:${HC[H.color]}">${hDot(H.color, 12)}<span class="lg">${esc(H.label)}</span>${H.color !== "green" ? `<span class="sh">${H.count}</span>` : ""}</a>` : ""}${pools.mac ? `<div class="sm"><span class="sl">Mac<span class="lg"> seats</span></span><span class="sv">${dots(pools.mac)}</span></div>` : ""}
       ${pools.cloud && cap.cloud_on ? `<div class="sm"><span class="sl">Cartesia<span class="lg"> seats</span></span><span class="sv">${dots(pools.cloud)}</span></div>` : ""}
       ${voice && voice.configured && voice.plan_credits ? `<div class="sm"><span class="sl">Voice<span class="lg"> used this month</span></span><span class="sv"><span class="strack" role="progressbar" aria-label="Voice credits used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, voice.pct)}"><i style="width:${Math.min(100, voice.pct)}%;background:var(--${tone === "aqua" ? "aqua" : tone})"></i></span><span style="color:${tone === "aqua" ? "inherit" : `var(--${tone}-t)`}">${voice.pct}%</span></span></div>` : ""}
       ${cap && cap.mac_ok === false ? `<div class="sm"><span class="sl">Mac</span><span class="sv" style="color:var(--amber-t);font-size:13px">${esc(cap.mac_reason || "Under load")}</span></div>` : ""}
@@ -6641,6 +6646,49 @@ async function paneRepSum(pane){
   }
   await load();
 }
+// ======================================================================= System Health (Kevin, 2027-01-01): super admin only
+// One answer from the server (server/syshealth.py), shown three ways: the color on the usage bar, a banner on Today only when
+// something is broken, and the full page under Settings. An older server has no answer: nothing is shown, nothing breaks.
+const HC = {green: "var(--green-t)", amber: "#B97F00", red: "var(--red-t)", grey: "var(--line2)"};
+const hDot = (c, s) => `<i aria-hidden="true" style="display:inline-block;width:${s || 10}px;height:${s || 10}px;border-radius:50%;background:${HC[c] || HC.grey};flex:none"></i>`;
+const healthGet = () => api("/api/admin/health").catch(e => { if (e.message === "signed out") throw e; return null; });
+// What to do, for a problem a restart does not fix.
+const HEALTH_STEPS = "On the Mac, open the server's settings file (.env in the dial-practice folder). Check NET_MAIL_USER is the mailbox address and paste a fresh Gmail app password into NET_MAIL_APP_PASSWORD. Save, then tap Restart Server.";
+function healthItem(p){
+  return `<div style="border-top:1px solid var(--red-line);padding:9px 0"><div style="font-weight:800">${esc(p.name)}</div><div style="font-size:14px;line-height:1.45">${esc(p.what)}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">${p.action === "restart" ? `<button type="button" class="btn ghost small" data-hrestart style="width:auto;background:var(--surface)">Restart Server</button>` : p.action === "steps" ? `<button type="button" class="btn ghost small" data-hsteps style="width:auto;background:var(--surface)">What to Do</button>` : `<a class="btn ghost small" href="#/admin/health" style="width:auto;background:var(--surface);text-decoration:none">Full Details</a>`}<span class="muted" style="font-size:13px">${esc(p.do || "")}</span></div>
+    <div data-hstepsout class="hidden" style="font-size:13.5px;line-height:1.5;margin-top:6px">${esc(HEALTH_STEPS)}</div></div>`;
+}
+function healthWire(root){
+  root.querySelectorAll("[data-hrestart]").forEach(b => b.onclick = () => { const r = document.getElementById("sbrs"); if (r){ r.scrollIntoView({block: "center"}); r.click(); } });
+  root.querySelectorAll("[data-hsteps]").forEach(b => b.onclick = () => b.closest("div").parentNode.querySelector("[data-hstepsout]").classList.toggle("hidden"));
+}
+// The banner on Today: only what is broken. Nothing at all on a normal day.
+async function healthBanner(pane){
+  if (!ME.super_admin) return;
+  const H = await healthGet(); if (!H || !H.problems.length || !pane.isConnected) return;
+  const old = document.getElementById("hbanner"); if (old) old.remove();
+  const el = h(`<div class="card stack" id="hbanner" style="gap:4px;border-color:var(--red-line);background:var(--red-bg);margin-bottom:14px"><div class="between" style="gap:10px;align-items:center"><div class="row" style="gap:8px;align-items:center">${hDot("red", 11)}<div style="font-weight:800;font-size:17px">System Health · ${H.problems.length} to Address</div></div>
+      <a class="btn ghost small" href="#/admin/health" style="width:auto;background:var(--surface);text-decoration:none">Full Details</a></div>${H.problems.map(healthItem).join("")}</div>`).firstElementChild;
+  pane.before(el); healthWire(el);
+}
+async function paneHealth(pane){
+  const H = await healthGet();
+  if (!H){ pane.replaceChildren(h(`<div class="card muted" style="font-size:15px">System Health turns on with the next server restart.</div>`)); return; }
+  const when = t => t ? new Date(t).toLocaleString(undefined, {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
+  const bad = H.pieces.filter(p => !p.ok);
+  pane.replaceChildren(h(`<div class="stack" style="gap:12px">
+    <div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">System Health</h2><div class="muted" style="font-size:15px">What is running, and what is not. Checked ${esc(when(H.checked))}.</div></div>
+    <div class="card stack" style="gap:0"><div class="between" style="gap:10px;align-items:center;padding-bottom:8px"><div style="font-weight:800;font-size:17px">Right Now</div><span class="pill" style="${PILL[H.color === "red" ? "red" : H.color === "amber" ? "amber" : "green"]}">${esc(H.label)}</span></div>
+      ${H.now.map(l => `<div class="row" style="gap:10px;align-items:flex-start;border-top:1px solid var(--line);padding:9px 0;flex-wrap:nowrap"><span style="padding-top:5px">${hDot(l.color)}</span><div style="min-width:0;flex:1"><div style="font-weight:800">${esc(l.name)}</div><div class="muted" style="font-size:13.5px;line-height:1.45">${esc(l.text)}</div>${l.do ? `<div style="font-size:13.5px;font-weight:700;color:${l.color === "red" ? "var(--red-t)" : "var(--text)"};margin-top:2px">${esc(l.do)}</div>` : ""}</div></div>`).join("")}</div>
+    <div class="card stack" style="gap:8px"><div><div style="font-weight:800;font-size:17px">Every Piece</div><div class="muted" style="font-size:13.5px">As loaded at the last start. A piece that failed says so here, not just in the log.</div></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${bad.length ? H.pieces.map(p => `<span class="pill" style="${PILL[p.ok ? "green" : "red"]}"${p.why ? ` title="${esc(p.why)}"` : ""}>${esc(p.name)}</span>`).join("") : `<span class="pill" style="${PILL.green}">All ${H.pieces.length} Loaded</span>`}</div>
+      ${bad.map(p => `<div style="font-size:13.5px"><strong>${esc(p.name)}</strong> <span class="muted">${esc(p.why || "")}</span></div>`).join("")}</div>
+    <div class="card stack" style="gap:0"><div class="between" style="gap:10px;align-items:baseline;padding-bottom:6px"><div style="font-weight:800;font-size:17px">Recent Errors</div><span class="muted" style="font-size:13px">last ${H.keep_days} days</span></div>
+      ${H.errors.length ? H.errors.map(e => `<details style="border-top:1px solid var(--line);padding:8px 0"><summary style="cursor:pointer;list-style:none"><strong>${esc(when(e.at))}</strong>${e.n > 1 ? ` <span class="pill" style="${PILL.red}">${e.n} times</span>` : ""}<div class="muted" style="font-size:13.5px;line-height:1.45">${esc(e.plain)}</div></summary><div class="mono" style="font-size:12.5px;line-height:1.45;margin-top:6px;word-break:break-word;background:var(--surface2);border-radius:8px;padding:8px">${esc(e.line)}</div></details>`).join("") : `<div class="muted" style="font-size:14.5px;border-top:1px solid var(--line);padding-top:8px">None.</div>`}
+      ${H.errors.length ? `<div class="faint" style="font-size:12.5px;padding-top:6px">Tap a line for the technical wording, for when you send it to Claude.</div>` : ""}</div>
+    <div class="card" style="background:var(--surface2)"><div style="font-weight:800;font-size:15px">What It Can't See</div><div class="muted" style="font-size:13.5px;line-height:1.5;margin-top:4px">If the Mac itself is off, this page can't load to tell you. That is what the Outage Alert is for: it is the one check that runs from outside.</div></div></div>`));
+}
 function adminNav(entries, current, hashFor){
   const nav = h(`<nav class="anav" aria-label="Coaching sections">${entries.map(e => {
     if (!e.items) return `<div class="ai"><button type="button" data-go="${e.id}" aria-current="${e.id === current ? "page" : "false"}">${esc(e.label)}</button></div>`;
@@ -6662,7 +6710,7 @@ async function renderAdminPage(section, tab){
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
   const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}, {id: "scenarios", label: "Scenario Bank"}, {id: "blitz", label: "Prospecting Blitz"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}, {id: "daily", label: "Daily Tracker"}] : []);
-  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "talks", "assessments", "archive", "research", "reports", "planmap", "people", "scenarios", "blitz", "pipeline", "one", "repsum"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort", "daily", "daacc"] : []);
+  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "talks", "assessments", "archive", "research", "reports", "planmap", "people", "scenarios", "blitz", "pipeline", "one", "repsum"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort", "daily", "daacc", "health"] : []);
   // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
   // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
   const CLASSIC = false;      // the classic menu is retired (Kevin, 2027-01-01): one menu, one home for each page
@@ -6699,7 +6747,7 @@ async function renderAdminPage(section, tab){
     menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"}].concat(SA ? [{id: "weekly", label: "Numbers"}] : [], [{id: "assessments", label: "Accounts"}, {id: "events", label: "Events"}], SA ? [{id: "signage", label: "TV"}] : [],
       [{id: "rpt", label: "Reports", cls: "adrop", items: [{id: "bypractice", label: "Practice"}, {id: "repsum", label: "Rep Summary"}, {id: "blitz", label: "Prospecting Blitz"}, {id: "planmap", label: "Plan Mapper"}].concat(SA ? [{id: "daily", label: "Daily Tracker"}, {id: "effort", label: "Sources and Effort"}] : [])},
        {id: "fb", label: "Feedback", cls: "adrop", items: [{id: "pipeline", label: "Pipeline Review"}, {id: "one", label: "One-to-One"}]},
-       {id: "adm", label: "Settings", cls: "adrop", items: [{id: "people", label: "People and Teams"}, {id: "usage", label: "Usage and Practice Blocks"}, {id: "scenarios", label: "Scenario Bank"}]}]);
+       {id: "adm", label: "Settings", cls: "adrop", items: [{id: "people", label: "People and Teams"}, {id: "usage", label: "Usage and Practice Blocks"}, {id: "scenarios", label: "Scenario Bank"}].concat(SA ? [{id: "health", label: "System Health"}] : [])}]);
     pane.before(adminNav(menu, HOME_OF, s => `#/admin/${s}`));
     pane.previousElementSibling.classList.add("six");
   }
@@ -6720,12 +6768,13 @@ async function renderAdminPage(section, tab){
   }
   document.getElementById("coachmenu").onclick = () => { store.set("dial_coach_classic", CLASSIC ? "0" : "1"); if (CLASSIC && ["usage"].includes(section)) go("#/admin/today"); else renderHome(); };
   if (section === "bypractice") return fill(pane, () => panePracticeDash(pane, avail));
-  if (section === "today") return fill(pane, () => paneToday(pane));
+  if (section === "today"){ healthBanner(pane).catch(() => {}); return fill(pane, () => paneToday(pane)); }      // the banner does not wait on, or depend on, the rest of Today
   if (section === "usage") return fill(pane, () => paneUsage(pane));
   if (section === "binder") return fill(pane, () => paneBinder(pane));
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
   if (section === "talks") return fill(pane, () => paneTalks(pane));
   if (section === "blitz") return fill(pane, () => paneBlitzReport(pane));
+  if (section === "health") return fill(pane, () => paneHealth(pane));
   if (section === "pipeline") return fill(pane, () => panePipeline(pane));
   if (section === "one") return fill(pane, () => paneOne(pane));
   if (section === "repsum") return fill(pane, () => paneRepSum(pane));
