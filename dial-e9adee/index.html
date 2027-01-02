@@ -72,6 +72,11 @@ label{font-size:13px;font-weight:600;color:var(--text2);display:block;margin-bot
 .anav .s-earn .adot{background:#1F51FF}.anav .s-discover .adot{background:#00808B}.anav .s-value .adot{background:#FFB81C}.anav .s-close .adot{background:#6B3FBF}.anav .s-money .adot{background:#2E7D32}.anav .s-acct .adot,.anav .s-adm .adot{display:none}.anav .s-other .adot{background:var(--line2)}
 .anav.four{flex-wrap:nowrap}.anav.four .ai{flex:1 1 0;min-width:0}.anav.four .ai > button{padding:0 6px}.anav.four .adot{display:none}.anav.four .amenu{min-width:220px}.anav.four .ai:last-child .amenu{left:auto;right:0}
 .anav.four .ai > button{font-size:clamp(12px,3.4vw,14px);gap:4px}
+@media print{.anav,.ahead,.subtabs,.noprint,#coachmenu,.srvbar{display:none !important}body{background:#fff}}
+.anav.six{flex-wrap:wrap}.anav.six .ai{flex:1 1 0;min-width:0}.anav.six .ai > button{padding:0 6px;font-size:14px;gap:4px}.anav.six .adot{display:none}.anav.six .amenu{min-width:220px}
+.anav.six .agear{flex:0 0 46px}.anav.six .agear > button{font-size:19px}.anav.six .agear .amenu,.anav.six .s-fb .amenu{left:auto;right:0}.anav.six .adrop{border-left:1px solid var(--line);padding-left:6px}
+@media (max-width:820px){.anav.six .ai{flex:1 1 14%}.anav.six .ai > button{font-size:clamp(11.5px,3.1vw,14px);padding:0 2px}.anav.six .adrop{flex:1 1 34%;border-left:none;padding-left:0}.anav.six .agear{flex:0 0 46px}.anav.six .amenu{max-width:92vw}}
+@media (max-width:480px){.anav.six{gap:4px 1px;padding:4px 3px}.anav.six .ai > button{font-size:clamp(10.5px,3vw,12px);padding:0;letter-spacing:-.02em}.anav.six .adrop > button{font-size:13px;letter-spacing:0}.anav.six .adrop,.anav.six .agear{margin-top:1px}}
 .sbar{position:sticky;top:0;z-index:30;display:flex;gap:10px 22px;align-items:center;flex-wrap:wrap;background:var(--surface2);border:1px solid var(--line2);border-radius:14px;padding:10px 14px;margin-bottom:12px}
 .sbar .sm{display:flex;flex-direction:column;gap:3px}.sbar .sl{font-size:12px;font-weight:700;color:var(--muted)}.sbar .sv{font-size:15px;font-weight:800;display:flex;gap:8px;align-items:center;white-space:nowrap}
 .sbar .sdots{display:flex;gap:4px}.sbar .sdots i{width:11px;height:11px;border-radius:50%;background:var(--green)}.sbar .sdots i.u{background:var(--line2)}.sbar .sdots i.q{background:var(--amber)}
@@ -5509,7 +5514,7 @@ async function panePending(pane){
       <span style="flex:1.4 1 110px;font-size:16px;font-weight:800;white-space:nowrap;color:${color}">${esc(txt)}</span>
       ${kind === "bp" ? `<button type="button" class="btn ghost small" role="switch" aria-checked="${!!it.meeting}" aria-label="Next meeting set with ${esc(it.prospect)}" data-meet style="width:auto;min-height:44px;flex:0 0 auto;white-space:nowrap;color:${it.meeting ? "var(--green-t);border-color:var(--green-t)" : "var(--red-t)"};font-weight:800">${it.meeting ? "✓" : "✗"} Next meeting</button>` : ""}
       <span class="row" style="gap:8px;flex:0 0 auto;margin-left:auto"><button type="button" class="btn ghost small" data-edit aria-label="Edit ${esc(it.prospect)}" style="width:auto;min-height:44px">Edit</button><button type="button" class="btn ghost small" data-close aria-label="Close ${esc(it.prospect)}" style="width:auto;min-height:44px">Close</button></span></div>`).firstElementChild; };
-  const act = async (kind, id, what, name) => { try { S = await api(`/api/da/pending/${id}/${what}`, {method: "POST", body: {}}); draw(what === "close" ? `Closed ${name}. It is off the TV.` : `${name} is back on the list.`, kind, what === "close" ? {id, name} : null); }
+  const act = async (kind, id, what, name, outcome) => { try { S = await api(`/api/da/pending/${id}/${what}`, {method: "POST", body: outcome ? {outcome} : {}}); draw(what === "close" ? `Closed ${name}${outcome ? " as " + outcome : ""}. It is off the TV.` : `${name} is back on the list.`, kind, what === "close" ? {id, name} : null); }
     catch(e){ if (e.message !== "signed out") draw("That didn't save: " + e.message, kind); } };
   const draw = (msg, at, undo) => {
     for (const kind in PENDING_KINDS){
@@ -5522,7 +5527,12 @@ async function panePending(pane){
           if (meet) meet.onclick = async () => { meet.disabled = true;
             try { S = await api(`/api/da/pending/${it.id}/meeting`, {method: "PUT", body: {on: !it.meeting}}); draw(it.meeting ? `No next meeting with ${it.prospect}.` : `Next meeting set with ${it.prospect}.`, kind); boxes[kind].list.querySelector(`[data-line="${it.id}"] [data-meet]`)?.focus(); }
             catch(x){ if (x.message !== "signed out") draw("That didn't save: " + x.message, kind); } };
-          el.querySelector("[data-close]").onclick = e => { e.target.disabled = true; act(kind, it.id, "close", it.prospect); };
+          // Closing a BP asks how it ended (Kevin, 2027-01-01): Collected or Lost, one tap. A decision closes as before.
+          el.querySelector("[data-close]").onclick = e => { if (kind !== "bp" || !S.outcomes){ e.target.disabled = true; return act(kind, it.id, "close", it.prospect); }
+            const span = e.target.parentNode, was = [...span.childNodes];
+            span.replaceChildren(h(`<span class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn small" data-how="collected" style="width:auto;min-height:44px">Collected</button><button type="button" class="btn ghost small" data-how="lost" style="width:auto;min-height:44px;border-color:var(--red-line);color:var(--red-t)">Lost</button><button type="button" class="btn ghost small" data-how="" aria-label="Don't close ${esc(it.prospect)}" style="width:auto;min-height:44px">Cancel</button></span>`).firstElementChild);
+            span.querySelectorAll("[data-how]").forEach(b => b.onclick = () => { if (!b.dataset.how) return span.replaceChildren(...was); span.querySelectorAll("button").forEach(x => x.disabled = true); act(kind, it.id, "close", it.prospect, b.dataset.how); });
+            span.querySelector("[data-how]").focus(); };
           return el; }
         const f = editing.get(String(it.id)) || form(kind, it); f.dataset.id = it.id; return f; }));
       if (!L.items.length) B.list.append(h(`<div class="muted" style="font-size:15px;border-top:1px solid var(--line);padding:14px 0">${K.none}</div>`));
@@ -6477,13 +6487,149 @@ async function paneNewBpa(pane){
   });
 }
 
+// ======================================================================= Feedback (Kevin, 2027-01-01): managers only
+// Pipeline Review and the One-to-One, one rep at a time, and the Rep Summary under Reports. The server works all of it out
+// (server/feedback.py): the 30 to 45 day clock from the discovery call, the 5-day business profile target, and the next step,
+// which is the check mark on the Pending BPs list and nothing more. Nothing here shows on a rep's page or the TV.
+const FBC = {red: "background:var(--red-bg);color:var(--red-t);border:1px solid var(--red-line)", amb: "background:var(--amber-bg);color:var(--amber-t);border:1px solid var(--amber-t)",
+  grn: "background:var(--green-bg);color:var(--green-t);border:1px solid var(--green-line)", gry: ""};
+const fbPill = (t, c) => `<span class="pill" style="${FBC[c] || ""};white-space:nowrap">${esc(t)}</span>`;
+const fbDay = (iso, year) => iso ? new Date(String(iso).slice(0, 10) + "T12:00:00").toLocaleDateString(undefined, year ? {month: "short", day: "numeric", year: "numeric"} : {month: "short", day: "numeric"}) : "";
+const fbTile = (k, v, c, sub) => `<div style="background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0"><div class="muted" style="font-size:12px;font-weight:700">${esc(k)}</div><div style="font-size:21px;font-weight:800;line-height:1.2${c ? ";color:var(--" + c + ")" : ""}">${v == null ? "–" : esc(String(v))}</div>${sub ? `<div class="muted" style="font-size:12px">${esc(sub)}</div>` : ""}</div>`;
+const fbSec = t => `<div class="muted" style="font-size:12px;font-weight:800;letter-spacing:.02em;margin-top:6px">${esc(t)}</div>`;
+async function fbReps(pane, section){
+  let R;
+  try { R = (await api("/api/admin/feedback/reps")).reps; }
+  catch(e){ if (e.message === "signed out") throw e; pane.replaceChildren(h(`<div class="card muted" style="font-size:15px">${/not found/i.test(e.message) ? "Feedback turns on with the next server restart." : esc(e.message)}</div>`)); return null; }
+  if (!R.length){ pane.replaceChildren(h(`<div class="card muted" style="font-size:15px">There are no active reps to review yet.</div>`)); return null; }
+  const want = +(location.hash.split("/")[3] || store.get("dial_fb_rep") || 0), rep = R.find(r => r.id === want) || R[0];
+  store.set("dial_fb_rep", String(rep.id));
+  return {R, rep, bar: `<div class="subtabs" style="margin:0" role="tablist" aria-label="Rep">${R.map(r => `<button type="button" role="tab" data-rep="${r.id}" aria-current="${r.id === rep.id ? "page" : "false"}">${esc(r.first)}</button>`).join("")}</div>`,
+    wire: () => pane.querySelectorAll("[data-rep]").forEach(b => b.onclick = () => { if (pane.unsaved && pane.unsaved() && !confirm("Leave without saving this one-to-one?")) return; go(`#/admin/${section}/${b.dataset.rep}`); })};
+}
+function fbAccount(a, rules){
+  const pct = a.days == null ? 0 : Math.min(100, Math.round(a.days * 100 / 60)), col = {red: "var(--red-t)", amb: "#E0A21A", grn: "var(--green-t)"}[a.cls] || "var(--line2)";
+  const chips = (a.kind === "bp" ? [[a.next ? "Next step set" : "No next step", a.next ? "grn" : "red"], [`BP ${a.bp_days} day${a.bp_days === 1 ? "" : "s"} out`, a.bp_days > rules.bp_days ? "red" : "grn"]]
+    : a.kind === "decision" && a.bp_in != null ? [[`BP in ${a.bp_in} day${a.bp_in === 1 ? "" : "s"}`, a.bp_in > rules.bp_days ? "amb" : "grn"]] : []).concat(a.on_file || []);
+  return `<div class="card stack" style="gap:8px" data-acct><div class="between" style="gap:10px;align-items:flex-start"><div style="min-width:0"><div style="font-weight:800;font-size:16px">${esc(a.company)}</div>
+      <div class="muted" style="font-size:13.5px">${esc(a.stage)}${a.ees ? ` · ${a.ees} employees` : ""}</div></div>${fbPill(a.flag, a.cls)}</div>
+    ${a.days == null ? "" : `<div><div style="height:8px;border-radius:5px;background:var(--surface2);position:relative"><i style="position:absolute;left:0;top:0;bottom:0;border-radius:5px;width:${pct}%;background:${col}"></i>
+        <b style="position:absolute;top:-3px;bottom:-3px;width:2px;left:${rules.window[0] * 100 / 60}%;background:var(--text);opacity:.5"></b><b style="position:absolute;top:-3px;bottom:-3px;width:2px;left:${rules.window[1] * 100 / 60}%;background:var(--text);opacity:.5"></b></div>
+      <div class="between muted" style="font-size:12px;margin-top:3px"><span>Day ${a.days} since the discovery call${a.dc ? ` (${esc(fbDay(a.dc))})` : ""}</span><span>${rules.window[0]} · ${rules.window[1]}</span></div></div>`}
+    <div class="row" style="gap:6px;flex-wrap:wrap">${chips.map(([t, c]) => fbPill(t, c)).join("")}</div>
+    <div style="font-size:14.5px;line-height:1.5"><span class="muted" style="font-size:12px;font-weight:800">READ</span> ${esc(a.read || "")}<br><span class="muted" style="font-size:12px;font-weight:800">ASK</span> ${esc(a.ask || "")}</div></div>`;
+}
+async function panePipeline(pane){
+  const X = await fbReps(pane, "pipeline"); if (!X) return;
+  const P = await api("/api/admin/feedback/pipeline?rep=" + X.rep.id), c = P.counts;
+  pane.replaceChildren(h(`<div class="stack" style="gap:12px">
+    <div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">Pipeline Review</h2><div class="muted" style="font-size:15px">One rep at a time. No next step first, then the oldest clock.</div></div>${X.bar}
+    <div class="card stack" style="gap:10px"><div class="between" style="gap:10px;flex-wrap:wrap;align-items:center"><div style="font-weight:800;font-size:17px">${esc(P.rep.name)} · ${c.open} Account${c.open === 1 ? "" : "s"} in Process${c.ees ? ` <span class="muted" style="font-weight:600;font-size:14px">${c.ees.toLocaleString("en-US")} employees</span>` : ""}</div>
+        <a class="btn ghost small" href="#/admin/one/${X.rep.id}" style="width:auto;text-decoration:none">Open the One-to-One</a></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px">${fbTile("No Next Step", c.no_next, c.no_next ? "red-t" : "")}${fbTile("BP Past " + P.rules.bp_days + " Days", c.bp_late, c.bp_late ? "red-t" : "", "of " + c.bp_open + " open")}${fbTile("Past " + P.rules.window[1] + " Days", c.past, c.past ? "red-t" : "")}${fbTile(P.rules.window[0] + 1 + " to " + P.rules.window[1], c.window, c.window ? "amber-t" : "")}${fbTile("Avg Days to BP", c.avg_bp, c.avg_bp != null && c.avg_bp > P.rules.bp_days ? "amber-t" : "", c.collected ? c.collected + " collected" + (c.lost ? ", " + c.lost + " lost" : "") : "none collected yet")}</div>
+      <div class="muted" style="font-size:13.5px;line-height:1.5">Discovery to decision should take ${P.rules.window[0]} to ${P.rules.window[1]} days, with the business profile in hand inside ${P.rules.bp_days}. A next step is the check mark on the Pending BPs list.</div></div>
+    ${P.accounts.length ? P.accounts.map(a => fbAccount(a, P.rules)).join("") : `<div class="card muted" style="font-size:15px">${esc(X.rep.first)} has nothing in process: no open business profile, no pending decision and no open account in the portal.</div>`}
+    <div class="faint" style="font-size:13px;line-height:1.5">Read and Ask are worked out from the dates and what is on file. They are prompts for the conversation, not findings. Only managers see this page.</div></div>`));
+  X.wire();
+}
+async function paneOne(pane){
+  const X = await fbReps(pane, "one"); if (!X) return;
+  let V = await api("/api/admin/feedback/one?rep=" + X.rep.id), dirty = false, PAST = null;
+  pane.unsaved = () => dirty;
+  const paceCol = s => s === "off" ? "red-t" : "";
+  const commitRow = () => `<div class="row" data-new style="gap:8px;flex-wrap:wrap"><input type="text" data-ct maxlength="240" placeholder="What was agreed" aria-label="Commitment" style="flex:1 1 220px;min-width:0"><input type="date" data-cd aria-label="By when" style="flex:0 0 auto;width:auto"></div>`;
+  const status = x => x.status === "done" ? fbPill("Done", "grn") : x.status === "missed" ? fbPill("Not done", "red") : x.overdue ? fbPill("Past its date", "amb") : fbPill("Open", "gry");
+  function draw(note){
+    const s = V.standing, c = V.counts;
+    pane.replaceChildren(h(`<div class="stack" style="gap:12px">
+      <div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">One-to-One</h2><div class="muted" style="font-size:15px">A running record. Each one starts from the last.</div></div>${X.bar}
+      <div class="card stack" style="gap:8px"><div class="between" style="gap:10px;flex-wrap:wrap;align-items:flex-start"><div><div style="font-weight:800;font-size:17px">${esc(V.rep.name)} · ${esc(fbDay(V.today, true))}</div>
+          <div class="muted" style="font-size:13.5px">${V.last ? `Last one-to-one: ${esc(fbDay(V.last.day, true))} · ${V.history.length} on record` : "No one-to-one on record yet. This will be the first."}</div></div>
+          <a class="btn ghost small" href="#/admin/pipeline/${X.rep.id}" style="width:auto;text-decoration:none">Pipeline Review</a></div>
+        ${fbSec("STANDING" + (s ? ", " + s.label.toUpperCase() : ""))}
+        ${s ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px">${fbTile("Touches/Day", s.touches, paceCol(s.pace.touches))}${fbTile("DCs", s.dcs, paceCol(s.pace.dcs))}${fbTile("BPs", s.bps, paceCol(s.pace.bps))}${fbTile("EEs Sold", s.ees, paceCol(s.pace.eesSold))}</div><div class="faint" style="font-size:12.5px">Red is off pace, by the same rules as the TV.</div>`
+          : `<div class="muted" style="font-size:14px">No numbers are entered for this month yet.</div>`}
+        ${fbSec("PIPELINE")}
+        <div style="font-size:14.5px;line-height:1.5">${c.open} in process: ${c.no_next} with no next step, ${c.bp_late} business profile${c.bp_late === 1 ? "" : "s"} past ${V.rules.bp_days} days, ${c.past} past ${V.rules.window[1]} days.${c.avg_bp != null ? ` Average days to collect a BP: ${c.avg_bp}.` : ""}</div>
+        ${V.accounts.length ? `<div class="stack" style="gap:6px">${V.accounts.map(a => `<div class="between" style="gap:10px;border-top:1px solid var(--line);padding-top:6px;align-items:flex-start"><div style="min-width:0"><strong>${esc(a.company)}</strong><div class="muted" style="font-size:13px">${esc(a.ask || "")}</div></div>${fbPill(a.flag, a.cls)}</div>`).join("")}</div>` : ""}
+        ${fbSec("SINCE " + fbDay(V.since_day).toUpperCase())}<ul style="margin:0;padding-left:18px;font-size:14.5px;line-height:1.55">${V.since.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+        ${V.agreed.length ? fbSec("AGREED BEFORE") + `<div class="stack" style="gap:6px">${V.agreed.map(x => `<div class="row" data-commit="${x.id}" style="gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:6px"><span style="flex:1 1 200px;min-width:0;font-size:14.5px">${esc(x.text)}${x.due ? ` <span class="muted" style="font-size:13px">by ${esc(fbDay(x.due))}</span>` : ""}</span>${status(x)}
+            <span class="row" style="gap:6px">${[["done", "Done"], ["missed", "Not Done"]].map(([k, l]) => `<button type="button" class="btn ghost small" data-set="${k}" style="width:auto${x.status === k ? ";border-color:var(--text);font-weight:800" : ""}">${l}</button>`).join("")}${x.status !== "open" ? `<button type="button" class="btn ghost small" data-set="open" style="width:auto">Reopen</button>` : ""}</span></div>`).join("")}</div>` : ""}
+        ${fbSec("THREE THINGS TO RAISE")}<ul style="margin:0;padding-left:18px;font-size:14.5px;line-height:1.55">${V.raise.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+        ${fbSec("NOTES FROM TODAY")}<textarea id="fbnotes" rows="4" maxlength="6000" placeholder="Type what was said" aria-label="Notes from today"></textarea>
+        ${fbSec("AGREED, WITH A DATE")}<div class="stack" style="gap:6px" id="fbnew">${commitRow()}</div><div><button type="button" class="btn ghost small" id="fbmore" style="width:auto">Add Another</button></div>
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px"><button type="button" class="btn" id="fbsave" style="width:auto">Save to the Record</button><a class="btn ghost small" href="#/admin/repsum/${X.rep.id}" style="width:auto;text-decoration:none">Rep Summary</a><span class="muted" style="font-size:14px" id="fbmsg" role="status">${esc(note || "")}</span></div></div>
+      <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:16px">Past One-to-Ones</div>
+        ${V.history.length ? V.history.map(o => `<button type="button" data-past="${o.id}" style="text-align:left;background:none;border:none;border-top:1px solid var(--line);padding:8px 0;font:inherit;cursor:pointer;color:inherit"><strong>${esc(fbDay(o.day, true))}</strong> <span class="muted">· ${o.commits} commitment${o.commits === 1 ? "" : "s"}${o.open ? `, ${o.open} open` : ""}${o.missed ? `, ${o.missed} not done` : ""}</span></button>`).join("") : `<div class="muted" style="font-size:14.5px">None saved yet.</div>`}
+        <div id="fbpast"></div></div>
+      <div class="faint" style="font-size:13px;line-height:1.5">Only managers see this page. Things to raise are worked out from the numbers and the lists: topics for the conversation, not findings.</div></div>`));
+    X.wire();
+    pane.querySelector("#fbnotes").oninput = () => { dirty = true; };
+    pane.querySelector("#fbnew").oninput = () => { dirty = true; };
+    pane.querySelector("#fbmore").onclick = () => { pane.querySelector("#fbnew").append(h(commitRow()).firstElementChild); };
+    pane.querySelectorAll("[data-commit] [data-set]").forEach(b => b.onclick = async () => { b.disabled = true; const keep = pane.querySelector("#fbnotes").value;
+      try { V = await api("/api/admin/feedback/commit/" + b.closest("[data-commit]").dataset.commit, {method: "PUT", body: {status: b.dataset.set}}); draw(); pane.querySelector("#fbnotes").value = keep; }
+      catch(e){ if (e.message !== "signed out"){ b.disabled = false; pane.querySelector("#fbmsg").textContent = e.message; } } });
+    pane.querySelector("#fbsave").onclick = async () => { const btn = pane.querySelector("#fbsave"), msg = pane.querySelector("#fbmsg"), notes = pane.querySelector("#fbnotes").value.trim();
+      const commitments = [...pane.querySelectorAll("[data-new]")].map(r => ({text: r.querySelector("[data-ct]").value.trim(), due: r.querySelector("[data-cd]").value || null})).filter(x => x.text);
+      if (!notes && !commitments.length){ msg.textContent = "Type a note or a commitment first."; return; }
+      btn.disabled = true; msg.textContent = "Saving...";
+      try { V = await api("/api/admin/feedback/one", {method: "POST", body: {rep: X.rep.id, notes, commitments}}); dirty = false; draw("Saved to the record."); }
+      catch(e){ if (e.message !== "signed out"){ btn.disabled = false; msg.textContent = e.message; } } };
+    pane.querySelectorAll("[data-past]").forEach(b => b.onclick = async () => { const box = pane.querySelector("#fbpast");
+      try { const o = await api("/api/admin/feedback/one/" + b.dataset.past); const k = o.counts;
+        box.replaceChildren(h(`<div class="stack" style="gap:6px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:6px"><div style="font-weight:800">${esc(fbDay(o.day, true))}${o.by ? ` <span class="muted" style="font-weight:600">· with ${esc(o.by)}</span>` : ""}</div>
+          ${o.standing ? `<div class="muted" style="font-size:13.5px">That day: ${o.standing.touches ?? "–"} touches a day, ${o.standing.dcs ?? "–"} DCs, ${o.standing.bps ?? "–"} BPs, ${o.standing.ees ?? "–"} employees sold${k ? `; ${k.open} in process, ${k.no_next} with no next step, ${k.bp_late} BPs late` : ""}.</div>` : ""}
+          <div style="white-space:pre-wrap;font-size:14.5px;line-height:1.5">${esc(o.notes || "No notes were typed.")}</div>
+          ${o.commitments.length ? `<ul style="margin:0;padding-left:18px;font-size:14.5px;line-height:1.55">${o.commitments.map(x => `<li>${esc(x.text)}${x.due ? ` <span class="muted">by ${esc(fbDay(x.due))}</span>` : ""} ${status(x)}</li>`).join("")}</ul>` : ""}</div>`).firstElementChild); }
+      catch(e){ if (e.message !== "signed out") box.textContent = e.message; } });
+  }
+  draw();
+}
+async function paneRepSum(pane){
+  const X = await fbReps(pane, "repsum"); if (!X) return;
+  let span = store.get("dial_fb_span") || "30", start = "", end = "";
+  async function load(){      // the server picks the dates for the two fixed spans, from its own day
+    const S = await api(`/api/admin/feedback/summary?rep=${X.rep.id}` + (span === "custom" && start && end ? `&start=${start}&end=${end}` : `&days=${span === "56" ? 56 : 30}`)); start = S.start; end = S.end; draw(S);
+  }
+  function draw(S){
+    const p = S.pipeline, st = S.standards, red = (bad) => bad ? ";color:var(--red-t)" : "";
+    pane.replaceChildren(h(`<div class="stack" style="gap:12px">
+      <div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">Rep Summary</h2><div class="muted" style="font-size:15px">Pull it any time, for feedback or an escalation.</div></div>${X.bar}
+      <div class="card stack" style="gap:10px" id="fbsum"><div class="row noprint" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><div class="subtabs" style="margin:0">${[["30", "Last 30 Days"], ["56", "Last 8 Weeks"], ["custom", "Custom"]].map(([k, l]) => `<button type="button" data-span="${k}" aria-current="${span === k ? "page" : "false"}">${l}</button>`).join("")}</div>
+          ${span === "custom" ? `<div><label for="fbs">From</label><input type="date" id="fbs" value="${esc(S.start)}" style="width:auto"></div><div><label for="fbe">To</label><input type="date" id="fbe" value="${esc(S.end)}" style="width:auto"></div>` : ""}
+          <button type="button" class="btn ghost small" id="fbprint" style="width:auto;margin-left:auto">Print or Save as PDF</button></div>
+        <div style="font-weight:800;font-size:18px">${esc(S.rep.name)} · ${esc(fbDay(S.start, true))} to ${esc(fbDay(S.end, true))}</div>
+        ${fbSec("AGAINST THE STANDARD")}
+        ${S.months.length ? `<div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:13.5px"><thead><tr class="muted" style="font-size:12px;text-align:right"><th style="text-align:left;padding:4px 8px 4px 0">Measure</th><th style="padding:4px 8px">Standard</th>${S.months.map(m => `<th style="padding:4px 8px">${esc(m.label.split(" ")[0])}</th>`).join("")}</tr></thead><tbody>
+          ${[["Touches per day", "touches", st.touches, m => m.touches != null && m.touches_need != null && m.touches < m.touches_need], ["Discovery calls", "dcs", st.dcs + " a month", m => m.dcs != null && m.dcs < st.dcs], ["Business profiles", "bps", st.bps + " a month", m => m.bps != null && m.bps < st.bps], ["Proposals", "proposals", "", () => false], ["Employees sold", "ees", "", () => false]]
+            .map(([l, k, std, bad]) => `<tr style="border-top:1px solid var(--line);text-align:right"><td style="text-align:left;padding:7px 8px 7px 0;font-weight:700">${l}</td><td class="muted" style="padding:7px 8px;white-space:nowrap">${std}</td>${S.months.map(m => `<td class="mono" style="padding:7px 8px;font-weight:800${red(bad(m))}">${m[k] ?? "–"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+          <div class="faint" style="font-size:12.5px">Month to date for a month in progress, so a standard of ${st.dcs} a month is not yet due in full. Numbers are as typed by the District Administrator.</div>` : `<div class="muted" style="font-size:14.5px">No numbers are entered for these dates.</div>`}
+        <div style="font-size:14.5px"><strong>${S.practices.scored}</strong> scored practice${S.practices.scored === 1 ? "" : "s"} in the period${S.practices.avg != null ? `, averaging <strong>${S.practices.avg.toFixed(2)}</strong>` : ""}. The standard is ${st.practices} a week.</div>
+        ${fbSec("PIPELINE TODAY")}
+        <div style="font-size:14.5px;line-height:1.5">${p.open} in process: ${p.no_next} with no next step, ${p.bp_late} of ${p.bp_open} open business profiles past ${S.rules.bp_days} days, ${p.past} past ${S.rules.window[1]} days since the discovery call.${p.avg_bp != null ? ` Average days to collect a BP: ${p.avg_bp} (${p.collected} collected${p.lost ? ", " + p.lost + " lost" : ""}).` : ""}</div>
+        ${S.worst.length ? `<div class="stack" style="gap:4px">${S.worst.map(a => `<div class="between" style="gap:10px;border-top:1px solid var(--line);padding-top:5px"><span style="min-width:0"><strong>${esc(a.company)}</strong> <span class="muted" style="font-size:13px">${esc(a.stage)}</span></span>${fbPill(a.flag, a.cls)}</div>`).join("")}</div>` : ""}
+        ${fbSec("ONE-TO-ONE RECORD")}
+        ${S.ones.length ? S.ones.map(o => `<div style="border-top:1px solid var(--line);padding-top:6px"><strong>${esc(fbDay(o.day, true))}</strong>${o.notes ? `<div style="white-space:pre-wrap;font-size:14px;line-height:1.5">${esc(o.notes)}</div>` : ""}
+          ${o.commitments.length ? `<ul style="margin:2px 0 0;padding-left:18px;font-size:14px;line-height:1.5">${o.commitments.map(x => `<li>${esc(x.text)}${x.due ? ` <span class="muted">by ${esc(fbDay(x.due))}</span>` : ""} ${x.status === "done" ? fbPill("Done", "grn") : x.status === "missed" ? fbPill("Not done", "red") : x.overdue ? fbPill("Past its date", "amb") : fbPill("Open", "gry")}</li>`).join("")}</ul>` : ""}</div>`).join("") : `<div class="muted" style="font-size:14.5px">No one-to-one was saved in these dates.</div>`}
+        ${fbSec("COMMITMENTS KEPT")}<div style="font-size:20px;font-weight:800">${S.kept.of ? `${S.kept.done} of ${S.kept.of}` : "None due yet"}</div>
+        ${fbSec("COACHING CONVERSATIONS")}
+        ${S.talks.length ? `<ul style="margin:0;padding-left:18px;font-size:14.5px;line-height:1.55">${S.talks.map(t => `<li><strong>${esc(fbDay(t.day))}</strong> · ${esc(t.tag || "")}: ${esc(t.text || "")}</li>`).join("")}</ul>` : `<div class="muted" style="font-size:14.5px">None logged in these dates.</div>`}</div></div>`));
+    X.wire();
+    pane.querySelectorAll("[data-span]").forEach(b => b.onclick = () => { span = b.dataset.span; store.set("dial_fb_span", span === "custom" ? "30" : span); load(); });
+    const fs = pane.querySelector("#fbs"), fe = pane.querySelector("#fbe");
+    if (fs) fs.onchange = () => { start = fs.value; load(); }; if (fe) fe.onchange = () => { end = fe.value; load(); };
+    pane.querySelector("#fbprint").onclick = () => window.print();
+  }
+  await load();
+}
 function adminNav(entries, current, hashFor){
   const nav = h(`<nav class="anav" aria-label="Coaching sections">${entries.map(e => {
     if (!e.items) return `<div class="ai"><button type="button" data-go="${e.id}" aria-current="${e.id === current ? "page" : "false"}">${esc(e.label)}</button></div>`;
     const here = e.items.find(i => i.id === current);
-    return `<div class="ai s-${e.id}"><button type="button" data-menu="${e.id}" aria-haspopup="true" aria-expanded="false" aria-current="${here ? "page" : "false"}">
-        <i class="adot"></i>${esc(e.label)}<span class="acaret" aria-hidden="true">▾</span></button>
-      <div class="amenu hidden" role="menu">${e.items.map(i => `<button type="button" role="menuitem" data-go="${i.id}" ${i.off ? "disabled" : ""} aria-current="${i.id === current ? "page" : "false"}">${esc(i.label)}</button>`).join("")}</div></div>`;
+    return `<div class="ai s-${e.id}${e.cls ? " " + e.cls : ""}"><button type="button" data-menu="${e.id}" aria-haspopup="true" aria-expanded="false" aria-current="${here ? "page" : "false"}"${e.aria ? ` aria-label="${esc(e.aria)}" title="${esc(e.aria)}"` : ""}>
+        <i class="adot"></i>${esc(e.label)}${e.aria ? "" : `<span class="acaret" aria-hidden="true">▾</span>`}</button>
+      <div class="amenu hidden" role="menu">${e.items.length ? "" : `<div class="muted" style="padding:10px 12px;font-size:14px">${esc(e.empty || "Nothing here yet.")}</div>`}${e.items.map(i => `<button type="button" role="menuitem" data-go="${i.id}" ${i.off ? "disabled" : ""} aria-current="${i.id === current ? "page" : "false"}">${esc(i.label)}</button>`).join("")}</div></div>`;
   }).join("")}</nav>`).firstElementChild;
   const closeAll = except => nav.querySelectorAll(".amenu").forEach(m => { if (m !== except){ m.classList.add("hidden"); m.previousElementSibling.setAttribute("aria-expanded", "false"); } });
   nav.querySelectorAll("[data-menu]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const m = b.nextElementSibling; closeAll(m);
@@ -6498,10 +6644,10 @@ async function renderAdminPage(section, tab){
   const avail = PRACTICES.filter(p => p.available);
   const PROS_ADMIN = PROS_API && ME.super_admin;
   const ADMIN_ITEMS = [{id: "reports", label: "Reports"}, {id: "planmap", label: "Plan Mapper reports"}, {id: "people", label: "People & teams"}, {id: "scenarios", label: "Scenario Bank"}, {id: "blitz", label: "Prospecting Blitz"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}, {id: "weekly", label: "Weekly numbers"}, {id: "effort", label: "Sources and effort"}, {id: "daily", label: "Daily Tracker"}] : []);
-  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "talks", "assessments", "archive", "research", "reports", "planmap", "people", "scenarios", "blitz"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort", "daily", "daacc"] : []);
+  const FLAT = ["today", "usage", "binder", "newbpa", "events", "loyalty", "talks", "assessments", "archive", "research", "reports", "planmap", "people", "scenarios", "blitz", "pipeline", "one", "repsum"].concat(PROS_ADMIN ? ["prospector"] : [], ME.super_admin ? ["office", "signage", "weekly", "pending", "blast", "effort", "daily", "daacc"] : []);
   // Two menus (Kevin, 2026-12-27). The new one is four items: Today (what needs you), Team (one tab per rep), Reports and
   // Admin. The classic one, a dropdown per section of the home page, stays one tap away until it is no longer wanted.
-  const CLASSIC = store.get("dial_coach_classic") === "1";
+  const CLASSIC = false;      // the classic menu is retired (Kevin, 2027-01-01): one menu, one home for each page
   if (section === "bypractice" && CLASSIC) return go(`#/admin/${avail.find(p => p.id === store.get("dial_coach_practice")) ? store.get("dial_coach_practice") : (avail[0] || {id: "cold_call"}).id}/progress`);
   if (!section || (!FLAT.includes(section) && section !== "bypractice" && !avail.find(p => p.id === section))) return go(CLASSIC ? "#/admin/usage" : "#/admin/today");
   const item = p => ({id: p.id, label: practiceShort(p) + (p.available ? "" : " · soon"), off: !p.available});
@@ -6520,18 +6666,24 @@ async function renderAdminPage(section, tab){
     menu = [{id: "usage", label: "Usage"}, {id: "binder", label: "Team Details"}, {id: "events", label: "Networking"}, {id: "loyalty", label: "Loyalty Events"}].concat(groups, [ACCT, {id: "adm", label: "Admin", items: ADMIN_ITEMS}]);
     pane.before(adminNav(menu, section, s => FLAT.includes(s) ? `#/admin/${s}` : `#/admin/${s}/progress`));
   } else {
-    // Reports is three pages (Kevin, 2026-12-30): Practice, Accounts and Numbers, each with its own tabs. New BPA Training
-    // sits with the Team, and Prospector stands alone in the bar.
-    SUBS = {binder: [["binder", "Team Details"], ["shot", "Call Your Shot numbers"], ["newbpa", "New BPA Training"], ["events", "Networking"], ["loyalty", "Loyalty Events"], ["talks", "Coaching Conversations"]], bypractice: [["bypractice", "Team dashboard"], ["reports", "Date range"]],
-            assessments: [["assessments", "Assessments"], ["archive", "Archive"], ["research", "Research"], ["planmap", "Plan Mapper"]], weekly: [["weekly", "Numbers"], ["daacc", "Accounts"], ["effort", "Sources and effort"], ["daily", "Daily Tracker"]]};
-    const here0 = isPractice ? "bypractice" : section === "shot" ? "binder" : ["pending", "blast"].includes(section) ? "signage" : section;
+    // The menu by the job being done (Kevin, 2027-01-01). Six plain buttons, each one page with its tabs: Today, Team, Numbers,
+    // Accounts, Events, TV. Two dropdowns: Reports, the one place anything is generated or exported, and Feedback, empty until
+    // it is built. Settings is the gear. Every page has one home and one name.
+    const SA = ME.super_admin;
+    SUBS = {binder: [["binder", "Team Details"], ["shot", "Call Your Shot"], ["newbpa", "New BPA Training"], ["talks", "Coaching Conversations"]],
+            weekly: [["weekly", "Enter Numbers"], ["daacc", "Validation"], ["office", "Office Budget"]],
+            assessments: [["assessments", "Assessments"], ["research", "Research"], ["archive", "Archive"]].concat(SA ? [["pending", "Pending Deals"]] : [], PROS_ADMIN ? [["prospector", "Prospector"]] : []),
+            events: [["events", "Networking"], ["loyalty", "Loyalty Events"]],
+            signage: [["signage", "Digital Signage"], ["blast", "Sales Blast"]],
+            bypractice: [["bypractice", "Team Dashboard"], ["reports", "Date Range"]]};
+    const here0 = isPractice ? "bypractice" : section === "shot" ? "binder" : section;
     HOME_OF = Object.keys(SUBS).find(k => SUBS[k].some(x => x[0] === here0)) || here0;
-    menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"},
-      {id: "rpt", label: "Reports", items: [{id: "bypractice", label: "Practice"}, {id: "assessments", label: "Accounts"}, {id: "blitz", label: "Prospecting Blitz"}].concat(ME.super_admin ? [{id: "weekly", label: "Numbers"}] : [])}]
-      .concat(PROS_ADMIN ? [{id: "prospector", label: "Prospector"}] : [],
-      [{id: "adm", label: "Admin", items: [{id: "people", label: "People & teams"}, {id: "usage", label: "Usage and practice blocks"}, {id: "scenarios", label: "Scenario Bank"}].concat(ME.super_admin ? [{id: "office", label: "Office budget"}, {id: "signage", label: "Digital Signage"}] : [])}]);
+    menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"}].concat(SA ? [{id: "weekly", label: "Numbers"}] : [], [{id: "assessments", label: "Accounts"}, {id: "events", label: "Events"}], SA ? [{id: "signage", label: "TV"}] : [],
+      [{id: "rpt", label: "Reports", cls: "adrop", items: [{id: "bypractice", label: "Practice"}, {id: "repsum", label: "Rep Summary"}, {id: "blitz", label: "Prospecting Blitz"}, {id: "planmap", label: "Plan Mapper"}].concat(SA ? [{id: "daily", label: "Daily Tracker"}, {id: "effort", label: "Sources and Effort"}] : [])},
+       {id: "fb", label: "Feedback", cls: "adrop", items: [{id: "pipeline", label: "Pipeline Review"}, {id: "one", label: "One-to-One"}]},
+       {id: "adm", label: "\u2699", aria: "Settings", cls: "agear", items: [{id: "people", label: "People and Teams"}, {id: "usage", label: "Usage and Practice Blocks"}, {id: "scenarios", label: "Scenario Bank"}]}]);
     pane.before(adminNav(menu, HOME_OF, s => `#/admin/${s}`));
-    pane.previousElementSibling.classList.add("four");
+    pane.previousElementSibling.classList.add("six");
   }
   const navEl = pane.previousElementSibling;
   // Voice credits and the server bar are plumbing: on every page in the classic menu, only on the Admin pages in the new one.
@@ -6541,10 +6693,10 @@ async function renderAdminPage(section, tab){
   if (ME.super_admin && !CLASSIC) statusBar(navEl);
   // The menu button stays one width whatever is picked (Kevin, 2026-12-23): the choice inside a dropdown is named here instead.
   const where = !CLASSIC && HOME_OF ? HOME_OF : ["pending", "blast"].includes(section) ? "signage" : section, inGroup = menu.find(g => g.items && g.items.some(i => i.id === where));
-  navEl.after(h(`<div class="between ahead" style="gap:10px;flex-wrap:wrap;align-items:center"><div>${inGroup ? `<span class="muted">${esc(inGroup.label)}</span> <span class="muted">·</span> <strong>${esc(inGroup.items.find(i => i.id === where).label)}</strong>` : ""}</div>
-    <button type="button" id="coachmenu" style="background:none;border:none;padding:2px 0;font:inherit;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer">${CLASSIC ? "Switch to the new menu" : "Classic menu"}</button></div>`).firstElementChild);
+  navEl.after(h(`<div class="between ahead" style="gap:10px;flex-wrap:wrap;align-items:center"><div>${inGroup ? `<span class="muted">${esc(inGroup.aria || inGroup.label)}</span> <span class="muted">·</span> <strong>${esc(inGroup.items.find(i => i.id === where).label)}</strong>` : ""}</div>
+    <button type="button" id="coachmenu" hidden></button></div>`).firstElementChild);
   if (!CLASSIC && SUBS[HOME_OF]){      // the tabs inside a page of the new menu
-    const cur = isPractice ? "bypractice" : section === "shot" ? (/^#\/admin\/shot\/\d+/.test(location.hash) ? "binder" : "shot") : section, tabs = SUBS[HOME_OF].filter(x => ME.super_admin || !["weekly", "effort", "daily", "daacc"].includes(x[0]));
+    const cur = isPractice ? "bypractice" : section === "shot" ? (/^#\/admin\/shot\/\d+/.test(location.hash) ? "binder" : "shot") : section, tabs = SUBS[HOME_OF].filter(x => ME.super_admin || !["weekly", "effort", "daily", "daacc", "office", "pending", "blast", "signage"].includes(x[0]));
     if (tabs.length > 1){ const bar = h(`<div class="subtabs" role="tablist">${tabs.map(([id, label]) => `<button type="button" role="tab" data-sub="${id}" aria-current="${id === cur ? "page" : "false"}">${esc(label)}</button>`).join("")}</div>`).firstElementChild;
       document.querySelector(".ahead").after(bar); bar.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => go(`#/admin/${b.dataset.sub}`)); }
   }
@@ -6556,6 +6708,9 @@ async function renderAdminPage(section, tab){
   if (section === "newbpa") return fill(pane, () => paneNewBpa(pane));
   if (section === "talks") return fill(pane, () => paneTalks(pane));
   if (section === "blitz") return fill(pane, () => paneBlitzReport(pane));
+  if (section === "pipeline") return fill(pane, () => panePipeline(pane));
+  if (section === "one") return fill(pane, () => paneOne(pane));
+  if (section === "repsum") return fill(pane, () => paneRepSum(pane));
   if (section === "scenarios") return fill(pane, () => paneScenarios(pane));
   if (section === "events") return fill(pane, () => paneNetAdmin(pane));
   if (section === "loyalty") return fill(pane, () => paneLoyaltyAdmin(pane));
@@ -6568,10 +6723,7 @@ async function renderAdminPage(section, tab){
     holder.append(h(`<div class="between" style="gap:12px;flex-wrap:wrap;align-items:flex-end"><div class="muted" style="font-size:15px;line-height:1.5;max-width:560px">What each team's District Administrator sees. You can enter or correct numbers here too.${T.sel === "all" ? " Showing your own team: pick a team to see another." : ""}</div>${teamPicker(T)}</div>`), inner);
     pane.replaceChildren(holder); wireTeamPicker(); if (section === "weekly") heistUpdate(inner); await paneDistrict(inner, T, section === "daacc" ? "accounts" : ""); });
   if (["signage", "pending", "blast"].includes(section)){      // Digital Signage: the screens, the pending lists behind two of them, and the news
-    const tabs = tabBar([["signage", "Screens"], ["pending", "Pending deals"], ["blast", "Sales Blast"]], section, t => `#/admin/${t}`); slimTabs(tabs);
-    tabs.firstElementChild.style.maxWidth = "560px";
-    tabs.querySelectorAll("[data-t]").forEach(b => { const move = b.onclick; b.onclick = () => { if (!pane.unsaved || !pane.unsaved() || confirm("Leave without saving your changes?")) move(); }; });
-    pane.before(tabs);
+    document.querySelectorAll(".subtabs [data-sub]").forEach(b => { const move = b.onclick; b.onclick = () => { if (!pane.unsaved || !pane.unsaved() || confirm("Leave without saving your changes?")) move(); }; });
     return fill(pane, () => section === "pending" ? panePending(pane) : section === "blast" ? paneBlast(pane) : paneSignage(pane));
   }
   if (section === "office") return fill(pane, () => paneOffice(pane));
