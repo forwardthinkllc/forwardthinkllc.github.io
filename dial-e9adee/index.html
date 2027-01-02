@@ -77,9 +77,10 @@ label{font-size:13px;font-weight:600;color:var(--text2);display:block;margin-bot
 .anav.four .ai > button{font-size:clamp(12px,3.4vw,14px);gap:4px}
 @media print{.anav,.ahead,.subtabs,.noprint,#coachmenu,.srvbar{display:none !important}body{background:#fff}}
 .anav.six{flex-wrap:wrap}.anav.six .ai{flex:1 1 0;min-width:0}.anav.six .ai > button{padding:0 6px;font-size:14px;gap:4px}.anav.six .adot{display:none}.anav.six .amenu{min-width:220px}
-.anav.six .agear{flex:0 0 46px}.anav.six .agear > button{font-size:19px}.anav.six .agear .amenu,.anav.six .s-fb .amenu{left:auto;right:0}.anav.six .adrop{border-left:1px solid var(--line);padding-left:6px}
-@media (max-width:820px){.anav.six .ai{flex:1 1 14%}.anav.six .ai > button{font-size:clamp(11.5px,3.1vw,14px);padding:0 2px}.anav.six .adrop{flex:1 1 34%;border-left:none;padding-left:0}.anav.six .agear{flex:0 0 46px}.anav.six .amenu{max-width:92vw}}
-@media (max-width:480px){.anav.six{gap:4px 1px;padding:4px 3px}.anav.six .ai > button{font-size:clamp(10.5px,3vw,12px);padding:0;letter-spacing:-.02em}.anav.six .adrop > button{font-size:13px;letter-spacing:0}.anav.six .adrop,.anav.six .agear{margin-top:1px}}
+.anav.six .s-adm .amenu,.anav.six .s-fb .amenu{left:auto;right:0}.anav.six .adrop{border-left:1px solid var(--line);padding-left:6px}
+@media (max-width:820px){.anav.six .ai{flex:1 1 14%}.anav.six .ai > button{padding:0 2px}.anav.six .adrop{flex:1 1 30%;border-left:none;padding-left:0}.anav.six .amenu{max-width:92vw}}
+/* On a phone the menu is three across, three rows, every button the same size (Kevin, 2027-01-01: the squeezed row of six had smaller type than the row under it). */
+@media (max-width:560px){.anav.six .ai,.anav.six .adrop{flex:1 1 30%}.anav.six .ai > button{font-size:14px;padding:0 4px}}
 .sbar{position:sticky;top:0;z-index:30;display:flex;gap:10px 22px;align-items:center;flex-wrap:wrap;background:var(--surface2);border:1px solid var(--line2);border-radius:14px;padding:10px 14px;margin-bottom:12px}
 .sbar .sm{display:flex;flex-direction:column;gap:3px}.sbar .sl{font-size:12px;font-weight:700;color:var(--muted)}.sbar .sv{font-size:15px;font-weight:800;display:flex;gap:8px;align-items:center;white-space:nowrap}
 .sbar .sdots{display:flex;gap:4px}.sbar .sdots i{width:11px;height:11px;border-radius:50%;background:var(--green)}.sbar .sdots i.u{background:var(--line2)}.sbar .sdots i.q{background:var(--amber)}
@@ -6698,7 +6699,7 @@ async function renderAdminPage(section, tab){
     menu = [{id: "today", label: "Today"}, {id: "binder", label: "Team"}].concat(SA ? [{id: "weekly", label: "Numbers"}] : [], [{id: "assessments", label: "Accounts"}, {id: "events", label: "Events"}], SA ? [{id: "signage", label: "TV"}] : [],
       [{id: "rpt", label: "Reports", cls: "adrop", items: [{id: "bypractice", label: "Practice"}, {id: "repsum", label: "Rep Summary"}, {id: "blitz", label: "Prospecting Blitz"}, {id: "planmap", label: "Plan Mapper"}].concat(SA ? [{id: "daily", label: "Daily Tracker"}, {id: "effort", label: "Sources and Effort"}] : [])},
        {id: "fb", label: "Feedback", cls: "adrop", items: [{id: "pipeline", label: "Pipeline Review"}, {id: "one", label: "One-to-One"}]},
-       {id: "adm", label: "\u2699", aria: "Settings", cls: "agear", items: [{id: "people", label: "People and Teams"}, {id: "usage", label: "Usage and Practice Blocks"}, {id: "scenarios", label: "Scenario Bank"}]}]);
+       {id: "adm", label: "Settings", cls: "adrop", items: [{id: "people", label: "People and Teams"}, {id: "usage", label: "Usage and Practice Blocks"}, {id: "scenarios", label: "Scenario Bank"}]}]);
     pane.before(adminNav(menu, HOME_OF, s => `#/admin/${s}`));
     pane.previousElementSibling.classList.add("six");
   }
