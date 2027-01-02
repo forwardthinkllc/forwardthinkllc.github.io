@@ -6551,6 +6551,15 @@ function fbDealRead(r){
     ${r.read ? `<div style="font-size:14.5px;line-height:1.5;margin-top:2px">${esc(r.read)}</div>` : ""}${list("KNOWN", r.known)}${list("MISSING", r.missing)}
     ${r.ask ? `<div style="font-size:14.5px;line-height:1.5;margin-top:4px"><span class="muted" style="font-size:12px;font-weight:800">ASK</span> ${esc(r.ask)}</div>` : ""}`;
 }
+function fbBrief(V){      // the one-to-one brief: what is working first, then what to talk about. Nothing here names a deal.
+  const b = V.brief, li = xs => `<ul style="margin:0;padding-left:18px;font-size:14.5px;line-height:1.55">${xs.join("")}</ul>`;
+  const btn = `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn ghost small" id="fbwrite" style="width:auto">${b ? "Write It Again" : "Write the Brief"}</button><span class="muted" style="font-size:13.5px" id="fbwmsg" role="status"></span></div>`;
+  if (!b) return `${fbSec("WHAT IS WORKING")}${li((V.good || []).map(x => `<li>${esc(x)}</li>`))}${fbSec("THINGS TO RAISE")}${li(V.raise.map(x => `<li>${esc(x)}</li>`))}${btn}`;
+  return `${fbSec("THE BRIEF")}<div style="font-size:16px;font-weight:700;line-height:1.45">${esc(b.headline)}</div>
+    ${fbSec("WHAT IS WORKING")}${li(b.positives.map(x => `<li><strong>${esc(x.point)}</strong>${x.evidence ? ` <span class="muted">${esc(x.evidence)}</span>` : ""}</li>`))}
+    ${fbSec("WHAT TO TALK ABOUT")}<div class="stack" style="gap:8px">${b.topics.map(x => `<div style="border-top:1px solid var(--line);padding-top:6px"><div style="font-weight:700;font-size:15px">${esc(x.topic)}</div>${x.evidence ? `<div class="muted" style="font-size:13.5px;line-height:1.45">${esc(x.evidence)}</div>` : ""}${x.ask ? `<div style="font-size:14.5px;line-height:1.5;margin-top:2px"><span class="muted" style="font-size:12px;font-weight:800">ASK</span> ${esc(x.ask)}</div>` : ""}</div>`).join("")}</div>
+    ${b.agree ? fbSec("AGREE ON BEFORE LEAVING") + `<div style="font-size:14.5px;line-height:1.5">${esc(b.agree)}</div>` : ""}${btn}`;
+}
 async function panePipeline(pane){
   const X = await fbReps(pane, "pipeline"); if (!X) return;
   const P = await api("/api/admin/feedback/pipeline?rep=" + X.rep.id), c = P.counts;
@@ -6577,29 +6586,29 @@ async function paneOne(pane){
   const commitRow = () => `<div class="row" data-new style="gap:8px;flex-wrap:wrap"><input type="text" data-ct maxlength="240" placeholder="What was agreed" aria-label="Commitment" style="flex:1 1 220px;min-width:0"><input type="date" data-cd aria-label="By when" style="flex:0 0 auto;width:auto"></div>`;
   const status = x => x.status === "done" ? fbPill("Done", "grn") : x.status === "missed" ? fbPill("Not done", "red") : x.overdue ? fbPill("Past its date", "amb") : fbPill("Open", "gry");
   function draw(note){
-    const s = V.standing, c = V.counts;
+    const s = V.standing, c = V.counts, a = V.activity, p = V.practice;
     pane.replaceChildren(h(`<div class="stack" style="gap:12px">
-      <div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">One-to-One</h2><div class="muted" style="font-size:15px">A running record. Each one starts from the last.</div></div>${X.bar}
+      <div class="stack" style="gap:4px"><h2 style="margin:0;font-size:24px;font-weight:800">One-to-One</h2><div class="muted" style="font-size:15px">Prospecting, activity and behavior. A running record: each one starts from the last.</div></div>${X.bar}
       <div class="card stack" style="gap:8px"><div class="between" style="gap:10px;flex-wrap:wrap;align-items:flex-start"><div><div style="font-weight:800;font-size:17px">${esc(V.rep.name)} · ${esc(fbDay(V.today, true))}</div>
           <div class="muted" style="font-size:13.5px">${V.last ? `Last one-to-one: ${esc(fbDay(V.last.day, true))} · ${V.history.length} on record` : "No one-to-one on record yet. This will be the first."}</div></div>
           <a class="btn ghost small" href="#/admin/pipeline/${X.rep.id}" style="width:auto;text-decoration:none">Pipeline Review</a></div>
         ${fbSec("STANDING" + (s ? ", " + s.label.toUpperCase() : ""))}
         ${s ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px">${fbTile("Touches/Day", s.touches, paceCol(s.pace.touches))}${fbTile("DCs", s.dcs, paceCol(s.pace.dcs))}${fbTile("BPs", s.bps, paceCol(s.pace.bps))}${fbTile("EEs Sold", s.ees, paceCol(s.pace.eesSold))}</div><div class="faint" style="font-size:12.5px">Red is off pace, by the same rules as the TV.</div>`
           : `<div class="muted" style="font-size:14px">No numbers are entered for this month yet.</div>`}
-        ${fbSec("PIPELINE")}
-        <div style="font-size:14.5px;line-height:1.5">${c.open} in process: ${c.no_next} with no next step, ${c.bp_late} business profile${c.bp_late === 1 ? "" : "s"} past ${V.rules.bp_days} days, ${c.past} past ${V.rules.window[1]} days.${c.avg_bp != null ? ` Average days to collect a BP: ${c.avg_bp}.` : ""}</div>
-        ${V.accounts.length ? `<div class="stack" style="gap:6px">${V.accounts.map(a => `<div class="between" style="gap:10px;border-top:1px solid var(--line);padding-top:6px;align-items:flex-start"><div style="min-width:0"><strong>${esc(a.company)}</strong><div class="muted" style="font-size:13px">${esc(a.ask || "")}</div></div>${fbPill(a.flag, a.cls)}</div>`).join("")}</div>` : ""}
+        ${a ? fbSec("PROSPECTING, " + String(a.month || "").toUpperCase()) + `<div style="font-size:14.5px;line-height:1.5">${[["calls", "calls"], ["emails", "emails"], ["linkedin", "LinkedIn"], ["other", "other"]].filter(([k]) => a[k] != null).map(([k, l]) => `${a[k]} ${l}`).join(", ") || "No touches entered yet"}${a.call_share_of_touches != null ? `. Calls are ${Math.round(a.call_share_of_touches * 100)}% of touches` : ""}${a.calls_per_dc != null ? `, ${Math.round(a.calls_per_dc)} calls for each discovery call booked` : ""}.${a.team_average && a.team_average.calls != null ? ` <span class="muted">Team average: ${Math.round(a.team_average.calls)} calls${a.team_average.dc_total != null ? `, ${a.team_average.dc_total} DCs` : ""}.</span>` : ""}</div>` : ""}
+        ${fbSec("HABITS")}
+        <div style="font-size:14.5px;line-height:1.5">${c.bp_open ? `A next step is set on ${c.bp_open - c.no_next} of ${c.bp_open} open business profiles; ${c.bp_late} past ${V.rules.bp_days} days.` : "No open business profiles."}${c.avg_bp != null ? ` Average days to collect a BP: ${c.avg_bp}.` : ""}${p && p.last_30 ? ` ${p.last_30.scored} scored practice${p.last_30.scored === 1 ? "" : "s"} in 30 days${p.last_30.avg != null ? `, averaging ${p.last_30.avg.toFixed(2)}` : ""}.` : ""} <span class="muted">Deals are worked in Pipeline Review.</span></div>
         ${fbSec("SINCE " + fbDay(V.since_day).toUpperCase())}<ul style="margin:0;padding-left:18px;font-size:14.5px;line-height:1.55">${V.since.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
         ${V.agreed.length ? fbSec("AGREED BEFORE") + `<div class="stack" style="gap:6px">${V.agreed.map(x => `<div class="row" data-commit="${x.id}" style="gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:6px"><span style="flex:1 1 200px;min-width:0;font-size:14.5px">${esc(x.text)}${x.due ? ` <span class="muted" style="font-size:13px">by ${esc(fbDay(x.due))}</span>` : ""}</span>${status(x)}
             <span class="row" style="gap:6px">${[["done", "Done"], ["missed", "Not Done"]].map(([k, l]) => `<button type="button" class="btn ghost small" data-set="${k}" style="width:auto${x.status === k ? ";border-color:var(--text);font-weight:800" : ""}">${l}</button>`).join("")}${x.status !== "open" ? `<button type="button" class="btn ghost small" data-set="open" style="width:auto">Reopen</button>` : ""}</span></div>`).join("")}</div>` : ""}
-        ${fbSec("THREE THINGS TO RAISE")}<ul style="margin:0;padding-left:18px;font-size:14.5px;line-height:1.55">${V.raise.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+        <div id="fbbrief">${fbBrief(V)}</div>
         ${fbSec("NOTES FROM TODAY")}<textarea id="fbnotes" rows="4" maxlength="6000" placeholder="Type what was said" aria-label="Notes from today"></textarea>
         ${fbSec("AGREED, WITH A DATE")}<div class="stack" style="gap:6px" id="fbnew">${commitRow()}</div><div><button type="button" class="btn ghost small" id="fbmore" style="width:auto">Add Another</button></div>
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px"><button type="button" class="btn" id="fbsave" style="width:auto">Save to the Record</button><a class="btn ghost small" href="#/admin/repsum/${X.rep.id}" style="width:auto;text-decoration:none">Rep Summary</a><span class="muted" style="font-size:14px" id="fbmsg" role="status">${esc(note || "")}</span></div></div>
       <div class="card stack" style="gap:6px"><div style="font-weight:800;font-size:16px">Past One-to-Ones</div>
         ${V.history.length ? V.history.map(o => `<button type="button" data-past="${o.id}" style="text-align:left;background:none;border:none;border-top:1px solid var(--line);padding:8px 0;font:inherit;cursor:pointer;color:inherit"><strong>${esc(fbDay(o.day, true))}</strong> <span class="muted">· ${o.commits} commitment${o.commits === 1 ? "" : "s"}${o.open ? `, ${o.open} open` : ""}${o.missed ? `, ${o.missed} not done` : ""}</span></button>`).join("") : `<div class="muted" style="font-size:14.5px">None saved yet.</div>`}
         <div id="fbpast"></div></div>
-      <div class="faint" style="font-size:13px;line-height:1.5">Only managers see this page. Things to raise are worked out from the numbers and the lists: topics for the conversation, not findings.</div></div>`));
+      <div class="faint" style="font-size:13px;line-height:1.5">Only managers see this page. The brief is topics for the conversation, not findings. It reads the numbers, practice and habits. Deals stay in Pipeline Review.</div></div>`));
     X.wire();
     pane.querySelector("#fbnotes").oninput = () => { dirty = true; };
     pane.querySelector("#fbnew").oninput = () => { dirty = true; };
@@ -6613,10 +6622,16 @@ async function paneOne(pane){
       btn.disabled = true; msg.textContent = "Saving...";
       try { V = await api("/api/admin/feedback/one", {method: "POST", body: {rep: X.rep.id, notes, commitments}}); dirty = false; draw("Saved to the record."); }
       catch(e){ if (e.message !== "signed out"){ btn.disabled = false; msg.textContent = e.message; } } };
+    const wire = () => { const w = pane.querySelector("#fbwrite"); if (!w) return;
+      w.onclick = async () => { const box = pane.querySelector("#fbbrief"), msg = pane.querySelector("#fbwmsg"); w.disabled = true; msg.textContent = "Reading the numbers. This takes about half a minute.";
+        try { V.brief = await api("/api/admin/feedback/brief", {method: "POST", body: {rep: X.rep.id, fresh: !!V.brief}}); box.innerHTML = fbBrief(V); wire(); }
+        catch(e){ if (e.message === "signed out") return; w.disabled = false; msg.textContent = /not found/i.test(e.message) ? "The brief turns on with the next server restart." : e.message; } }; };
+    wire();
     pane.querySelectorAll("[data-past]").forEach(b => b.onclick = async () => { const box = pane.querySelector("#fbpast");
       try { const o = await api("/api/admin/feedback/one/" + b.dataset.past); const k = o.counts;
         box.replaceChildren(h(`<div class="stack" style="gap:6px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:6px"><div style="font-weight:800">${esc(fbDay(o.day, true))}${o.by ? ` <span class="muted" style="font-weight:600">· with ${esc(o.by)}</span>` : ""}</div>
           ${o.standing ? `<div class="muted" style="font-size:13.5px">That day: ${o.standing.touches ?? "–"} touches a day, ${o.standing.dcs ?? "–"} DCs, ${o.standing.bps ?? "–"} BPs, ${o.standing.ees ?? "–"} employees sold${k ? `; ${k.open} in process, ${k.no_next} with no next step, ${k.bp_late} BPs late` : ""}.</div>` : ""}
+          ${o.brief ? `<div style="font-size:14px;line-height:1.5"><span class="muted" style="font-size:12px;font-weight:800">THE BRIEF THAT DAY</span> ${esc(o.brief.headline || "")}${o.brief.agree ? ` <span class="muted">To agree on: ${esc(o.brief.agree)}</span>` : ""}</div>` : ""}
           <div style="white-space:pre-wrap;font-size:14.5px;line-height:1.5">${esc(o.notes || "No notes were typed.")}</div>
           ${o.commitments.length ? `<ul style="margin:0;padding-left:18px;font-size:14.5px;line-height:1.55">${o.commitments.map(x => `<li>${esc(x.text)}${x.due ? ` <span class="muted">by ${esc(fbDay(x.due))}</span>` : ""} ${status(x)}</li>`).join("")}</ul>` : ""}</div>`).firstElementChild); }
       catch(e){ if (e.message !== "signed out") box.textContent = e.message; } });
