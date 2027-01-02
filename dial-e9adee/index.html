@@ -19,6 +19,9 @@
   window.PROSPECTOR_API = "https://script.google.com/macros/s/AKfycbzxcHKuGth0fhzI_HPYYOV8ner-6WXvP3sFsIYACblO5fegcNHn0R1Eo6hE0AnJN5B29A/exec";
 </script>
 <style>
+/* Phones enlarge some blocks of text on their own when a page holds something wide, like a table (Kevin, 2027-01-01: a 13px
+   footnote drawn larger than the table above it). Every size on this page is set on purpose, so that is switched off. */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 :root{
   /* Miami: pool-tile white, Biscayne ink, and the four stage colors (flamingo, aqua, sun, twilight) */
   --bg:#F2FAFB; --surface:#FFFFFF; --surface2:#E6F5F7; --line:#D2E7EB; --line2:#A6CBD2;
