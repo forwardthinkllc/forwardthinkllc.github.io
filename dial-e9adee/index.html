@@ -6513,7 +6513,7 @@ const fbTile = (k, v, c, sub) => `<div style="background:var(--surface2);border:
 const fbSec = t => `<div class="muted" style="font-size:12px;font-weight:800;letter-spacing:.02em;margin-top:6px">${esc(t)}</div>`;
 async function fbReps(pane, section){
   let R;
-  try { R = (await api("/api/admin/feedback/reps")).reps; }
+  try { const T = await adminTeams(); R = (await api("/api/admin/feedback/reps" + (T.q ? "?" + T.q : ""))).reps; }      // the team picked in the portal, not every team
   catch(e){ if (e.message === "signed out") throw e; pane.replaceChildren(h(`<div class="card muted" style="font-size:15px">${/not found/i.test(e.message) ? "Feedback turns on with the next server restart." : esc(e.message)}</div>`)); return null; }
   if (!R.length){ pane.replaceChildren(h(`<div class="card muted" style="font-size:15px">There are no active reps to review yet.</div>`)); return null; }
   const want = +(location.hash.split("/")[3] || store.get("dial_fb_rep") || 0), rep = R.find(r => r.id === want) || R[0];
