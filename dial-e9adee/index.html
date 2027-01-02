@@ -607,7 +607,7 @@ function parseRoute(){
   if (p[0] === "researched") return {page:"researched"};
   if (p[0] === "research") return {page:"research", id: /^\d+$/.test(p[1] || "") ? +p[1] : null};
   if (p[0] === "oa") return {page:"oa", id: /^\d+$/.test(p[1] || "") ? +p[1] : null, fresh: p[1] === "new"};
-  if (p[0] === "pending" || p[0] === "blast" || p[0] === "events" || p[0] === "loyalty" || p[0] === "blitz" || p[0] === "daacc") return {page: p[0]};      // the District Administrator's other pages
+  if (p[0] === "pending" || p[0] === "blast" || p[0] === "events" || p[0] === "loyalty" || p[0] === "blitz" || p[0] === "daacc" || p[0] === "numbers") return {page: p[0], sub: p[1] || ""};      // the District Administrator's other pages
   if (p[0] === "prospector") return {page:"prospector", tab:["mine","pool","expired","archived","all"].includes(p[1]) ? p[1] : "mine"};
   return {page:"home"};
 }
@@ -5444,13 +5444,17 @@ async function paneEffort(pane){
 // date and replace. After a month ends they close it out with the final numbers. The super admin has the same page
 // under Coaching > Admin, with a team picker.
 async function renderDistrict(){
-  const at = ["daacc", "pending", "blast", "events", "loyalty", "blitz"].includes(parseRoute().page) ? parseRoute().page : "home";
-  const pane = pageShell({wide: true, title: {home: "Numbers", daacc: "Accounts", pending: "Pending deals", blast: "Sales Blast", events: "Networking", loyalty: "Loyalty Events", blitz: "Prospecting Blitz"}[at], sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
-  const tabs = tabBar([["home", "Numbers"], ["daacc", "Accounts"], ["pending", "Pending deals"], ["blast", "Sales Blast"], ["events", "Networking"], ["loyalty", "Loyalty Events"], ["blitz", "Prospecting Blitz"]], at); slimTabs(tabs);
+  const at = ["numbers", "daacc", "pending", "blast", "events", "loyalty", "blitz"].includes(parseRoute().page) ? parseRoute().page : "home";
+  const pane = pageShell({wide: true, title: {home: "Today", numbers: "Numbers", daacc: "Accounts", pending: "Pending deals", blast: "Sales Blast", events: "Networking", loyalty: "Loyalty Events", blitz: "Prospecting Blitz"}[at], sub: ME.team_code ? `${ME.team_code} · District Administrator` : "District Administrator"});
+  const tabs = tabBar([["home", "Today"], ["numbers", "Numbers"], ["daacc", "Accounts"], ["pending", "Pending deals"], ["blast", "Sales Blast"], ["events", "Networking"], ["loyalty", "Loyalty Events"], ["blitz", "Prospecting Blitz"]], at); slimTabs(tabs);
   tabs.firstElementChild.style.maxWidth = "900px";
   tabs.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { if (pane.unsaved && pane.unsaved() && !confirm("Leave without saving your changes?")) return; go(b.dataset.t === "home" ? "#/" : "#/" + b.dataset.t); });
   pane.before(tabs);
-  if (at !== "home") return await fill(pane, () => at === "daacc" ? paneDistrict(pane, null, "accounts") : at === "pending" ? panePending(pane) : at === "events" ? paneNetAdmin(pane) : at === "loyalty" ? paneLoyaltyAdmin(pane) : at === "blitz" ? paneBlitzReport(pane, true) : paneBlast(pane));
+  if (at === "home"){      // Today: what is due and whether it is done (Kevin, 2027-01-02). An older server has no such page: Numbers stands in.
+    let ok = true; await fill(pane, async () => { try { await paneDaToday(pane); } catch(e){ if (e.message === "signed out" || !/not found/i.test(e.message)) throw e; ok = false; } });
+    if (ok) return;
+  }
+  if (at !== "home" && at !== "numbers") return await fill(pane, () => at === "daacc" ? paneDistrict(pane, null, "accounts") : at === "pending" ? panePending(pane) : at === "events" ? paneNetAdmin(pane) : at === "loyalty" ? paneLoyaltyAdmin(pane) : at === "blitz" ? paneBlitzReport(pane, true) : paneBlast(pane));
   { const bz = h(`<div id="dablitz" style="margin-bottom:16px"></div>`).firstElementChild; pane.before(bz); blitzCard(bz, "", {quiet: true, report: "#/blitz"}); }      // the team's live counts while a blitz is on
   heistUpdate(pane);
   await fill(pane, () => paneDistrict(pane));
@@ -5558,6 +5562,7 @@ async function panePending(pane){
     // the forms have a data-say of their own, so this one is looked up before any is drawn
     el.querySelector("[data-plus]").onclick = () => blank(kind, true);
     pane.append(el); blank(kind);
+    if (kind === "decision" && parseRoute().sub === "decision") setTimeout(() => el.scrollIntoView({block: "start"}), 60);      // Today's Pending Decisions reminder opens on this list
   }
   pane.unsaved = () => open.length > 0 || Object.values(boxes).some(b => [...b.forms.children].some(f => f.used()));
   draw();
@@ -5880,8 +5885,53 @@ async function paneDistrict(pane, T, view){
     } catch(e){ if (e.message === "signed out") return false; if (btn) btn.disabled = false; if (msg) msg.textContent = e.message; return false; }
   }
   if (ACCV){ TAB = "accounts"; await loadAccounts(D.week.month); }
+  else if (DA_OPEN.close && D.close.some(c => c.month === DA_OPEN.close)) TAB = "close:" + DA_OPEN.close;      // sent here from Today to close out that month
+  else if (DA_OPEN.day && DD && DD.days.some(x => x.open && x.day === DA_OPEN.day)) DAY = DA_OPEN.day;      // or to type that day
   else if (D.close.length && !D.close[0].done && !D.weeks[0].tabs_entered.length && D.close[0].started) TAB = "close:" + D.close[0].month;
   else if (DD){ const x = DD.days.find(x => x.open && x.day === DD.default_day) || DD.days.filter(x => x.open).pop(); if (x) DAY = x.day; }      // opens on One Day, the last business day (Kevin, 2027-01-01)
+  DA_OPEN = {};
+  draw();
+}
+// The District Administrator's Today page (Kevin, 2027-01-02): the sales clock, what is due today, what is coming up and the
+// last ten business days. Every item clears itself when the work is saved; No Updates is the only button that answers one.
+let DA_OPEN = {};      // what Today asked the Numbers page to open on: {day} or {close: month}
+async function paneDaToday(pane){
+  let V = await api("/api/da/today");
+  const TONE = {due: ["var(--amber-bg)", "var(--amber-t)", "var(--amber-line)"], late: ["var(--red-bg)", "var(--red-t)", "var(--red-line)"], done: ["transparent", "var(--text)", "var(--line)"]};
+  const clock = b => { if (b.days == null) return `<div class="card" style="font-size:15px">No sale has been entered on Sales Blast yet.</div>`;
+    const [bg, ink, line, w] = {plain: ["var(--surface)", "var(--text)", "var(--line)", 1], amber: ["var(--amber-bg)", "var(--amber-t)", "var(--amber-line)", 1], red: ["var(--red-bg)", "var(--red-t)", "var(--red-line)", 1],
+      critical: ["var(--red-bg)", "var(--red-t)", "var(--red-t)", 3], alert: ["var(--red-t)", "#fff", "var(--red-t)", 3]}[b.level] || ["var(--surface)", "var(--text)", "var(--line)", 1];
+    return `<div id="dtclock" data-level="${b.level}" style="background:${bg};color:${ink};border:${w}px solid ${line};border-radius:12px;padding:14px 16px">
+      <div class="row" style="gap:16px;align-items:center"><div style="font-size:44px;font-weight:800;line-height:1;min-width:56px">${b.days}</div>
+      <div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:800">Business Days Since the Last Sales Blast</div><div style="font-size:14px;opacity:.9">Last sale entered ${esc(b.last_label)}</div></div></div>
+      ${b.label ? `<div style="margin-top:10px;display:inline-block;font-size:14px;font-weight:800;padding:4px 12px;border-radius:8px;background:${b.level === "alert" ? "#fff" : "var(--red-t)"};color:${b.level === "alert" ? "var(--red-t)" : "#fff"}">${esc(b.label)}</div>` : ""}</div>`; };
+  const item = x => { const [bg, ink, line] = TONE[x.state] || TONE.due, done = x.state === "done";
+    return `<div data-item="${x.key}" data-state="${x.state}" style="background:${bg};border:1px solid ${line};border-radius:10px;padding:12px 14px">
+      <div class="row" style="gap:12px;align-items:center"><span aria-hidden="true" style="font-size:20px;font-weight:800;width:22px;text-align:center;color:${done ? "var(--green-t)" : ink}">${done ? "✓" : "○"}</span>
+        <div style="flex:1;min-width:0"><div style="font-size:15.5px;font-weight:800;color:${ink}">${esc(x.title)}</div><div style="font-size:14px;color:${done ? "var(--muted)" : ink}">${esc(x.sub)}</div></div>
+        ${!done && x.go && !x.dismiss ? `<button type="button" class="btn ghost small" data-go="${x.key}" style="width:auto;min-height:44px">Open</button>` : ""}</div>
+      ${!done && x.dismiss ? `<div class="row" style="gap:8px;margin-top:10px"><button type="button" class="btn ghost small" data-go="${x.key}" style="flex:1;min-height:44px">Open</button><button type="button" class="btn ghost small" data-none="${x.key}" style="flex:1;min-height:44px">No Updates</button></div>` : ""}</div>`; };
+  const STRIP = {in: ["var(--green-bg)", "var(--green-t)", "Entered"], due: ["var(--amber-bg)", "var(--amber-t)", "Due"], skipped: ["var(--red-bg)", "var(--red-t)", "Skipped"], today: ["var(--line)", "var(--muted)", "Today"], none: ["transparent", "var(--line)", "Before the daily tracker"]};
+  const draw = note => { const groups = []; V.items.forEach(x => { let g = groups.find(g => g[0] === x.group); if (!g) groups.push(g = [x.group, []]); g[1].push(x); });
+    pane.replaceChildren(h(`<div class="stack" style="gap:16px;max-width:680px">
+      <div><div style="font-size:17px;font-weight:800">${esc(V.label)}</div>
+        <div class="muted" style="font-size:15px" id="dtsum">${V.total ? `${V.done} of ${V.total} done.` : "Nothing is due today."}${V.skipped ? ` ${V.skipped} earlier day${V.skipped === 1 ? " was" : "s were"} skipped.` : ""}</div></div>
+      ${clock(V.blast)}
+      ${groups.map(([g, xs]) => `<div class="stack" style="gap:8px"><div class="muted" style="font-size:13px;font-weight:800">${esc(g.toUpperCase())}</div>${xs.map(item).join("")}</div>`).join("")}
+      <div role="status" id="dtmsg" style="font-size:14px;min-height:1.4em">${esc(note || "")}</div>
+      ${V.later.length ? `<div><div class="muted" style="font-size:13px;font-weight:800;margin-bottom:4px">COMING UP</div>${V.later.map(x => `<div class="between" style="border-top:1px solid var(--line);padding:8px 0;font-size:15px"><span>${esc(x.title)}</span><span class="muted">${esc(x.when)}</span></div>`).join("")}</div>` : ""}
+      <div><div class="muted" style="font-size:13px;font-weight:800;margin-bottom:6px">LAST 10 BUSINESS DAYS</div>
+        <div id="dtstrip" style="display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;text-align:center;font-size:12px">${V.strip.map(x => { const [bg, line, word] = STRIP[x.state] || STRIP.none;
+          return `<div><button type="button" data-day="${x.day}" data-state="${x.state}" ${x.open ? "" : "disabled"} aria-label="${esc(x.label)}: ${word}${x.open ? ". Open to enter it" : ""}" style="display:block;width:100%;height:34px;padding:0;border-radius:6px;background:${bg};border:1px solid ${line};cursor:${x.open ? "pointer" : "default"}"></button>${x.n}</div>`; }).join("")}</div>
+        <div class="muted" style="font-size:13px;margin-top:6px">Green is entered, amber is due, red was skipped. Tap an amber or red day to enter it.</div></div>
+    </div>`));
+    const find = k => V.items.find(x => x.key === k);
+    pane.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const x = find(b.dataset.go); if (!x) return; if (x.day) DA_OPEN = {day: x.day}; if (x.close) DA_OPEN = {close: x.close}; go(x.go); });
+    pane.querySelectorAll("#dtstrip [data-day]").forEach(b => b.onclick = () => { if (b.disabled) return; DA_OPEN = {day: b.dataset.day}; go("#/numbers"); });
+    pane.querySelectorAll("[data-none]").forEach(b => b.onclick = async () => { b.disabled = true;
+      try { V = await api("/api/da/today/dismiss", {method: "POST", body: {item: b.dataset.none}}); draw("Noted: no updates."); }
+      catch(e){ if (e.message === "signed out") return; b.disabled = false; pane.querySelector("#dtmsg").textContent = e.message; } });
+  };
   draw();
 }
 
@@ -6583,7 +6633,7 @@ async function paneOne(pane){
   let V = await api("/api/admin/feedback/one?rep=" + X.rep.id), dirty = false, PAST = null;
   pane.unsaved = () => dirty;
   const paceCol = s => s === "off" ? "red-t" : "";
-  const commitRow = () => `<div class="row" data-new style="gap:8px;flex-wrap:wrap"><input type="text" data-ct maxlength="240" placeholder="What was agreed" aria-label="Commitment" style="flex:1 1 220px;min-width:0"><input type="date" data-cd aria-label="By when" style="flex:0 0 auto;width:auto"></div>`;
+  const commitRow = () => `<div class="row" data-new style="gap:8px;flex-wrap:wrap"><input type="text" data-ct maxlength="240" placeholder="What was agreed" aria-label="Commitment" style="flex:1 1 220px;min-width:0"><input type="date" data-cd aria-label="By when" style="flex:0 0 auto;width:auto">${(V.metrics || []).length ? `<select data-cm aria-label="The number it is meant to move" style="flex:1 1 200px;min-width:0;width:auto"><option value="">No number tied to it</option>${V.metrics.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select>` : ""}</div>`;
   const status = x => x.status === "done" ? fbPill("Done", "grn") : x.status === "missed" ? fbPill("Not done", "red") : x.overdue ? fbPill("Past its date", "amb") : fbPill("Open", "gry");
   function draw(note){
     const s = V.standing, c = V.counts, a = V.activity, p = V.practice;
@@ -6599,7 +6649,7 @@ async function paneOne(pane){
         ${fbSec("HABITS")}
         <div style="font-size:14.5px;line-height:1.5">${c.bp_open ? `A next step is set on ${c.bp_open - c.no_next} of ${c.bp_open} open business profiles; ${c.bp_late} past ${V.rules.bp_days} days.` : "No open business profiles."}${c.avg_bp != null ? ` Average days to collect a BP: ${c.avg_bp}.` : ""}${p && p.last_30 ? ` ${p.last_30.scored} scored practice${p.last_30.scored === 1 ? "" : "s"} in 30 days${p.last_30.avg != null ? `, averaging ${p.last_30.avg.toFixed(2)}` : ""}.` : ""} <span class="muted">Deals are worked in Pipeline Review.</span></div>
         ${fbSec("SINCE " + fbDay(V.since_day).toUpperCase())}<ul style="margin:0;padding-left:18px;font-size:14.5px;line-height:1.55">${V.since.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
-        ${V.agreed.length ? fbSec("AGREED BEFORE") + `<div class="stack" style="gap:6px">${V.agreed.map(x => `<div class="row" data-commit="${x.id}" style="gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:6px"><span style="flex:1 1 200px;min-width:0;font-size:14.5px">${esc(x.text)}${x.due ? ` <span class="muted" style="font-size:13px">by ${esc(fbDay(x.due))}</span>` : ""}</span>${status(x)}
+        ${V.agreed.length ? fbSec("AGREED BEFORE") + `<div class="stack" style="gap:6px">${V.agreed.map(x => `<div class="row" data-commit="${x.id}" style="gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:6px"><span style="flex:1 1 200px;min-width:0;font-size:14.5px">${esc(x.text)}${x.due ? ` <span class="muted" style="font-size:13px">by ${esc(fbDay(x.due))}</span>` : ""}${x.moved && x.moved.line ? `<span data-moved="${x.moved.good === true ? "up" : x.moved.good === false ? "down" : "flat"}" style="display:block;font-size:13.5px;font-weight:700;color:${x.moved.good === true ? "var(--green-t)" : x.moved.good === false ? "var(--red-t)" : "var(--muted)"}">${esc(x.moved.line)}</span>` : ""}</span>${status(x)}
             <span class="row" style="gap:6px">${[["done", "Done"], ["missed", "Not Done"]].map(([k, l]) => `<button type="button" class="btn ghost small" data-set="${k}" style="width:auto${x.status === k ? ";border-color:var(--text);font-weight:800" : ""}">${l}</button>`).join("")}${x.status !== "open" ? `<button type="button" class="btn ghost small" data-set="open" style="width:auto">Reopen</button>` : ""}</span></div>`).join("")}</div>` : ""}
         <div id="fbbrief">${fbBrief(V)}</div>
         ${fbSec("NOTES FROM TODAY")}<textarea id="fbnotes" rows="4" maxlength="6000" placeholder="Type what was said" aria-label="Notes from today"></textarea>
@@ -6617,7 +6667,7 @@ async function paneOne(pane){
       try { V = await api("/api/admin/feedback/commit/" + b.closest("[data-commit]").dataset.commit, {method: "PUT", body: {status: b.dataset.set}}); draw(); pane.querySelector("#fbnotes").value = keep; }
       catch(e){ if (e.message !== "signed out"){ b.disabled = false; pane.querySelector("#fbmsg").textContent = e.message; } } });
     pane.querySelector("#fbsave").onclick = async () => { const btn = pane.querySelector("#fbsave"), msg = pane.querySelector("#fbmsg"), notes = pane.querySelector("#fbnotes").value.trim();
-      const commitments = [...pane.querySelectorAll("[data-new]")].map(r => ({text: r.querySelector("[data-ct]").value.trim(), due: r.querySelector("[data-cd]").value || null})).filter(x => x.text);
+      const commitments = [...pane.querySelectorAll("[data-new]")].map(r => ({text: r.querySelector("[data-ct]").value.trim(), due: r.querySelector("[data-cd]").value || null, metric: (r.querySelector("[data-cm]") || {}).value || null})).filter(x => x.text);
       if (!notes && !commitments.length){ msg.textContent = "Type a note or a commitment first."; return; }
       btn.disabled = true; msg.textContent = "Saving...";
       try { V = await api("/api/admin/feedback/one", {method: "POST", body: {rep: X.rep.id, notes, commitments}}); dirty = false; draw("Saved to the record."); }
